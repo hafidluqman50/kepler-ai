@@ -8,10 +8,11 @@
   </defs>
   <rect width="640" height="200" rx="36" fill="#101012"/>
   <rect width="640" height="200" rx="36" fill="url(#aura)"/>
-  <g transform="translate(70 52) scale(4)" fill="none">
-    <circle cx="12" cy="12" r="10.5" stroke="#f7f4ef" stroke-width="1.5"/>
-    <circle cx="12" cy="12" r="4" fill="#f7f4ef"/>
-    <circle cx="19.5" cy="6" r="1.8" fill="#e64468"/>
+  <g transform="translate(52 36) scale(2)">
+    <ellipse cx="32" cy="33" rx="25" ry="10" fill="none" stroke="#f7f4ef" stroke-opacity=".55" stroke-width="3.2" transform="rotate(-24 32 33)"/>
+    <circle cx="32" cy="33" r="12" fill="#f7f4ef"/>
+    <path d="M7 33 A25 10 0 0 0 57 33" fill="none" stroke="#f7f4ef" stroke-width="3.2" stroke-linecap="round" transform="rotate(-24 32 33)"/>
+    <circle cx="54" cy="20.5" r="5.5" fill="#e64468"/>
   </g>
-  <text x="200" y="128" fill="#f7f4ef" font-family="'Instrument Serif', Georgia, 'Times New Roman', serif" font-size="96" letter-spacing="-2">Kepler</text>
+  <text x="208" y="128" fill="#f7f4ef" font-family="'Instrument Serif', Georgia, 'Times New Roman', serif" font-size="96" letter-spacing="-2">Kepler</text>
 </svg>

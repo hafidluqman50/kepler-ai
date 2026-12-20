@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Wordmark } from "@/components/layout/Wordmark";
 import { api, token } from "@/http/client";
+import { rememberUser, useSession } from "@/lib/session";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
@@ -16,6 +17,15 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const session = useSession();
+  // Set once this form signs the user in, so the redirect below does not
+  // override the form's own destination (sign-up goes to persona onboarding).
+  const submitted = useRef(false);
+
+  // Already signed in when the page opened: nothing to do here.
+  useEffect(() => {
+    if (session.status === "user" && !submitted.current) router.replace("/explore");
+  }, [session.status, router]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -31,8 +41,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             is_adult: f.get("adult") === "on",
           })
         : await api.login(String(f.get("email")), String(f.get("password")));
+      submitted.current = true;
+      rememberUser(session.token, session.user);
       token.set(session.token);
-      router.push(signUp ? "/personas" : "/explore");
+      // New accounts set up their persona first, then land on the home feed.
+      router.push(signUp ? "/personas?welcome=1" : "/explore");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {

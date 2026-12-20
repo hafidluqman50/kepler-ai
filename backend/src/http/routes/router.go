@@ -9,6 +9,7 @@ import (
 	llmprofilehandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/llmprofile"
 	personahandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/persona"
 	scripthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/script"
+	uploadhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/upload"
 	"github.com/hafidluqman50/keplerai-backend/src/http/middleware"
 	"gorm.io/gorm"
 )
@@ -46,6 +47,8 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
 	user.POST("/characters", characterhandler.Create)
 	user.PUT("/characters/:id", characterhandler.Update)
 	user.DELETE("/characters/:id", characterhandler.Delete)
+
+	user.POST("/uploads", uploadhandler.Image)
 
 	user.GET("/scripts/mine", scripthandler.Mine)
 	user.POST("/scripts", scripthandler.Create)

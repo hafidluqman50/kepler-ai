@@ -7,9 +7,11 @@ import (
 	authsvc "github.com/hafidluqman50/keplerai-backend/src/service/auth"
 	charactersvc "github.com/hafidluqman50/keplerai-backend/src/service/character"
 	"github.com/hafidluqman50/keplerai-backend/src/service/chat"
+	"github.com/hafidluqman50/keplerai-backend/src/service/external"
 	llmprofilesvc "github.com/hafidluqman50/keplerai-backend/src/service/llmprofile"
 	personasvc "github.com/hafidluqman50/keplerai-backend/src/service/persona"
 	scriptsvc "github.com/hafidluqman50/keplerai-backend/src/service/script"
+	uploadsvc "github.com/hafidluqman50/keplerai-backend/src/service/upload"
 )
 
 type Registry struct {
@@ -20,6 +22,7 @@ type Registry struct {
 	Chat      *chat.ChatService
 	LLM       *llmprofilesvc.LLMProfileService
 	Script    *scriptsvc.ScriptService
+	Upload    *uploadsvc.UploadService
 }
 
 type Config struct {
@@ -28,10 +31,16 @@ type Config struct {
 	SecretBox *secret.Box
 	// AllowPrivateLLM lets users point base URLs at localhost/LAN (development).
 	AllowPrivateLLM bool
+	// Storage is nil when STORAGE_* is not set; uploads then answer 503.
+	Storage *external.ObjectStorage
 }
 
 func NewRegistry(cfg Config) *Registry {
 	r := cfg.Repos
+	upload := &uploadsvc.UploadService{}
+	if cfg.Storage != nil { // keep the interface nil when storage is off
+		upload.Store = cfg.Storage
+	}
 	llm := &llmprofilesvc.LLMProfileService{Profiles: r.LLM, Box: cfg.SecretBox, AllowPrivate: cfg.AllowPrivateLLM}
 	return &Registry{
 		Repos:     r,
@@ -44,5 +53,6 @@ func NewRegistry(cfg Config) *Registry {
 		},
 		LLM:    llm,
 		Script: &scriptsvc.ScriptService{Scripts: r.Script},
+		Upload: upload,
 	}
 }

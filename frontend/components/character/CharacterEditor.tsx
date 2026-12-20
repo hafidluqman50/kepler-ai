@@ -21,6 +21,7 @@ import { Markdown } from "@/components/character/Markdown";
 import { api, ApiError } from "@/http/client";
 import type { Character, Script } from "@/http/types";
 import { ScriptPicker } from "@/components/script/ScriptPicker";
+import { ImageField, uploadImage } from "@/components/media/ImageField";
 import { readTavernCard } from "@/lib/tavern";
 import { cn, estimateTokens } from "@/lib/utils";
 
@@ -96,7 +97,14 @@ export function CharacterEditor({ character }: { character?: Character }) {
       importedLore: card.lore.length ? card.lore : prev.importedLore,
     }));
     setG(0);
-    setNotice(`Kartu "${card.name}" diimpor. Unggah gambar belum tersedia, jadi tempel URL avatarnya.`);
+    setNotice(`Kartu "${card.name}" diimpor. Mengunggah gambarnya sebagai avatar…`);
+    try {
+      const url = await uploadImage(file, "avatar");
+      setD((prev) => ({ ...prev, avatar_url: url }));
+      setNotice(`Kartu "${card.name}" diimpor, gambarnya dipakai sebagai avatar.`);
+    } catch (e) {
+      setNotice(`Kartu "${card.name}" diimpor. ${(e as Error).message}`);
+    }
   }
 
   function moveGreeting(dir: -1 | 1) {
@@ -205,10 +213,10 @@ export function CharacterEditor({ character }: { character?: Character }) {
             <>
               <details className="rounded-[24px] md:hidden"><summary className="cursor-pointer text-sm text-ink-muted">Lihat pratinjau kartu</summary><div className="mt-3 max-w-60">{preview}</div></details>
 
-              <Group title="Gambar" hint="Tempel URL gambar, atau impor kartu Tavern PNG untuk mengisi definisi otomatis.">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <Field id="avatar" label="URL avatar"><Input id="avatar" value={d.avatar_url} onChange={(e) => set("avatar_url", e.target.value)} placeholder="https://…" /></Field>
-                  <Field id="cover" label="URL sampul"><Input id="cover" value={d.cover_url} onChange={(e) => set("cover_url", e.target.value)} placeholder="https://…" /></Field>
+              <Group title="Gambar" hint="Unggah avatar dan sampul. Impor kartu Tavern PNG juga langsung mengunggah gambarnya sebagai avatar.">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <ImageField id="avatar" label="Avatar" kind="avatar" value={d.avatar_url} onChange={(v) => set("avatar_url", v)} />
+                  <ImageField id="cover" label="Sampul" kind="cover" shape="wide" value={d.cover_url} onChange={(v) => set("cover_url", v)} />
                 </div>
               </Group>
 

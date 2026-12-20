@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -14,10 +15,12 @@ import (
 	llmprofilehandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/llmprofile"
 	personahandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/persona"
 	scripthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/script"
+	uploadhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/upload"
 	"github.com/hafidluqman50/keplerai-backend/src/http/routes"
 	"github.com/hafidluqman50/keplerai-backend/src/repository"
 	"github.com/hafidluqman50/keplerai-backend/src/secret"
 	"github.com/hafidluqman50/keplerai-backend/src/service"
+	"github.com/hafidluqman50/keplerai-backend/src/service/external"
 	"github.com/joho/godotenv"
 )
 
@@ -64,12 +67,30 @@ func buildHandler() (*gin.Engine, func(), error) {
 		return nil, nil, fmt.Errorf("encryption key: %w", err)
 	}
 
+	// Object storage (Neon) for user images. Optional: without it the
+	// upload endpoint answers 503 and the UI falls back to pasted URLs.
+	storage, err := external.NewObjectStorage(external.StorageConfig{
+		Endpoint:        config.GetEnv("STORAGE_ENDPOINT"),
+		Region:          config.GetEnv("STORAGE_REGION"),
+		Bucket:          config.GetEnv("STORAGE_BUCKET"),
+		AccessKeyID:     config.GetEnv("STORAGE_ACCESS_KEY_ID"),
+		SecretAccessKey: config.GetEnv("STORAGE_SECRET_ACCESS_KEY"),
+	})
+	if errors.Is(err, external.ErrStorageNotConfigured) {
+		log.Println("STORAGE_* not set, image uploads are disabled")
+		storage, err = nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("object storage: %w", err)
+	}
+
 	repos := repository.NewRegistry(db)
 	svcs := service.NewRegistry(service.Config{
 		Repos:           repos,
 		JwtConfig:       jwtConfig,
 		SecretBox:       box,
 		AllowPrivateLLM: config.GetEnv("APP_ENV") == "development",
+		Storage:         storage,
 	})
 
 	authhandler.Configure(svcs.Auth)
@@ -78,6 +99,7 @@ func buildHandler() (*gin.Engine, func(), error) {
 	chathandler.Configure(svcs.Chat)
 	llmprofilehandler.Configure(svcs.LLM)
 	scripthandler.Configure(svcs.Script)
+	uploadhandler.Configure(svcs.Upload)
 
 	return routes.SetupRouter(db, jwtConfig), cleanup, nil
 }

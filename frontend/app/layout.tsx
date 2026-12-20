@@ -5,9 +5,17 @@ import "@fontsource/instrument-serif/400-italic.css";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 
+const description =
+  "Chat dan roleplay dengan karakter AI buatan komunitas: memori yang bisa kamu atur, lorebook dan script untuk dunia ceritamu, dan model LLM pilihanmu sendiri.";
+
 export const metadata: Metadata = {
-  title: "Kepler — karakter AI yang ingat ceritamu",
-  description: "Ngobrol dan roleplay dengan karakter buatan komunitas, dengan memori yang bisa kamu lihat dan ubah.",
+  // Absolute URLs for the og:image / twitter:image file conventions.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://kepler-web-pied.vercel.app"),
+  title: { default: "Kepler — karakter AI yang ingat ceritamu", template: "%s · Kepler" },
+  description,
+  applicationName: "Kepler",
+  openGraph: { type: "website", siteName: "Kepler", locale: "id_ID", title: "Kepler — karakter AI yang ingat ceritamu", description },
+  twitter: { card: "summary_large_image", title: "Kepler — karakter AI yang ingat ceritamu", description },
 };
 
 export const viewport: Viewport = {

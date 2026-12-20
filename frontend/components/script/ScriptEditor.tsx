@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/http/client";
 import type { Script, ScriptEntry, ScriptInput, ScriptKind, ScriptMessage, ScriptRunOutput } from "@/http/types";
+import { ImageField } from "@/components/media/ImageField";
 import { scriptStarter, scriptThemes, themeGradient, themeOf } from "@/lib/scripts";
 import { cn, estimateTokens } from "@/lib/utils";
 
@@ -152,17 +153,7 @@ export function ScriptEditor({ script }: { script?: Script }) {
           <Textarea id="sd" rows={4} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Jelaskan apa yang dilakukan script ini…" />
         </Field>
 
-        <Field id="si" label="Gambar" optional hint="Tempel URL gambar. Unggah langsung belum tersedia.">
-          <div className="flex gap-3">
-            {imageUrl.trim() ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={imageUrl} alt="" className="size-12 shrink-0 rounded-[12px] object-cover" />
-            ) : (
-              <span className="size-12 shrink-0 rounded-[12px]" style={{ background: themeGradient(theme) }} aria-hidden />
-            )}
-            <Input id="si" inputMode="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" />
-          </div>
-        </Field>
+        <ImageField id="si" label="Gambar (opsional)" kind="script" value={imageUrl} onChange={setImageUrl} />
 
         <div className="flex items-center gap-4">
           <div className="flex flex-1 flex-col gap-1">

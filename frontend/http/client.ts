@@ -44,8 +44,13 @@ export const token = {
     } catch {
       /* storage can be unavailable (private mode); the session then lasts for this tab only */
     }
+    // Tell useSession (lib/session.ts) in this tab; other tabs get the storage event.
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_EVENT));
   },
 };
+
+/** Fired on window whenever the token changes in this tab. */
+export const AUTH_EVENT = "kepler:auth";
 
 function headers(json = true): HeadersInit {
   const h: Record<string, string> = {};
@@ -62,8 +67,24 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await res.json().catch(() => ({ message: res.statusText, data: null }));
+  // An expired or revoked token: drop it so every page sees the user as signed out.
+  // (A wrong password on /auth/login is also 401, but there is no token to drop then.)
+  if (res.status === 401 && !path.startsWith("/auth/") && token.get()) token.set(null);
   if (!res.ok) throw new ApiError(res.status, payload.message ?? "request failed");
   return payload.data as T;
+}
+
+export type UploadResult = { url: string; key: string; width: number; height: number; bytes: number };
+
+/** Multipart upload of one image; the server validates and names it. */
+async function upload(file: Blob, kind: string): Promise<UploadResult> {
+  const form = new FormData();
+  form.append("file", file, "image");
+  form.append("kind", kind);
+  const res = await fetch(`${API_URL}/api/v1/uploads`, { method: "POST", headers: headers(false), body: form });
+  const payload = await res.json().catch(() => ({ message: res.statusText, data: null }));
+  if (!res.ok) throw new ApiError(res.status, payload.message ?? "upload failed");
+  return payload.data as UploadResult;
 }
 
 export type StreamHandlers = {
@@ -142,6 +163,8 @@ export const api = {
     id ? request<Script>("PUT", `/scripts/${id}`, input) : request<Script>("POST", "/scripts", input),
   deleteScript: (id: number) => request<null>("DELETE", `/scripts/${id}`),
   runScript: (input: ScriptRunInput) => request<ScriptRunOutput>("POST", "/scripts/run", input),
+
+  uploadImage: upload,
 
   llmProfiles: () => request<LLMProfile[]>("GET", "/llm-profiles"),
   saveLLMProfile: (input: LLMProfileInput, id?: number) =>

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { Braces, Plus, Settings } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Braces, LogOut, Plus, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { Avatar } from "@/components/character/CharacterArt";
+import { ImageField } from "@/components/media/ImageField";
+import { signOut } from "@/lib/session";
 import { api, ApiError } from "@/http/client";
 import type { Persona } from "@/http/types";
 import { cn, estimateTokens } from "@/lib/utils";
@@ -19,11 +21,18 @@ import { cn, estimateTokens } from "@/lib/utils";
 type Draft = Omit<Persona, "id"> & { id?: number };
 const blank: Draft = { name: "Persona baru", description: "", avatar_url: null, is_default: false };
 
+/** True on the onboarding visit right after sign-up (/personas?welcome=1). */
+function isWelcome() {
+  return typeof window !== "undefined" && new URLSearchParams(window.location.search).has("welcome");
+}
+
 export default function PersonasPage() {
   const router = useRouter();
   const [list, setList] = useState<Persona[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  // Read from the URL without a hydration mismatch (false on the server).
+  const welcome = useSyncExternalStore(() => () => {}, isWelcome, () => false);
 
   function load(selectId?: number) {
     api
@@ -48,6 +57,8 @@ export default function PersonasPage() {
         draft.id,
       );
       setStatus("Tersimpan");
+      // First run after sign-up: the persona is done, go to the home feed.
+      if (isWelcome()) return router.push("/explore");
       load(saved.id);
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Could not save");
@@ -67,9 +78,16 @@ export default function PersonasPage() {
         <div className="flex gap-2">
           <Button asChild variant="ghost" size="icon" aria-label="Script saya"><Link href="/scripts"><Braces /></Link></Button>
           <Button asChild variant="ghost" size="icon" aria-label="Pengaturan LLM"><Link href="/settings"><Settings /></Link></Button>
+          <Button variant="ghost" size="icon" aria-label="Keluar" onClick={() => { signOut(); router.replace("/"); }}><LogOut /></Button>
           <Button variant="outline" size="sm" onClick={() => setDraft({ ...blank })}><Plus /> Baru</Button>
         </div>
       </header>
+      {welcome && (
+        <div className="flex items-center gap-3 rounded-[20px] bg-surface-plan p-4">
+          <p className="flex-1 text-sm text-ink-soft">Akunmu sudah jadi. Atur personamu dulu, atau lewati dan atur nanti dari Profil.</p>
+          <Button asChild variant="ghost" size="sm"><Link href="/explore">Lewati</Link></Button>
+        </div>
+      )}
       <p className="text-ink-soft">Persona adalah dirimu di dalam cerita. Karakter membaca deskripsi ini untuk tahu siapa yang mereka ajak bicara.</p>
 
       <div role="radiogroup" aria-label="Pilih persona" className="flex flex-col gap-1">
@@ -99,6 +117,8 @@ export default function PersonasPage() {
             <Label htmlFor="pn">Nama</Label>
             <Input id="pn" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} maxLength={60} />
           </div>
+          <ImageField id="pa" label="Avatar" kind="persona" shape="round" value={draft.avatar_url ?? ""}
+            onChange={(v) => setDraft({ ...draft, avatar_url: v || null })} />
           <div className="flex flex-col gap-2">
             <Label htmlFor="pd">Tentang kamu</Label>
             <Textarea id="pd" rows={6} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })}

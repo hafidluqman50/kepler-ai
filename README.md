@@ -102,13 +102,23 @@ sequenceDiagram
 
 A failing script is skipped and reported in the preview; the reply still goes out. Someone else's private script shows only its name.
 
+## Images
+
+Avatars, covers, persona and script images go to **Neon Object Storage**
+(S3-compatible, bucket `kepler-media`, `public_read`). The browser downsizes
+and re-encodes to WebP first; `POST /api/v1/uploads` checks the bytes are a
+real PNG/JPEG/WebP/GIF of at most 4 MB and 4096 px, names the object
+`u/<user>/<kind>/<random>.<ext>` and signs the PUT with SigV4. Importing a
+Tavern PNG uploads the card image as the avatar. Without `STORAGE_*` the
+endpoint answers 503 and the editor falls back to pasted URLs.
+
 ## Stack
 
 | Layer | Technology |
 |---|---|
 | Frontend | Next.js 16 (App Router, cacheComponents), React, Tailwind 4, shadcn/ui (radix), three.js, react-markdown |
 | Backend | Go 1.27, Gin, GORM, PostgreSQL, JWT (HS256), bcrypt, goja |
-| Database | Neon Postgres 17, `aws-ap-southeast-1` |
+| Database | Neon Postgres 17 and Object Storage, `aws-ap-southeast-1` |
 | Hosting | Vercel (`kepler-web`, `kepler-api`), region `sin1` |
 | Design | getdesign.md "Suno Analysis": dark listening-room canvas, ivory pills, Instrument Serif display, aura colour |
 
@@ -164,7 +174,7 @@ Two Vercel projects from this repo, both in `sin1`, with Postgres on Neon.
 
 | Vercel project | Root Directory | Environment variables |
 |---|---|---|
-| `kepler-api` | `backend` | `DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CORS_ALLOWED_ORIGINS`, `APP_ENV=production` |
+| `kepler-api` | `backend` | `DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CORS_ALLOWED_ORIGINS`, `APP_ENV=production`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` |
 | `kepler-web` | `frontend` | `NEXT_PUBLIC_API_URL` |
 
 - The API listens on `PORT` (Vercel sets it); `LISTEN_ADDR` is for local runs.
@@ -182,6 +192,7 @@ Two Vercel projects from this repo, both in `sin1`, with Postgres on Neon.
 | GET/POST/PUT/DELETE | `/api/v1/characters[/mine \| /:id]` | user |
 | GET/POST/PUT/DELETE | `/api/v1/scripts[/mine \| /:id]`, POST `/scripts/run` | user |
 | GET/POST/PUT/DELETE | `/api/v1/personas[/:id]` | user |
+| POST | `/api/v1/uploads` (multipart `file`, `kind`) | user |
 | GET/POST/PUT/DELETE | `/api/v1/llm-profiles[/:id]`, POST `/:id/activate`, `/test`, `/models` | user |
 | GET/POST | `/api/v1/chats`, GET `/chats/:id` | user |
 | PATCH / PUT / GET | `/chats/:id/settings`, `/chats/:id/memory`, `/chats/:id/prompt-preview` | user |

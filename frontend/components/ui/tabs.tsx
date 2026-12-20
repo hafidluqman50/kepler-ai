@@ -13,7 +13,7 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn("no-scrollbar flex gap-1 overflow-x-auto", className)}
+      className={cn("no-scrollbar flex shrink-0 gap-1 overflow-x-auto py-0.5", className)}
       {...props}
     />
   );
