@@ -1,0 +1,383 @@
+package chat
+
+// Owns: chat lifecycle (start, settings, memory) and one reply turn: save the
+// user message, build the prompt, stream the model, save the reply.
+// Does not own: prompt layout (prompt_builder.go) or the HTTP/SSE framing
+// (http/handlers/chat).
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"github.com/hafidluqman50/keplerai-backend/src/logger"
+	"github.com/hafidluqman50/keplerai-backend/src/model"
+	"github.com/hafidluqman50/keplerai-backend/src/repository"
+	"github.com/hafidluqman50/keplerai-backend/src/scripting"
+	"github.com/hafidluqman50/keplerai-backend/src/service/apperr"
+	"github.com/hafidluqman50/keplerai-backend/src/service/external"
+)
+
+// LLMSource gives the client for a user's active LLM profile
+// (service/llmprofile) and that profile's custom prompt ("" = default).
+type LLMSource interface {
+	Active(ctx context.Context, userID int64) (*external.LLMClient, string, error)
+	ActivePrompt(ctx context.Context, userID int64) string
+}
+
+type ChatService struct {
+	Chats      *repository.ChatRepository
+	Characters *repository.CharacterRepository
+	Personas   *repository.PersonaRepository
+	Scripts    *repository.ScriptRepository
+	LLM        LLMSource
+}
+
+type StartInput struct {
+	CharacterID   int64
+	PersonaID     *int64
+	GreetingIndex int
+}
+
+func (s *ChatService) Start(ctx context.Context, userID int64, in StartInput) (model.Chat, error) {
+	character, ok, err := s.Characters.FindWithDefinition(ctx, in.CharacterID)
+	if err != nil {
+		return model.Chat{}, err
+	}
+	if !ok || (!character.IsPublic && character.CreatorID != userID) {
+		return model.Chat{}, apperr.ErrNotFound
+	}
+	personaID := in.PersonaID
+	if personaID != nil {
+		if _, ok, err := s.Personas.FindOwned(ctx, userID, *personaID); err != nil || !ok {
+			return model.Chat{}, apperr.Invalidf("persona not found")
+		}
+	} else if def, ok, err := s.Personas.FindDefault(ctx, userID); err == nil && ok {
+		personaID = &def.ID
+	}
+
+	chat := model.Chat{
+		UserID: userID, CharacterID: character.ID, PersonaID: personaID, Title: character.PromptName(),
+		Temperature: 0.9, MaxTokens: 600, ContextSize: 32000, TopP: 0.95, RepetitionPenalty: 1.1,
+		AuthorNoteDepth: 4, ReplyLength: "medium",
+	}
+	var first *model.ChatMessage
+	if len(character.Greetings) > 0 {
+		idx := in.GreetingIndex
+		if idx < 0 || idx >= len(character.Greetings) {
+			idx = 0
+		}
+		first = &model.ChatMessage{Role: model.RoleAssistant, Content: character.Greetings[idx].Content}
+	}
+	if err := s.Chats.Create(ctx, &chat, first); err != nil {
+		return model.Chat{}, fmt.Errorf("create chat: %w", err)
+	}
+	return chat, nil
+}
+
+func (s *ChatService) List(ctx context.Context, userID int64) ([]model.Chat, error) {
+	return s.Chats.ListByUser(ctx, userID)
+}
+
+type ChatDetail struct {
+	Chat     model.Chat          `json:"chat"`
+	Messages []model.ChatMessage `json:"messages"`
+	Memory   []model.MemoryEntry `json:"memory"`
+}
+
+func (s *ChatService) Get(ctx context.Context, userID, chatID int64) (ChatDetail, error) {
+	chat, err := s.owned(ctx, userID, chatID)
+	if err != nil {
+		return ChatDetail{}, err
+	}
+	msgs, err := s.Chats.Messages(ctx, chatID)
+	if err != nil {
+		return ChatDetail{}, err
+	}
+	mem, err := s.Chats.Memories(ctx, chatID)
+	if err != nil {
+		return ChatDetail{}, err
+	}
+	return ChatDetail{Chat: chat, Messages: msgs, Memory: mem}, nil
+}
+
+type SettingsInput struct {
+	PersonaID         *int64   `json:"persona_id"`
+	Temperature       *float64 `json:"temperature"`
+	MaxTokens         *int     `json:"max_tokens"`
+	ContextSize       *int     `json:"context_size"`
+	TopP              *float64 `json:"top_p"`
+	TopK              *int     `json:"top_k"`
+	RepetitionPenalty *float64 `json:"repetition_penalty"`
+	FrequencyPenalty  *float64 `json:"frequency_penalty"`
+	AuthorNote        *string  `json:"author_note"`
+	AuthorNoteDepth   *int     `json:"author_note_depth"`
+	ReplyLength       *string  `json:"reply_length"`
+}
+
+func (s *ChatService) UpdateSettings(ctx context.Context, userID, chatID int64, in SettingsInput) (model.Chat, error) {
+	chat, err := s.owned(ctx, userID, chatID)
+	if err != nil {
+		return model.Chat{}, err
+	}
+	if in.PersonaID != nil {
+		if _, ok, err := s.Personas.FindOwned(ctx, userID, *in.PersonaID); err != nil || !ok {
+			return model.Chat{}, apperr.Invalidf("persona not found")
+		}
+		chat.PersonaID = in.PersonaID
+	}
+	setF := func(dst *float64, v *float64, lo, hi float64, name string) error {
+		if v == nil {
+			return nil
+		}
+		if *v < lo || *v > hi {
+			return apperr.Invalidf(fmt.Sprintf("%s must be between %g and %g", name, lo, hi))
+		}
+		*dst = *v
+		return nil
+	}
+	setI := func(dst *int, v *int, lo, hi int, name string) error {
+		if v == nil {
+			return nil
+		}
+		if *v < lo || *v > hi {
+			return apperr.Invalidf(fmt.Sprintf("%s must be between %d and %d", name, lo, hi))
+		}
+		*dst = *v
+		return nil
+	}
+	for _, err := range []error{
+		setF(&chat.Temperature, in.Temperature, 0, 2, "temperature"),
+		setI(&chat.MaxTokens, in.MaxTokens, 0, 8000, "max_tokens"),
+		setI(&chat.ContextSize, in.ContextSize, 2000, 200000, "context_size"),
+		setF(&chat.TopP, in.TopP, 0, 1, "top_p"),
+		setI(&chat.TopK, in.TopK, 0, 500, "top_k"),
+		setF(&chat.RepetitionPenalty, in.RepetitionPenalty, 1, 2, "repetition_penalty"),
+		setF(&chat.FrequencyPenalty, in.FrequencyPenalty, 0, 2, "frequency_penalty"),
+		setI(&chat.AuthorNoteDepth, in.AuthorNoteDepth, 0, 50, "author_note_depth"),
+	} {
+		if err != nil {
+			return model.Chat{}, err
+		}
+	}
+	if in.AuthorNote != nil {
+		chat.AuthorNote = *in.AuthorNote
+	}
+	if in.ReplyLength != nil {
+		if _, ok := replyLengthHint[*in.ReplyLength]; !ok {
+			return model.Chat{}, apperr.Invalidf("reply_length must be short, medium or long")
+		}
+		chat.ReplyLength = *in.ReplyLength
+	}
+	if err := s.Chats.Update(ctx, &chat); err != nil {
+		return model.Chat{}, err
+	}
+	return chat, nil
+}
+
+func (s *ChatService) SaveMemory(ctx context.Context, userID, chatID int64, summary string, facts []string) error {
+	if _, err := s.owned(ctx, userID, chatID); err != nil {
+		return err
+	}
+	entries := make([]model.MemoryEntry, 0, len(facts))
+	for _, f := range facts {
+		if f = strings.TrimSpace(f); f != "" {
+			entries = append(entries, model.MemoryEntry{Content: f})
+		}
+	}
+	return s.Chats.ReplaceMemory(ctx, chatID, strings.TrimSpace(summary), entries)
+}
+
+// Preview builds the prompt that the next reply would send, without calling the model.
+func (s *ChatService) Preview(ctx context.Context, userID, chatID int64) (BuiltPrompt, error) {
+	chat, err := s.owned(ctx, userID, chatID)
+	if err != nil {
+		return BuiltPrompt{}, err
+	}
+	in, err := s.promptInput(ctx, chat, s.LLM.ActivePrompt(ctx, userID))
+	if err != nil {
+		return BuiltPrompt{}, err
+	}
+	return Build(in), nil
+}
+
+// Reply saves content as the user's message (skipped when empty, which is a
+// "continue"), streams the model's answer through onDelta and saves it.
+func (s *ChatService) Reply(ctx context.Context, userID, chatID int64, content string, onDelta func(string) error) (model.ChatMessage, error) {
+	chat, err := s.owned(ctx, userID, chatID)
+	if err != nil {
+		return model.ChatMessage{}, err
+	}
+	if content = strings.TrimSpace(content); content != "" {
+		if err := s.Chats.AddMessage(ctx, &model.ChatMessage{ChatID: chatID, Role: model.RoleUser, Content: content}); err != nil {
+			return model.ChatMessage{}, fmt.Errorf("save user message: %w", err)
+		}
+	}
+	return s.generate(ctx, chat, onDelta, false)
+}
+
+// Regenerate writes a new reply in place of the newest assistant message. The
+// old one is removed only after the new one arrived, so a provider error
+// leaves the chat as it was.
+func (s *ChatService) Regenerate(ctx context.Context, userID, chatID int64, onDelta func(string) error) (model.ChatMessage, error) {
+	chat, err := s.owned(ctx, userID, chatID)
+	if err != nil {
+		return model.ChatMessage{}, err
+	}
+	return s.generate(ctx, chat, onDelta, true)
+}
+
+func (s *ChatService) generate(ctx context.Context, chat model.Chat, onDelta func(string) error, replaceLast bool) (model.ChatMessage, error) {
+	llm, customPrompt, err := s.LLM.Active(ctx, chat.UserID)
+	if err != nil {
+		return model.ChatMessage{}, err
+	}
+	in, err := s.promptInput(ctx, chat, customPrompt)
+	if err != nil {
+		return model.ChatMessage{}, err
+	}
+	// Only an assistant message at the very end is replaced; after a user
+	// message, regenerate simply answers it.
+	if replaceLast {
+		n := len(in.History)
+		replaceLast = n > 0 && in.History[n-1].Role == model.RoleAssistant
+		if replaceLast {
+			in.History = in.History[:n-1]
+		}
+	}
+	built := Build(in)
+	text, err := llm.Stream(ctx, built.Messages, external.Params{
+		Temperature: chat.Temperature, MaxTokens: chat.MaxTokens, TopP: chat.TopP, TopK: chat.TopK,
+		RepetitionPenalty: chat.RepetitionPenalty, FrequencyPenalty: chat.FrequencyPenalty,
+	}, onDelta)
+	if err != nil {
+		return model.ChatMessage{}, err
+	}
+	reply := model.ChatMessage{ChatID: chat.ID, Role: model.RoleAssistant, Content: strings.TrimSpace(text)}
+	// Save with a fresh context so a client that disconnects after the last
+	// chunk does not lose the reply it already received.
+	saveCtx := context.WithoutCancel(ctx)
+	if replaceLast {
+		if err := s.Chats.DeleteLastAssistant(saveCtx, chat.ID); err != nil {
+			return model.ChatMessage{}, err
+		}
+	}
+	if err := s.Chats.AddMessage(saveCtx, &reply); err != nil {
+		return model.ChatMessage{}, fmt.Errorf("save reply: %w", err)
+	}
+	return reply, nil
+}
+
+func (s *ChatService) promptInput(ctx context.Context, chat model.Chat, globalPrompt string) (PromptInput, error) {
+	character, ok, err := s.Characters.FindWithDefinition(ctx, chat.CharacterID)
+	if err != nil {
+		return PromptInput{}, err
+	}
+	if !ok {
+		return PromptInput{}, apperr.ErrNotFound
+	}
+	in := PromptInput{
+		GlobalPrompt: globalPrompt, CharName: character.PromptName(), Personality: character.Personality,
+		Scenario: character.Scenario, ExampleDialogue: character.ExampleDialogue,
+		MemorySummary: chat.MemorySummary, AuthorNote: chat.AuthorNote, AuthorNoteDepth: chat.AuthorNoteDepth,
+		ReplyLength: chat.ReplyLength, ContextTokens: chat.ContextSize, MaxReplyTokens: chat.MaxTokens,
+	}
+	if chat.PersonaID != nil {
+		if p, ok, err := s.Personas.FindOwned(ctx, chat.UserID, *chat.PersonaID); err == nil && ok {
+			in.UserName, in.PersonaText = p.Name, p.Description
+		}
+	}
+	mem, err := s.Chats.Memories(ctx, chat.ID)
+	if err != nil {
+		return PromptInput{}, err
+	}
+	for _, m := range mem {
+		in.MemoryFacts = append(in.MemoryFacts, m.Content)
+	}
+	msgs, err := s.Chats.Messages(ctx, chat.ID)
+	if err != nil {
+		return PromptInput{}, err
+	}
+	for _, m := range msgs {
+		in.History = append(in.History, HistoryMessage{Role: m.Role, Content: m.Content})
+	}
+	scripts, err := s.Scripts.ForCharacter(ctx, character.ID)
+	if err != nil {
+		return PromptInput{}, err
+	}
+	applyScripts(&in, scripts)
+	return in, nil
+}
+
+// applyScripts adds lorebook entries and runs advanced scripts, in the
+// character's order: each advanced script sees what the previous ones did.
+// A failing script is skipped (and reported), never fatal to the reply.
+func applyScripts(in *PromptInput, scripts []model.Script) {
+	for _, sc := range scripts {
+		in.Scripts = append(in.Scripts, ScriptReport{Name: sc.Name, Kind: sc.Kind})
+		idx := len(in.Scripts)
+		switch sc.Kind {
+		case model.ScriptLorebook:
+			for _, e := range sc.Entries {
+				if !e.Enabled {
+					continue
+				}
+				in.Lore = append(in.Lore, LoreEntry{
+					Title: e.Title, Keys: e.Keys, Content: e.Content, AlwaysActive: e.AlwaysActive,
+					Priority: e.Priority, Depth: sc.MessageDepth, Script: idx,
+				})
+			}
+		case model.ScriptAdvanced:
+			out := scripting.Run(sc.Code, scriptInput(*in, sc.MessageDepth), 0)
+			rep := &in.Scripts[idx-1]
+			rep.Logs, rep.DurationMS, rep.Error = out.Logs, out.DurationMS, out.Error
+			if out.Error != "" {
+				logger.L.Warn("script failed", slog.Int64("script_id", sc.ID), slog.String("error", out.Error))
+				continue
+			}
+			in.Personality, in.Scenario = out.Personality, out.Scenario
+			for i, w := range out.WorldInfo {
+				title := sc.Name
+				if len(out.WorldInfo) > 1 {
+					title = fmt.Sprintf("%s #%d", sc.Name, i+1)
+				}
+				in.Lore = append(in.Lore, LoreEntry{Title: title, Content: w, AlwaysActive: true, Script: idx})
+			}
+		}
+	}
+}
+
+func scriptInput(in PromptInput, depth int) scripting.Input {
+	start := len(in.History) - depth
+	if start < 0 {
+		start = 0
+	}
+	msgs := make([]scripting.Message, 0, len(in.History)-start)
+	for _, m := range in.History[start:] {
+		role := "user"
+		if m.Role == model.RoleAssistant {
+			role = "char"
+		}
+		msgs = append(msgs, scripting.Message{Role: role, Text: m.Content})
+	}
+	user := in.UserName
+	if user == "" {
+		user = "You"
+	}
+	return scripting.Input{
+		CharName: in.CharName, UserName: user, Personality: in.Personality, Scenario: in.Scenario,
+		Messages: msgs, MessageCount: len(in.History),
+	}
+}
+
+func (s *ChatService) owned(ctx context.Context, userID, chatID int64) (model.Chat, error) {
+	chat, ok, err := s.Chats.FindOwned(ctx, userID, chatID)
+	if err != nil {
+		return model.Chat{}, err
+	}
+	if !ok {
+		return model.Chat{}, apperr.ErrNotFound
+	}
+	return chat, nil
+}

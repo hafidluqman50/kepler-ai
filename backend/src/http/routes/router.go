@@ -1,0 +1,79 @@
+package routes
+
+import (
+	"github.com/gin-gonic/gin"
+	"github.com/hafidluqman50/keplerai-backend/src/auth"
+	authhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/auth"
+	characterhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/character"
+	chathandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/chat"
+	llmprofilehandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/llmprofile"
+	personahandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/persona"
+	scripthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/script"
+	"github.com/hafidluqman50/keplerai-backend/src/http/middleware"
+	"gorm.io/gorm"
+)
+
+func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
+	router := gin.New()
+	router.Use(gin.Recovery())
+	router.Use(middleware.Logger())
+	router.Use(middleware.CORS())
+
+	router.GET("/healthz", func(c *gin.Context) {
+		sqlDB, err := db.DB()
+		if err != nil || sqlDB.PingContext(c.Request.Context()) != nil {
+			c.JSON(503, gin.H{"status_code": 503, "message": "unhealthy", "data": nil})
+			return
+		}
+		c.JSON(200, gin.H{"status_code": 200, "message": "ok", "data": nil})
+	})
+
+	api := router.Group("/api/v1")
+
+	api.POST("/auth/register", authhandler.Register)
+	api.POST("/auth/login", authhandler.Login)
+
+	public := api.Group("/public", middleware.OptionalUser(jwtConfig))
+	public.GET("/characters", characterhandler.ListPublic)
+	public.GET("/characters/:id", characterhandler.Get)
+	public.GET("/scripts", scripthandler.ListPublic)
+	public.GET("/scripts/:id", scripthandler.Get)
+
+	user := api.Group("", middleware.RequireUser(jwtConfig))
+	user.GET("/me", authhandler.Me)
+
+	user.GET("/characters/mine", characterhandler.Mine)
+	user.POST("/characters", characterhandler.Create)
+	user.PUT("/characters/:id", characterhandler.Update)
+	user.DELETE("/characters/:id", characterhandler.Delete)
+
+	user.GET("/scripts/mine", scripthandler.Mine)
+	user.POST("/scripts", scripthandler.Create)
+	user.PUT("/scripts/:id", scripthandler.Update)
+	user.DELETE("/scripts/:id", scripthandler.Delete)
+	user.POST("/scripts/run", scripthandler.Run)
+
+	user.GET("/personas", personahandler.List)
+	user.POST("/personas", personahandler.Create)
+	user.PUT("/personas/:id", personahandler.Update)
+	user.DELETE("/personas/:id", personahandler.Delete)
+
+	user.GET("/llm-profiles", llmprofilehandler.List)
+	user.POST("/llm-profiles", llmprofilehandler.Create)
+	user.PUT("/llm-profiles/:id", llmprofilehandler.Update)
+	user.DELETE("/llm-profiles/:id", llmprofilehandler.Delete)
+	user.POST("/llm-profiles/:id/activate", llmprofilehandler.Activate)
+	user.POST("/llm-profiles/test", llmprofilehandler.Test)
+	user.POST("/llm-profiles/models", llmprofilehandler.Models)
+
+	user.GET("/chats", chathandler.List)
+	user.POST("/chats", chathandler.Start)
+	user.GET("/chats/:id", chathandler.Get)
+	user.PATCH("/chats/:id/settings", chathandler.UpdateSettings)
+	user.PUT("/chats/:id/memory", chathandler.SaveMemory)
+	user.GET("/chats/:id/prompt-preview", chathandler.Preview)
+	user.POST("/chats/:id/messages", chathandler.SendMessage)
+	user.POST("/chats/:id/regenerate", chathandler.Regenerate)
+
+	return router
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "go",
+  "regions": ["sin1"],
+  "buildCommand": "GOFLAGS=-mod=mod go build -ldflags '-s -w' -o server ."
+}
