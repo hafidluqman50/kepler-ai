@@ -2,14 +2,15 @@
 
 | | |
 |---|---|
-| **Version** | 1.0 |
-| **Status** | In progress |
+| **Version** | 1.1 |
+| **Status** | Done |
 | **Date Created** | 2026-12-20 |
 | **Last Updated** | 2026-12-20 |
 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-20 | Initial plan: upload endpoint to a public_read Neon bucket; Tavern PNG import uploads its image as the avatar |
+| 1.1 | 2026-12-20 | Header: status set to Done after the production deploy (commit 18d36a9) and local end-to-end checks passed. |
 
 ## Problem Statement
 
