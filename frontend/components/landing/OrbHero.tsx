@@ -6,7 +6,8 @@ import * as THREE from "three";
 /**
  * Breathing particle orb for the landing hero. Ivory points with a few
  * gold / pink / orange ones (Suno's aura colours), tilting toward the pointer.
- * Under prefers-reduced-motion it renders one still frame.
+ * Under prefers-reduced-motion it renders one still frame. Without WebGL
+ * (disabled, blocked, or no GPU) it shows a static CSS orb instead.
  */
 export function OrbHero({ className }: { className?: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -17,7 +18,13 @@ export function OrbHero({ className }: { className?: string }) {
     const cv = canvas.current;
     if (!el || !cv) return;
 
-    const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+    } catch {
+      el.dataset.fallback = "true";
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
@@ -114,8 +121,17 @@ export function OrbHero({ className }: { className?: string }) {
   }, []);
 
   return (
-    <div ref={box} role="img" aria-label="Orb partikel 3D yang bergerak mengikuti kursor" className={className}>
-      <canvas ref={canvas} className="block size-full" />
+    <div ref={box} role="img" aria-label="Orb partikel 3D yang bergerak mengikuti kursor" className={`group relative ${className ?? ""}`}>
+      <canvas ref={canvas} className="block size-full group-data-[fallback=true]:hidden" />
+      <div
+        aria-hidden
+        className="absolute inset-[18%] hidden rounded-full group-data-[fallback=true]:block"
+        style={{
+          background:
+            "radial-gradient(circle at 35% 30%, #f7f4ef 0%, rgba(247,244,239,0.35) 18%, transparent 46%), radial-gradient(circle at 70% 70%, rgba(230,68,104,0.55), transparent 55%), radial-gradient(circle at 30% 75%, rgba(217,164,65,0.45), transparent 50%), radial-gradient(circle, rgba(230,97,33,0.25), transparent 70%)",
+          filter: "blur(2px)",
+        }}
+      />
     </div>
   );
 }
