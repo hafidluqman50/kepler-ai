@@ -125,7 +125,7 @@ export function OrbHero({ className }: { className?: string }) {
       <canvas ref={canvas} className="block size-full group-data-[fallback=true]:hidden" />
       <div
         aria-hidden
-        className="absolute inset-[18%] hidden rounded-full group-data-[fallback=true]:block"
+        className="absolute top-1/2 left-1/2 hidden aspect-square h-[64%] -translate-x-1/2 -translate-y-1/2 rounded-full group-data-[fallback=true]:block"
         style={{
           background:
             "radial-gradient(circle at 35% 30%, #f7f4ef 0%, rgba(247,244,239,0.35) 18%, transparent 46%), radial-gradient(circle at 70% 70%, rgba(230,68,104,0.55), transparent 55%), radial-gradient(circle at 30% 75%, rgba(217,164,65,0.45), transparent 50%), radial-gradient(circle, rgba(230,97,33,0.25), transparent 70%)",

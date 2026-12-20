@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Status** | Deployed |
 | **Date Created** | 2026-12-20 |
 | **Last Updated** | 2026-12-20 |
@@ -11,6 +11,7 @@
 |---|---|---|
 | 1.0 | 2026-12-20 | Initial plan: two Vercel projects in sin1, Neon in Singapore, migrations 001–004 applied |
 | 1.1 | 2026-12-20 | Status → Deployed. Definition of Done: health path corrected to `/healthz`. Impacted Files and Code Shape: `OrbHero` falls back to a static aura orb when WebGL is unavailable (the landing page crashed in a browser without WebGL). Verification Plan: WebGL-off check added. |
+| 1.2 | 2026-12-20 | Impacted Files: the fallback orb keeps a square aspect, centred, so it stays round on wide screens. |
 
 ## Problem Statement
 
