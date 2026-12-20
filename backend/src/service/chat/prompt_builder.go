@@ -70,7 +70,14 @@ type PromptInput struct {
 	MaxReplyTokens   int
 	LoreScanMessages int // default scan window for entries without Depth; default 4
 	Scripts          []ScriptReport
+	// Continue: the newest history message is an unfinished assistant reply;
+	// ContinueInstruction is added after the history.
+	Continue bool
 }
+
+// ContinueInstruction asks the model to carry on a reply that was cut off.
+// It describes the task only; what the character says is up to the model.
+const ContinueInstruction = "Your previous reply was cut off. Continue it exactly where it stopped, in the same language and style. Do not repeat what is already written and do not start over."
 
 type PromptSection struct {
 	Name   string `json:"name"`
@@ -291,6 +298,10 @@ func Build(in PromptInput) BuiltPrompt {
 	}
 	if note != "" && insertAt >= len(kept) {
 		msgs = append(msgs, external.Message{Role: "system", Content: note})
+	}
+	if in.Continue {
+		msgs = append(msgs, external.Message{Role: "system", Content: ContinueInstruction})
+		sections = append(sections, PromptSection{Name: "continue", Tokens: EstimateTokens(ContinueInstruction)})
 	}
 
 	historyTokens := used - fixed

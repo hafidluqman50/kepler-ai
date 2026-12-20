@@ -2,10 +2,12 @@ package characterhandler
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/hafidluqman50/keplerai-backend/src/http/middleware"
 	"github.com/hafidluqman50/keplerai-backend/src/http/response"
+	"github.com/hafidluqman50/keplerai-backend/src/model"
 	"github.com/hafidluqman50/keplerai-backend/src/repository"
 	charactersvc "github.com/hafidluqman50/keplerai-backend/src/service/character"
 )
@@ -14,11 +16,11 @@ var svc *charactersvc.CharacterService
 
 func Configure(s *charactersvc.CharacterService) { svc = s }
 
-func idParam(c *gin.Context) (int64, bool) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id <= 0 {
-		response.BadRequest(c, "id must be a positive integer")
-		return 0, false
+func idParam(c *gin.Context) (string, bool) {
+	id := strings.ToLower(c.Param("id"))
+	if !model.ValidUUID(id) {
+		response.BadRequest(c, "id must be a UUID")
+		return "", false
 	}
 	return id, true
 }
@@ -60,7 +62,7 @@ func Mine(c *gin.Context) {
 	response.OK(c, "ok", list)
 }
 
-func save(c *gin.Context, id int64) {
+func save(c *gin.Context, id string) {
 	var req charactersvc.SaveInput
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, err.Error())
@@ -71,14 +73,14 @@ func save(c *gin.Context, id int64) {
 		response.FromError(c, "characters.save", err)
 		return
 	}
-	if id == 0 {
+	if id == "" {
 		response.Created(c, "created", character)
 		return
 	}
 	response.OK(c, "updated", character)
 }
 
-func Create(c *gin.Context) { save(c, 0) }
+func Create(c *gin.Context) { save(c, "") }
 
 func Update(c *gin.Context) {
 	if id, ok := idParam(c); ok {

@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/hafidluqman50/keplerai-backend/src/logger"
 	"github.com/hafidluqman50/keplerai-backend/src/model"
@@ -35,7 +37,7 @@ type ChatService struct {
 }
 
 type StartInput struct {
-	CharacterID   int64
+	CharacterID   string
 	PersonaID     *int64
 	GreetingIndex int
 }
@@ -59,7 +61,7 @@ func (s *ChatService) Start(ctx context.Context, userID int64, in StartInput) (m
 
 	chat := model.Chat{
 		UserID: userID, CharacterID: character.ID, PersonaID: personaID, Title: character.PromptName(),
-		Temperature: 0.9, MaxTokens: 600, ContextSize: 32000, TopP: 0.95, RepetitionPenalty: 1.1,
+		Temperature: 0.9, MaxTokens: 600, ContextSize: 32000, TopP: 0.95, RepetitionPenalty: 1.1, Reasoning: "off",
 		AuthorNoteDepth: 4, ReplyLength: "medium",
 	}
 	var first *model.ChatMessage
@@ -76,8 +78,19 @@ func (s *ChatService) Start(ctx context.Context, userID int64, in StartInput) (m
 	return chat, nil
 }
 
-func (s *ChatService) List(ctx context.Context, userID int64) ([]model.Chat, error) {
-	return s.Chats.ListByUser(ctx, userID)
+// List returns the user's chat summaries (see repository.ChatFilter).
+func (s *ChatService) List(ctx context.Context, userID int64, f repository.ChatFilter) ([]repository.ChatSummary, error) {
+	return s.Chats.Summaries(ctx, userID, f)
+}
+
+// ChattedCharacters returns the characters the user has chatted with, with counts.
+func (s *ChatService) ChattedCharacters(ctx context.Context, userID int64, q, sort string) ([]repository.CharacterChats, error) {
+	switch sort {
+	case "", "latest", "most", "name":
+	default:
+		return nil, apperr.Invalidf("sort must be latest, most or name")
+	}
+	return s.Chats.CharacterGroups(ctx, userID, q, sort)
 }
 
 type ChatDetail struct {
@@ -86,7 +99,7 @@ type ChatDetail struct {
 	Memory   []model.MemoryEntry `json:"memory"`
 }
 
-func (s *ChatService) Get(ctx context.Context, userID, chatID int64) (ChatDetail, error) {
+func (s *ChatService) Get(ctx context.Context, userID int64, chatID string) (ChatDetail, error) {
 	chat, err := s.owned(ctx, userID, chatID)
 	if err != nil {
 		return ChatDetail{}, err
@@ -114,9 +127,10 @@ type SettingsInput struct {
 	AuthorNote        *string  `json:"author_note"`
 	AuthorNoteDepth   *int     `json:"author_note_depth"`
 	ReplyLength       *string  `json:"reply_length"`
+	Reasoning         *string  `json:"reasoning"`
 }
 
-func (s *ChatService) UpdateSettings(ctx context.Context, userID, chatID int64, in SettingsInput) (model.Chat, error) {
+func (s *ChatService) UpdateSettings(ctx context.Context, userID int64, chatID string, in SettingsInput) (model.Chat, error) {
 	chat, err := s.owned(ctx, userID, chatID)
 	if err != nil {
 		return model.Chat{}, err
@@ -170,13 +184,21 @@ func (s *ChatService) UpdateSettings(ctx context.Context, userID, chatID int64, 
 		}
 		chat.ReplyLength = *in.ReplyLength
 	}
+	if in.Reasoning != nil {
+		switch *in.Reasoning {
+		case "off", "low", "medium", "high":
+			chat.Reasoning = *in.Reasoning
+		default:
+			return model.Chat{}, apperr.Invalidf("reasoning must be off, low, medium or high")
+		}
+	}
 	if err := s.Chats.Update(ctx, &chat); err != nil {
 		return model.Chat{}, err
 	}
 	return chat, nil
 }
 
-func (s *ChatService) SaveMemory(ctx context.Context, userID, chatID int64, summary string, facts []string) error {
+func (s *ChatService) SaveMemory(ctx context.Context, userID int64, chatID string, summary string, facts []string) error {
 	if _, err := s.owned(ctx, userID, chatID); err != nil {
 		return err
 	}
@@ -190,7 +212,7 @@ func (s *ChatService) SaveMemory(ctx context.Context, userID, chatID int64, summ
 }
 
 // Preview builds the prompt that the next reply would send, without calling the model.
-func (s *ChatService) Preview(ctx context.Context, userID, chatID int64) (BuiltPrompt, error) {
+func (s *ChatService) Preview(ctx context.Context, userID int64, chatID string) (BuiltPrompt, error) {
 	chat, err := s.owned(ctx, userID, chatID)
 	if err != nil {
 		return BuiltPrompt{}, err
@@ -202,9 +224,9 @@ func (s *ChatService) Preview(ctx context.Context, userID, chatID int64) (BuiltP
 	return Build(in), nil
 }
 
-// Reply saves content as the user's message (skipped when empty, which is a
-// "continue"), streams the model's answer through onDelta and saves it.
-func (s *ChatService) Reply(ctx context.Context, userID, chatID int64, content string, onDelta func(string) error) (model.ChatMessage, error) {
+// Reply saves content as the user's message (skipped when empty), streams
+// the model's answer through onDelta and saves it.
+func (s *ChatService) Reply(ctx context.Context, userID int64, chatID string, content string, onDelta func(external.Delta) error) (model.ChatMessage, error) {
 	chat, err := s.owned(ctx, userID, chatID)
 	if err != nil {
 		return model.ChatMessage{}, err
@@ -214,21 +236,61 @@ func (s *ChatService) Reply(ctx context.Context, userID, chatID int64, content s
 			return model.ChatMessage{}, fmt.Errorf("save user message: %w", err)
 		}
 	}
-	return s.generate(ctx, chat, onDelta, false)
+	return s.generate(ctx, chat, onDelta, modeReply)
 }
 
-// Regenerate writes a new reply in place of the newest assistant message. The
-// old one is removed only after the new one arrived, so a provider error
-// leaves the chat as it was.
-func (s *ChatService) Regenerate(ctx context.Context, userID, chatID int64, onDelta func(string) error) (model.ChatMessage, error) {
+// Regenerate writes another version (swipe) of the newest assistant message
+// and selects it; earlier versions stay. After a user message it simply
+// answers it. A provider error leaves the chat as it was.
+func (s *ChatService) Regenerate(ctx context.Context, userID int64, chatID string, onDelta func(external.Delta) error) (model.ChatMessage, error) {
 	chat, err := s.owned(ctx, userID, chatID)
 	if err != nil {
 		return model.ChatMessage{}, err
 	}
-	return s.generate(ctx, chat, onDelta, true)
+	return s.generate(ctx, chat, onDelta, modeRegenerate)
 }
 
-func (s *ChatService) generate(ctx context.Context, chat model.Chat, onDelta func(string) error, replaceLast bool) (model.ChatMessage, error) {
+// Continue asks the model to carry on the newest assistant message (for a
+// reply cut off at max_tokens) and appends the text to its selected version.
+func (s *ChatService) Continue(ctx context.Context, userID int64, chatID string, onDelta func(external.Delta) error) (model.ChatMessage, error) {
+	chat, err := s.owned(ctx, userID, chatID)
+	if err != nil {
+		return model.ChatMessage{}, err
+	}
+	return s.generate(ctx, chat, onDelta, modeContinue)
+}
+
+// SelectSwipe shows version index of the newest assistant message.
+func (s *ChatService) SelectSwipe(ctx context.Context, userID int64, chatID string, messageID int64, index int) (model.ChatMessage, error) {
+	if _, err := s.owned(ctx, userID, chatID); err != nil {
+		return model.ChatMessage{}, err
+	}
+	last, ok, err := s.Chats.LastMessage(ctx, chatID)
+	if err != nil {
+		return model.ChatMessage{}, err
+	}
+	if !ok || last.ID != messageID || last.Role != model.RoleAssistant {
+		return model.ChatMessage{}, apperr.Invalidf("only the newest reply can be swiped")
+	}
+	if index < 0 || index >= len(last.Swipes) {
+		return model.ChatMessage{}, apperr.Invalidf("swipe index out of range")
+	}
+	last.Select(index)
+	if err := s.Chats.UpdateMessage(ctx, &last); err != nil {
+		return model.ChatMessage{}, err
+	}
+	return last, nil
+}
+
+type genMode int
+
+const (
+	modeReply genMode = iota
+	modeRegenerate
+	modeContinue
+)
+
+func (s *ChatService) generate(ctx context.Context, chat model.Chat, onDelta func(external.Delta) error, mode genMode) (model.ChatMessage, error) {
 	llm, customPrompt, err := s.LLM.Active(ctx, chat.UserID)
 	if err != nil {
 		return model.ChatMessage{}, err
@@ -237,36 +299,84 @@ func (s *ChatService) generate(ctx context.Context, chat model.Chat, onDelta fun
 	if err != nil {
 		return model.ChatMessage{}, err
 	}
-	// Only an assistant message at the very end is replaced; after a user
-	// message, regenerate simply answers it.
-	if replaceLast {
-		n := len(in.History)
-		replaceLast = n > 0 && in.History[n-1].Role == model.RoleAssistant
-		if replaceLast {
-			in.History = in.History[:n-1]
+	var last model.ChatMessage
+	hasLast := false
+	if mode != modeReply {
+		if last, hasLast, err = s.Chats.LastMessage(ctx, chat.ID); err != nil {
+			return model.ChatMessage{}, err
 		}
+		hasLast = hasLast && last.Role == model.RoleAssistant
+	}
+	switch mode {
+	case modeRegenerate:
+		// The version being replaced is left out of the prompt.
+		if hasLast && len(in.History) > 0 {
+			in.History = in.History[:len(in.History)-1]
+		}
+	case modeContinue:
+		if !hasLast {
+			return model.ChatMessage{}, apperr.Invalidf("there is no reply to continue")
+		}
+		in.Continue = true
 	}
 	built := Build(in)
-	text, err := llm.Stream(ctx, built.Messages, external.Params{
+	res, err := llm.Stream(ctx, built.Messages, external.Params{
 		Temperature: chat.Temperature, MaxTokens: chat.MaxTokens, TopP: chat.TopP, TopK: chat.TopK,
 		RepetitionPenalty: chat.RepetitionPenalty, FrequencyPenalty: chat.FrequencyPenalty,
+		Reasoning: chat.Reasoning,
 	}, onDelta)
 	if err != nil {
 		return model.ChatMessage{}, err
 	}
-	reply := model.ChatMessage{ChatID: chat.ID, Role: model.RoleAssistant, Content: strings.TrimSpace(text)}
 	// Save with a fresh context so a client that disconnects after the last
 	// chunk does not lose the reply it already received.
 	saveCtx := context.WithoutCancel(ctx)
-	if replaceLast {
-		if err := s.Chats.DeleteLastAssistant(saveCtx, chat.ID); err != nil {
-			return model.ChatMessage{}, err
+	version := model.Swipe{Content: strings.TrimSpace(res.Text), Reasoning: strings.TrimSpace(res.Reasoning), Truncated: res.Truncated}
+
+	switch {
+	case mode == modeContinue:
+		cur := last.Current()
+		cur.Content = joinContinuation(cur.Content, res.Text)
+		if r := strings.TrimSpace(res.Reasoning); r != "" {
+			cur.Reasoning = strings.TrimSpace(cur.Reasoning + "\n\n" + r)
 		}
+		cur.Truncated = res.Truncated
+		last.SetCurrent(cur)
+		if err := s.Chats.UpdateMessage(saveCtx, &last); err != nil {
+			return model.ChatMessage{}, fmt.Errorf("save continuation: %w", err)
+		}
+		return last, nil
+	case mode == modeRegenerate && hasLast:
+		last.AddSwipe(version)
+		if err := s.Chats.UpdateMessage(saveCtx, &last); err != nil {
+			return model.ChatMessage{}, fmt.Errorf("save swipe: %w", err)
+		}
+		return last, nil
 	}
+	reply := model.ChatMessage{ChatID: chat.ID, Role: model.RoleAssistant, Content: version.Content, Reasoning: version.Reasoning, Truncated: version.Truncated}
 	if err := s.Chats.AddMessage(saveCtx, &reply); err != nil {
 		return model.ChatMessage{}, fmt.Errorf("save reply: %w", err)
 	}
 	return reply, nil
+}
+
+// joinContinuation appends a continuation to a cut-off reply. A space is
+// added between two words; a continuation that starts with punctuation or
+// whitespace is joined as it is.
+func joinContinuation(prev, next string) string {
+	if prev == "" {
+		return strings.TrimSpace(next)
+	}
+	next = strings.TrimRight(next, " \t\r\n")
+	if next == "" {
+		return prev
+	}
+	first, _ := utf8.DecodeRuneInString(next)
+	lastR, _ := utf8.DecodeLastRuneInString(prev)
+	if unicode.IsSpace(first) || unicode.IsSpace(lastR) || unicode.IsPunct(first) {
+		return prev + next
+	}
+	return prev + " " + next
 }
 
 func (s *ChatService) promptInput(ctx context.Context, chat model.Chat, globalPrompt string) (PromptInput, error) {
@@ -371,7 +481,7 @@ func scriptInput(in PromptInput, depth int) scripting.Input {
 	}
 }
 
-func (s *ChatService) owned(ctx context.Context, userID, chatID int64) (model.Chat, error) {
+func (s *ChatService) owned(ctx context.Context, userID int64, chatID string) (model.Chat, error) {
 	chat, ok, err := s.Chats.FindOwned(ctx, userID, chatID)
 	if err != nil {
 		return model.Chat{}, err

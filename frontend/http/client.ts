@@ -4,6 +4,8 @@ import type {
   Character,
   CharacterInput,
   Chat,
+  ChatSummary,
+  CharacterChats,
   ChatDetail,
   ChatMessage,
   LLMProbe,
@@ -87,8 +89,18 @@ async function upload(file: Blob, kind: string): Promise<UploadResult> {
   return payload.data as UploadResult;
 }
 
+/** "?a=1&b=x" from the set (non-empty, non-zero) values, or "". */
+function query(params: Record<string, string | number | undefined>) {
+  const qs = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== "" && v !== 0).map(([k, v]) => [k, String(v)]),
+  ).toString();
+  return qs ? `?${qs}` : "";
+}
+
 export type StreamHandlers = {
   onDelta: (text: string) => void;
+  /** The model's thinking, streamed before (or alongside) the answer. */
+  onReasoning?: (text: string) => void;
   onDone?: (message: ChatMessage) => void;
   /** code: "llm_not_configured" (no active profile) | "llm_provider" (the provider refused) | "" */
   onError?: (message: string, code: string) => void;
@@ -127,6 +139,7 @@ async function stream(path: string, body: unknown, h: StreamHandlers, signal?: A
       if (!data) continue;
       const parsed = JSON.parse(data);
       if (event === "delta") h.onDelta(parsed.text);
+      else if (event === "reasoning") h.onReasoning?.(parsed.text);
       else if (event === "done") h.onDone?.(parsed.message);
       else if (event === "error") h.onError?.(parsed.message, parsed.code ?? "");
     }
@@ -143,10 +156,10 @@ export const api = {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
     return request<Character[]>("GET", `/public/characters${qs ? `?${qs}` : ""}`);
   },
-  character: (id: number) => request<Character>("GET", `/public/characters/${id}`),
+  character: (id: string) => request<Character>("GET", `/public/characters/${id}`),
   myCharacters: () => request<Character[]>("GET", "/characters/mine"),
   createCharacter: (input: CharacterInput) => request<Character>("POST", "/characters", input),
-  updateCharacter: (id: number, input: CharacterInput) => request<Character>("PUT", `/characters/${id}`, input),
+  updateCharacter: (id: string, input: CharacterInput) => request<Character>("PUT", `/characters/${id}`, input),
 
   personas: () => request<Persona[]>("GET", "/personas"),
   savePersona: (input: Omit<Persona, "id">, id?: number) =>
@@ -174,14 +187,20 @@ export const api = {
   testLLM: (probe: LLMProbe) => request<{ reply: string; latency_ms: number }>("POST", "/llm-profiles/test", probe),
   llmModels: (probe: LLMProbe) => request<string[]>("POST", "/llm-profiles/models", probe),
 
-  chats: () => request<Chat[]>("GET", "/chats"),
-  startChat: (characterId: number, greetingIndex = 0, personaId?: number) =>
+  chats: (f: { character_id?: string; q?: string; limit?: number; offset?: number } = {}) =>
+    request<ChatSummary[]>("GET", `/chats${query(f)}`),
+  chattedCharacters: (f: { q?: string; sort?: "latest" | "most" | "name" } = {}) =>
+    request<CharacterChats[]>("GET", `/chats/characters${query(f)}`),
+  selectSwipe: (chatId: string, messageId: number, index: number) =>
+    request<ChatMessage>("PUT", `/chats/${chatId}/messages/${messageId}/swipe`, { index }),
+  continueReply: (id: string, h: StreamHandlers, signal?: AbortSignal) => stream(`/chats/${id}/continue`, {}, h, signal),
+  startChat: (characterId: string, greetingIndex = 0, personaId?: number) =>
     request<Chat>("POST", "/chats", { character_id: characterId, greeting_index: greetingIndex, persona_id: personaId }),
-  chat: (id: number) => request<ChatDetail>("GET", `/chats/${id}`),
-  updateChatSettings: (id: number, patch: Partial<Chat>) => request<Chat>("PATCH", `/chats/${id}/settings`, patch),
-  saveMemory: (id: number, summary: string, facts: string[]) => request<null>("PUT", `/chats/${id}/memory`, { summary, facts }),
-  promptPreview: (id: number) => request<PromptPreview>("GET", `/chats/${id}/prompt-preview`),
-  sendMessage: (id: number, content: string, h: StreamHandlers, signal?: AbortSignal) =>
+  chat: (id: string) => request<ChatDetail>("GET", `/chats/${id}`),
+  updateChatSettings: (id: string, patch: Partial<Chat>) => request<Chat>("PATCH", `/chats/${id}/settings`, patch),
+  saveMemory: (id: string, summary: string, facts: string[]) => request<null>("PUT", `/chats/${id}/memory`, { summary, facts }),
+  promptPreview: (id: string) => request<PromptPreview>("GET", `/chats/${id}/prompt-preview`),
+  sendMessage: (id: string, content: string, h: StreamHandlers, signal?: AbortSignal) =>
     stream(`/chats/${id}/messages`, { content }, h, signal),
-  regenerate: (id: number, h: StreamHandlers, signal?: AbortSignal) => stream(`/chats/${id}/regenerate`, {}, h, signal),
+  regenerate: (id: string, h: StreamHandlers, signal?: AbortSignal) => stream(`/chats/${id}/regenerate`, {}, h, signal),
 };

@@ -108,7 +108,7 @@ func (r *ScriptRepository) Delete(ctx context.Context, ownerID, id int64) (bool,
 
 // ForCharacter returns the character's scripts in their attached order,
 // with entries. Code is included: the caller decides who may see it.
-func (r *ScriptRepository) ForCharacter(ctx context.Context, characterID int64) ([]model.Script, error) {
+func (r *ScriptRepository) ForCharacter(ctx context.Context, characterID string) ([]model.Script, error) {
 	var links []model.CharacterScript
 	if err := r.DB.WithContext(ctx).Where("character_id = ?", characterID).Order("position ASC").Find(&links).Error; err != nil {
 		return nil, err

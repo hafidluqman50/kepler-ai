@@ -136,3 +136,31 @@ func TestLoreDepthAndPriorityPerScript(t *testing.T) {
 		t.Errorf("script report: %+v", got.Scripts)
 	}
 }
+
+func TestContinueAddsInstructionAfterHistory(t *testing.T) {
+	in := chat.PromptInput{
+		CharName: "Ava", UserName: "Luqman",
+		History:    []chat.HistoryMessage{{Role: "user", Content: "Hai"}, {Role: "assistant", Content: "Halo, aku"}},
+		AuthorNote: "Catatan", Continue: true,
+	}
+	got := chat.Build(in).Messages
+	last := got[len(got)-1]
+	if last.Role != "system" || last.Content != chat.ContinueInstruction {
+		t.Fatalf("last message = %+v", last)
+	}
+	var lastTurn string
+	for _, m := range got {
+		if m.Role != "system" {
+			lastTurn = m.Content
+		}
+	}
+	if lastTurn != "Halo, aku" {
+		t.Fatalf("the unfinished reply must be the newest turn: %+v", got)
+	}
+	in.Continue = false
+	for _, m := range chat.Build(in).Messages {
+		if m.Content == chat.ContinueInstruction {
+			t.Fatal("instruction sent without Continue")
+		}
+	}
+}

@@ -53,7 +53,7 @@ func (s *CharacterService) ListMine(ctx context.Context, userID int64) ([]model.
 // are only visible to their creator; when the creator hides the definition,
 // other viewers get the public page without personality and scenario.
 // Scripts the viewer may not read keep their name but lose their content.
-func (s *CharacterService) Get(ctx context.Context, viewerID, id int64) (model.Character, error) {
+func (s *CharacterService) Get(ctx context.Context, viewerID int64, id string) (model.Character, error) {
 	c, ok, err := s.Characters.FindWithDefinition(ctx, id)
 	if err != nil {
 		return model.Character{}, err
@@ -73,14 +73,14 @@ func (s *CharacterService) Get(ctx context.Context, viewerID, id int64) (model.C
 	return c, nil
 }
 
-// Save creates a character when id is 0, otherwise replaces the creator's own one.
-func (s *CharacterService) Save(ctx context.Context, userID, id int64, in SaveInput) (model.Character, error) {
+// Save creates a character when id is "", otherwise replaces the creator's own one.
+func (s *CharacterService) Save(ctx context.Context, userID int64, id string, in SaveInput) (model.Character, error) {
 	if err := validate(in); err != nil {
 		return model.Character{}, err
 	}
 	c := model.Character{CreatorID: userID}
 	var attached []int64
-	if id != 0 {
+	if id != "" {
 		existing, ok, err := s.Characters.FindWithDefinition(ctx, id)
 		if err != nil {
 			return model.Character{}, err
@@ -158,7 +158,7 @@ func (s *CharacterService) checkScripts(ctx context.Context, userID int64, ids, 
 	return out, nil
 }
 
-func (s *CharacterService) Delete(ctx context.Context, userID, id int64) error {
+func (s *CharacterService) Delete(ctx context.Context, userID int64, id string) error {
 	deleted, err := s.Characters.Delete(ctx, userID, id)
 	if err != nil {
 		return err

@@ -70,6 +70,7 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
 	user.POST("/llm-profiles/models", llmprofilehandler.Models)
 
 	user.GET("/chats", chathandler.List)
+	user.GET("/chats/characters", chathandler.Characters)
 	user.POST("/chats", chathandler.Start)
 	user.GET("/chats/:id", chathandler.Get)
 	user.PATCH("/chats/:id/settings", chathandler.UpdateSettings)
@@ -77,6 +78,8 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
 	user.GET("/chats/:id/prompt-preview", chathandler.Preview)
 	user.POST("/chats/:id/messages", chathandler.SendMessage)
 	user.POST("/chats/:id/regenerate", chathandler.Regenerate)
+	user.POST("/chats/:id/continue", chathandler.Continue)
+	user.PUT("/chats/:id/messages/:mid/swipe", chathandler.SelectSwipe)
 
 	return router
 }

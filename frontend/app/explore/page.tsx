@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { CharacterArt } from "@/components/character/CharacterArt";
-import { api } from "@/http/client";
-import type { Character } from "@/http/types";
+import { ChatCard } from "@/components/chat/ChatCard";
+import { api, token } from "@/http/client";
+import type { Character, ChatSummary } from "@/http/types";
 import { cn } from "@/lib/utils";
 
 const genres = ["Semua", "Petualangan", "Misteri", "Slice of life", "Fantasi", "Belajar", "Komedi"];
@@ -18,6 +19,11 @@ export default function ExplorePage() {
   const [genre, setGenre] = useState("Semua");
   const [items, setItems] = useState<Character[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recent, setRecent] = useState<ChatSummary[]>([]);
+
+  useEffect(() => {
+    if (token.get()) api.chats({ limit: 6 }).then(setRecent).catch(() => setRecent([]));
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -71,6 +77,18 @@ export default function ExplorePage() {
           ))}
         </div>
       </header>
+
+      {recent.length > 0 && !q && (
+        <section aria-labelledby="my-chats" className="mb-6 flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <h2 id="my-chats" className="text-sm font-medium text-ink-muted">Chat saya</h2>
+            <Link href="/chats" className="text-sm text-ink-soft underline-offset-4 hover:underline">Lihat semua</Link>
+          </div>
+          <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4">
+            {recent.map((c) => <ChatCard key={c.id} chat={c} className="w-72 shrink-0 snap-start" />)}
+          </div>
+        </section>
+      )}
 
       {error && (
         <p role="alert" className="rounded-xl bg-surface-plan p-4 text-sm text-ink-soft">

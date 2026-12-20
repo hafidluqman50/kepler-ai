@@ -11,7 +11,7 @@ import { Avatar, CharacterArt } from "@/components/character/CharacterArt";
 import { ScriptTile, scriptMeta } from "@/components/script/ScriptCard";
 import { Markdown } from "@/components/character/Markdown";
 import { api, ApiError, token } from "@/http/client";
-import type { Character } from "@/http/types";
+import type { Character, ChatSummary } from "@/http/types";
 import { estimateTokens } from "@/lib/utils";
 
 export function CharacterProfile() {
@@ -23,10 +23,16 @@ export function CharacterProfile() {
   const [starting, setStarting] = useState(false);
 
   const [meId, setMeId] = useState<number | null>(null);
+  const [latest, setLatest] = useState<ChatSummary | null>(null);
 
   useEffect(() => {
-    api.character(Number(id)).then(setC).catch((e: Error) => setError(e.message));
-    if (token.get()) api.me().then((u) => setMeId(u.id)).catch(() => setMeId(null));
+    api.character(id).then(setC).catch((e: Error) =>
+      setError(e instanceof ApiError && (e.status === 400 || e.status === 404) ? "Karakter tidak ditemukan." : e.message),
+    );
+    if (token.get()) {
+      api.me().then((u) => setMeId(u.id)).catch(() => setMeId(null));
+      api.chats({ character_id: id, limit: 1 }).then((l) => setLatest(l[0] ?? null)).catch(() => setLatest(null));
+    }
   }, [id]);
 
   async function start() {
@@ -56,7 +62,7 @@ export function CharacterProfile() {
   const total = estimateTokens(c.scenario) + estimateTokens(c.personality) + greetings.reduce((a, g) => a + estimateTokens(g.content), 0);
 
   return (
-    <main className="mx-auto max-w-2xl pb-32">
+    <main className={latest ? "mx-auto max-w-2xl pb-44" : "mx-auto max-w-2xl pb-32"}>
       <div className="relative">
         <CharacterArt name={c.name} src={c.cover_url} className="h-60 w-full rounded-none md:rounded-b-[36px]" />
         <div className="absolute inset-x-3 top-3 flex justify-between">
@@ -162,10 +168,21 @@ export function CharacterProfile() {
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-hairline-soft bg-canvas/90 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-md">
-        <div className="mx-auto max-w-2xl">
-          <Button size="md" className="w-full" onClick={start} disabled={starting}>
-            {starting ? "Menyiapkan…" : "Mulai chat"}
-          </Button>
+        <div className="mx-auto flex max-w-2xl flex-col gap-2">
+          {latest ? (
+            <>
+              <Button asChild size="md" className="w-full">
+                <Link href={`/chats/${latest.id}`}>Lanjutkan chat terakhir</Link>
+              </Button>
+              <Button size="md" variant="ghost" className="w-full" onClick={start} disabled={starting}>
+                {starting ? "Menyiapkan…" : greetings.length > 1 ? `Mulai chat baru · pembuka ${greeting + 1}` : "Mulai chat baru"}
+              </Button>
+            </>
+          ) : (
+            <Button size="md" className="w-full" onClick={start} disabled={starting}>
+              {starting ? "Menyiapkan…" : "Mulai chat"}
+            </Button>
+          )}
         </div>
       </div>
     </main>

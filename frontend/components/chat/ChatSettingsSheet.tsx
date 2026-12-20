@@ -8,7 +8,15 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/http/client";
-import type { Chat, MemoryEntry, PromptPreview } from "@/http/types";
+import type { Chat, MemoryEntry, PromptPreview, ReasoningLevel } from "@/http/types";
+import { cn } from "@/lib/utils";
+
+const reasoningLevels: { value: ReasoningLevel; label: string }[] = [
+  { value: "off", label: "Mati" },
+  { value: "low", label: "Rendah" },
+  { value: "medium", label: "Sedang" },
+  { value: "high", label: "Tinggi" },
+];
 
 type Props = {
   onClose: () => void;
@@ -47,8 +55,8 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
 
   async function save() {
     setSaving(true);
-    const { temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note } = local;
-    await onPatch({ temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note });
+    const { temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note, reasoning } = local;
+    await onPatch({ temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note, reasoning });
     await onSaveMemory(summary, facts);
     setSaving(false);
     onClose();
@@ -84,6 +92,26 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
           </TabsList>
           <div className="no-scrollbar -mx-5 min-h-0 overflow-y-auto px-5 pb-4">
             <TabsContent value="gen" className="flex flex-col gap-6">
+              <div className="flex flex-col gap-2">
+                <span id="l-reasoning" className="text-sm font-medium">Mode berpikir</span>
+                <div role="radiogroup" aria-labelledby="l-reasoning" className="grid grid-cols-4 gap-1 rounded-full bg-surface-control p-1">
+                  {reasoningLevels.map((l) => (
+                    <button
+                      key={l.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={local.reasoning === l.value}
+                      onClick={() => setLocal({ ...local, reasoning: l.value })}
+                      className={cn("h-9 rounded-full text-sm", local.reasoning === l.value ? "bg-primary text-on-primary" : "text-ink-muted hover:text-ink")}
+                    >
+                      {l.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-ink-muted">
+                  Model penalar (DeepSeek R1, o-series, Claude, Gemini, Qwen3) berpikir dulu sebelum menjawab, dan prosesnya tampil di atas balasan. Model yang tidak mendukungnya bisa menolak permintaan; matikan bila muncul error.
+                </p>
+              </div>
               {sliders.map((s) => row(s))}
               <div className="flex flex-col gap-2">
                 <Label htmlFor="an">Catatan penulis</Label>

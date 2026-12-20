@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/hafidluqman50/keplerai-backend/src/http/middleware"
 	"github.com/hafidluqman50/keplerai-backend/src/http/response"
 	"github.com/hafidluqman50/keplerai-backend/src/logger"
 	"github.com/hafidluqman50/keplerai-backend/src/model"
+	"github.com/hafidluqman50/keplerai-backend/src/repository"
 	"github.com/hafidluqman50/keplerai-backend/src/service/apperr"
 	"github.com/hafidluqman50/keplerai-backend/src/service/chat"
 	"github.com/hafidluqman50/keplerai-backend/src/service/external"
@@ -22,17 +24,17 @@ var svc *chat.ChatService
 
 func Configure(s *chat.ChatService) { svc = s }
 
-func chatID(c *gin.Context) (int64, bool) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id <= 0 {
-		response.BadRequest(c, "id must be a positive integer")
-		return 0, false
+func chatID(c *gin.Context) (string, bool) {
+	id := strings.ToLower(c.Param("id"))
+	if !model.ValidUUID(id) {
+		response.BadRequest(c, "id must be a UUID")
+		return "", false
 	}
 	return id, true
 }
 
 type startRequest struct {
-	CharacterID   int64  `json:"character_id" binding:"required"`
+	CharacterID   string `json:"character_id" binding:"required"`
 	PersonaID     *int64 `json:"persona_id"`
 	GreetingIndex int    `json:"greeting_index"`
 }
@@ -41,6 +43,11 @@ func Start(c *gin.Context) {
 	var req startRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, err.Error())
+		return
+	}
+	req.CharacterID = strings.ToLower(req.CharacterID)
+	if !model.ValidUUID(req.CharacterID) {
+		response.BadRequest(c, "character_id must be a UUID")
 		return
 	}
 	created, err := svc.Start(c.Request.Context(), middleware.UserID(c), chat.StartInput{
@@ -53,8 +60,18 @@ func Start(c *gin.Context) {
 	response.Created(c, "chat started", created)
 }
 
+// List: GET /chats?character_id=&q=&limit=&offset=
 func List(c *gin.Context) {
-	list, err := svc.List(c.Request.Context(), middleware.UserID(c))
+	atoi := func(k string) int { n, _ := strconv.Atoi(c.Query(k)); return n }
+	f := repository.ChatFilter{
+		CharacterID: strings.ToLower(c.Query("character_id")), Query: c.Query("q"),
+		Limit: atoi("limit"), Offset: atoi("offset"),
+	}
+	if f.CharacterID != "" && !model.ValidUUID(f.CharacterID) {
+		response.BadRequest(c, "character_id must be a UUID")
+		return
+	}
+	list, err := svc.List(c.Request.Context(), middleware.UserID(c), f)
 	if err != nil {
 		response.FromError(c, "chats.list", err)
 		return
@@ -137,6 +154,56 @@ type messageRequest struct {
 //	event: delta  data: {"text":"..."}       one per streamed chunk
 //	event: done   data: {"message":{...}}    the saved assistant message
 //	event: error  data: {"message":"...","code":"llm_not_configured"|"llm_provider"|""}
+//
+// Characters: GET /chats/characters?q=&sort=latest|most|name
+func Characters(c *gin.Context) {
+	list, err := svc.ChattedCharacters(c.Request.Context(), middleware.UserID(c), c.Query("q"), c.Query("sort"))
+	if err != nil {
+		response.FromError(c, "chats.characters", err)
+		return
+	}
+	response.OK(c, "ok", list)
+}
+
+type swipeRequest struct {
+	Index *int `json:"index" binding:"required"`
+}
+
+// SelectSwipe: PUT /chats/:id/messages/:mid/swipe {index}
+func SelectSwipe(c *gin.Context) {
+	id, ok := chatID(c)
+	if !ok {
+		return
+	}
+	mid, err := strconv.ParseInt(c.Param("mid"), 10, 64)
+	if err != nil || mid <= 0 {
+		response.BadRequest(c, "message id must be a positive integer")
+		return
+	}
+	var req swipeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "index is required")
+		return
+	}
+	msg, err := svc.SelectSwipe(c.Request.Context(), middleware.UserID(c), id, mid, *req.Index)
+	if err != nil {
+		response.FromError(c, "chats.swipe", err)
+		return
+	}
+	response.OK(c, "ok", msg)
+}
+
+// Continue: POST /chats/:id/continue (SSE)
+func Continue(c *gin.Context) {
+	id, ok := chatID(c)
+	if !ok {
+		return
+	}
+	stream(c, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
+		return svc.Continue(c.Request.Context(), middleware.UserID(c), id, onDelta)
+	})
+}
+
 func SendMessage(c *gin.Context) {
 	id, ok := chatID(c)
 	if !ok {
@@ -147,7 +214,7 @@ func SendMessage(c *gin.Context) {
 		response.BadRequest(c, err.Error())
 		return
 	}
-	stream(c, func(onDelta func(string) error) (model.ChatMessage, error) {
+	stream(c, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
 		return svc.Reply(c.Request.Context(), middleware.UserID(c), id, req.Content, onDelta)
 	})
 }
@@ -157,12 +224,12 @@ func Regenerate(c *gin.Context) {
 	if !ok {
 		return
 	}
-	stream(c, func(onDelta func(string) error) (model.ChatMessage, error) {
+	stream(c, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
 		return svc.Regenerate(c.Request.Context(), middleware.UserID(c), id, onDelta)
 	})
 }
 
-func stream(c *gin.Context, run func(func(string) error) (model.ChatMessage, error)) {
+func stream(c *gin.Context, run func(func(external.Delta) error) (model.ChatMessage, error)) {
 	h := c.Writer.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-cache")
@@ -179,7 +246,17 @@ func stream(c *gin.Context, run func(func(string) error) (model.ChatMessage, err
 		return nil
 	}
 
-	msg, err := run(func(delta string) error { return send("delta", gin.H{"text": delta}) })
+	msg, err := run(func(d external.Delta) error {
+		if d.Reasoning != "" {
+			if err := send("reasoning", gin.H{"text": d.Reasoning}); err != nil {
+				return err
+			}
+		}
+		if d.Text != "" {
+			return send("delta", gin.H{"text": d.Text})
+		}
+		return nil
+	})
 	if err != nil {
 		if c.Request.Context().Err() != nil {
 			return // the client went away; nobody to tell

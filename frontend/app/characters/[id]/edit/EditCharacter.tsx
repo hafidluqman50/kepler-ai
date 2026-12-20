@@ -17,7 +17,7 @@ export function EditCharacter() {
       router.push("/login");
       return;
     }
-    Promise.all([api.character(Number(id)), api.me()])
+    Promise.all([api.character(id), api.me()])
       .then(([c, me]) => {
         if (c.creator_id !== me.id) setError("Only the creator can edit this character.");
         else setCharacter(c);

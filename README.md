@@ -171,6 +171,8 @@ Sign up, then **Profil → Pengaturan** (`/settings`) to add an LLM profile. Wit
 ## Deploy
 
 Two Vercel projects from this repo, both in `sin1`, with Postgres on Neon.
+Production: **https://kepler-ai-app.vercel.app** (web) and
+**https://kepler-ai-api.vercel.app** (API, health at `/healthz`).
 
 | Vercel project | Root Directory | Environment variables |
 |---|---|---|
@@ -194,9 +196,28 @@ Two Vercel projects from this repo, both in `sin1`, with Postgres on Neon.
 | GET/POST/PUT/DELETE | `/api/v1/personas[/:id]` | user |
 | POST | `/api/v1/uploads` (multipart `file`, `kind`) | user |
 | GET/POST/PUT/DELETE | `/api/v1/llm-profiles[/:id]`, POST `/:id/activate`, `/test`, `/models` | user |
-| GET/POST | `/api/v1/chats`, GET `/chats/:id` | user |
+| GET/POST | `/api/v1/chats?character_id=&q=&limit=&offset=` (summaries), GET `/chats/:id` | user |
+| GET | `/api/v1/chats/characters?q=&sort=latest\|most\|name` (characters you chat with) | user |
 | PATCH / PUT / GET | `/chats/:id/settings`, `/chats/:id/memory`, `/chats/:id/prompt-preview` | user |
-| POST | `/chats/:id/messages`, `/chats/:id/regenerate` (SSE) | user |
+| POST | `/chats/:id/messages`, `/chats/:id/regenerate`, `/chats/:id/continue` (SSE: `reasoning`, `delta`, `done`, `error`) | user |
+| PUT | `/chats/:id/messages/:mid/swipe` `{index}` | user |
+
+Character and chat ids are UUIDs; a malformed one is a 400. Messages,
+personas, scripts and LLM profiles keep integer ids.
+
+### Replies
+
+- **Thinking mode** per chat (`reasoning`: off, low, medium, high). On, the
+  request carries `reasoning_effort` (or `reasoning.effort` on OpenRouter).
+  Thinking from `reasoning_content`, `reasoning` or a leading `<think>` block
+  streams as `reasoning` events, is saved on the message and is never sent
+  back to the model.
+- **Swipes**: regenerate adds a version to the newest reply instead of
+  replacing it (up to 20); `‹ n/m ›` picks one, and the prompt uses the one
+  picked.
+- **Continue**: a reply that stopped at `max_tokens` (`finish_reason:
+  length`) is marked truncated; continue asks the model to carry on and
+  appends the text.
 
 All JSON responses are `{ status_code, message, data }`.
 

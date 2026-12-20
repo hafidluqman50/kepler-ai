@@ -3,46 +3,185 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ChevronDown, ChevronRight, Lock, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { BottomNav } from "@/components/layout/BottomNav";
-import { Avatar } from "@/components/character/CharacterArt";
+import { Avatar, CharacterArt } from "@/components/character/CharacterArt";
+import { ChatCard } from "@/components/chat/ChatCard";
 import { api, ApiError } from "@/http/client";
-import type { Chat } from "@/http/types";
+import type { CharacterChats, ChatSummary } from "@/http/types";
+import { compact, timeAgo } from "@/lib/time";
+import { fillNames } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+
+type Sort = "latest" | "most" | "name";
+const sorts: { value: Sort; label: string }[] = [
+  { value: "latest", label: "Terbaru" },
+  { value: "most", label: "Paling sering" },
+  { value: "name", label: "Nama A–Z" },
+];
 
 export default function ChatsPage() {
   const router = useRouter();
-  const [chats, setChats] = useState<Chat[] | null>(null);
+  const [recent, setRecent] = useState<ChatSummary[] | null>(null);
+  const [groups, setGroups] = useState<CharacterChats[] | null>(null);
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<Sort>("latest");
+  const [error, setError] = useState<string | null>(null);
+
+  const onError = (e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) router.push("/login");
+    else setError(e instanceof Error ? e.message : "Gagal memuat chat");
+  };
 
   useEffect(() => {
-    api.chats().then(setChats).catch((e) => {
-      if (e instanceof ApiError && e.status === 401) router.push("/login");
-      else setChats([]);
-    });
-  }, [router]);
+    api.chats({ limit: 3 }).then(setRecent).catch(onError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      api.chattedCharacters({ q, sort }).then(setGroups).catch(onError);
+    }, q ? 250 : 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, sort]);
+
+  const totalChats = (groups ?? []).reduce((a, g) => a + g.chat_count, 0);
+  const empty = recent?.length === 0 && !q;
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 pt-5 pb-28">
-      <h1 className="display text-5xl">Chat</h1>
-      {chats?.length === 0 && (
+    <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 pt-5 pb-28">
+      <header className="flex flex-col gap-1">
+        <h1 className="display text-5xl">Chat saya</h1>
+        {groups && !empty && (
+          <p className="text-sm text-ink-muted">
+            {compact(groups.length)} karakter · {compact(totalChats)} percakapan
+          </p>
+        )}
+      </header>
+
+      {error && <p role="alert" className="rounded-md bg-tag-pink px-4 py-3 text-sm text-accent-pink">{error}</p>}
+
+      {empty ? (
         <div className="flex flex-col items-center gap-4 rounded-[24px] bg-surface-plan px-6 py-14 text-center">
           <p className="display text-3xl">Belum ada percakapan.</p>
+          <p className="max-w-sm text-sm text-ink-muted">Pilih karakter dan mulai chat. Semua ceritamu akan terkumpul di sini.</p>
           <Button asChild><Link href="/explore">Cari karakter</Link></Button>
         </div>
+      ) : (
+        <>
+          {!q && (
+            <section aria-labelledby="continue" className="flex flex-col gap-3">
+              <h2 id="continue" className="text-sm font-medium text-ink-muted">Lanjutkan</h2>
+              <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
+                {recent === null
+                  ? [0, 1, 2].map((i) => <div key={i} className="h-40 w-72 shrink-0 animate-pulse rounded-[20px] bg-surface-plan md:w-auto" />)
+                  : recent.map((c) => <ChatCard key={c.id} chat={c} className="w-72 shrink-0 snap-start md:w-auto" />)}
+              </div>
+            </section>
+          )}
+
+          <section aria-labelledby="all" className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+              <h2 id="all" className="flex-1 text-sm font-medium text-ink-muted">Semua karakter</h2>
+              <div className="flex gap-2">
+                <label className="relative block flex-1 md:w-64 md:flex-none">
+                  <span className="sr-only">Cari karakter</span>
+                  <Search aria-hidden className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
+                  <input
+                    type="search"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Cari karakter…"
+                    className="h-10 w-full rounded-full border border-hairline-soft bg-surface-control pr-4 pl-10 text-sm outline-none placeholder:text-ink-muted/70 focus-visible:border-ink-soft"
+                  />
+                </label>
+                <label className="relative">
+                  <span className="sr-only">Urutkan</span>
+                  <select
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as Sort)}
+                    className="h-10 appearance-none rounded-full border border-hairline-soft bg-surface-control pr-9 pl-4 text-sm text-ink-soft"
+                  >
+                    {sorts.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  </select>
+                  <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
+                </label>
+              </div>
+            </div>
+
+            {groups === null ? (
+              <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-[20px] bg-surface-plan" />)}</div>
+            ) : groups.length === 0 ? (
+              <p className="rounded-[20px] bg-surface-plan px-5 py-8 text-center text-sm text-ink-muted">Tidak ada karakter yang cocok dengan “{q}”.</p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {groups.map((g) => <CharacterRow key={g.id} group={g} />)}
+              </ul>
+            )}
+          </section>
+        </>
       )}
-      <ul className="flex flex-col gap-1">
-        {(chats ?? []).map((c) => (
-          <li key={c.id}>
-            <Link href={`/chats/${c.id}`} className="flex h-16 items-center gap-3 rounded-full px-3 hover:bg-surface-control">
-              <Avatar name={c.title} size={40} />
-              <span className="flex flex-1 flex-col">
-                <span className="font-medium">{c.title}</span>
-                <span className="text-sm text-ink-muted">{new Date(c.updated_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
       <BottomNav />
     </main>
+  );
+}
+
+function CharacterRow({ group }: { group: CharacterChats }) {
+  const [open, setOpen] = useState(false);
+  const [chats, setChats] = useState<ChatSummary[] | null>(null);
+  const name = group.chat_name || group.name;
+
+  function toggle() {
+    setOpen((o) => !o);
+    if (!chats) api.chats({ character_id: group.id, limit: 100 }).then(setChats).catch(() => setChats([]));
+  }
+
+  return (
+    <li className={cn("overflow-hidden rounded-[20px] border border-hairline-soft bg-surface-plan", open && "border-hairline-strong")}>
+      <button onClick={toggle} aria-expanded={open} className="flex w-full items-center gap-3 p-2 pr-4 text-left hover:bg-surface-control">
+        <CharacterArt name={name} src={group.avatar_url} className="size-16 shrink-0 rounded-[14px]" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex items-center gap-2">
+            <span className="truncate font-medium">{name}</span>
+            {!group.is_public && <Badge variant="pink"><Lock className="size-3" aria-hidden /> Privat</Badge>}
+          </span>
+          <span className="text-sm text-ink-muted">
+            {group.chat_count} chat · {compact(group.message_count)} pesan · {timeAgo(group.last_chat_at)}
+          </span>
+        </span>
+        <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-ink-muted transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="flex flex-col gap-1 border-t border-hairline-soft p-2">
+          {chats === null ? (
+            <div className="h-14 animate-pulse rounded-[14px] bg-surface-control" />
+          ) : (
+            chats.map((c) => {
+              const user = c.persona?.name ?? "kamu";
+              const preview = fillNames(c.last_message, name, user).replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
+              return (
+                <Link key={c.id} href={`/chats/${c.id}`} className="flex items-center gap-3 rounded-[14px] px-3 py-2.5 hover:bg-surface-control">
+                  <Avatar name={user} src={c.persona?.avatar_url} size={28} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-sm text-ink-soft">
+                      {c.last_role === "user" && <span className="text-ink-muted">Kamu: </span>}
+                      {preview || "Belum ada pesan."}
+                    </span>
+                    <span className="text-xs text-ink-muted">{timeAgo(c.updated_at)} · {c.message_count} pesan · sebagai {user}</span>
+                  </span>
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-muted" />
+                </Link>
+              );
+            })
+          )}
+          <Link href={`/characters/${group.id}`} className="flex items-center gap-2 rounded-[14px] px-3 py-2.5 text-sm text-ink-soft hover:bg-surface-control">
+            <Plus aria-hidden className="size-4" /> Chat baru dengan {name}
+          </Link>
+        </div>
+      )}
+    </li>
   );
 }

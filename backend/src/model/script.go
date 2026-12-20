@@ -51,9 +51,9 @@ func (ScriptEntry) TableName() string { return "script_entries" }
 
 // CharacterScript links a character to a script, in order.
 type CharacterScript struct {
-	CharacterID int64 `gorm:"column:character_id;primaryKey"`
-	ScriptID    int64 `gorm:"column:script_id;primaryKey"`
-	Position    int   `gorm:"column:position"`
+	CharacterID string `gorm:"column:character_id;primaryKey;type:uuid"`
+	ScriptID    int64  `gorm:"column:script_id;primaryKey"`
+	Position    int    `gorm:"column:position"`
 }
 
 func (CharacterScript) TableName() string { return "character_scripts" }

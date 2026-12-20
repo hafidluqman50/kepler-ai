@@ -7,7 +7,7 @@ import (
 )
 
 type Character struct {
-	ID                int64          `gorm:"column:id;primaryKey" json:"id"`
+	ID                string         `gorm:"column:id;primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
 	CreatorID         int64          `gorm:"column:creator_id" json:"creator_id"`
 	Name              string         `gorm:"column:name" json:"name"`
 	ChatName          string         `gorm:"column:chat_name" json:"chat_name"`
@@ -42,7 +42,7 @@ func (c Character) PromptName() string {
 
 type CharacterGreeting struct {
 	ID          int64  `gorm:"column:id;primaryKey" json:"id"`
-	CharacterID int64  `gorm:"column:character_id" json:"-"`
+	CharacterID string `gorm:"column:character_id;type:uuid" json:"-"`
 	Position    int    `gorm:"column:position" json:"position"`
 	Content     string `gorm:"column:content" json:"content"`
 }

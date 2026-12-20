@@ -10,7 +10,7 @@ const description =
 
 export const metadata: Metadata = {
   // Absolute URLs for the og:image / twitter:image file conventions.
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://kepler-web-pied.vercel.app"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://kepler-ai-app.vercel.app"),
   title: { default: "Kepler — karakter AI yang ingat ceritamu", template: "%s · Kepler" },
   description,
   applicationName: "Kepler",

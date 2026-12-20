@@ -34,15 +34,18 @@ func TestStreamParsesSSEAndSendsParams(t *testing.T) {
 	var deltas []string
 	full, err := c.Stream(context.Background(), []external.Message{{Role: "user", Content: "hi"}},
 		external.Params{Temperature: 0.9, MaxTokens: 600, TopP: 0.95, RepetitionPenalty: 1},
-		func(d string) error { deltas = append(deltas, d); return nil })
+		func(d external.Delta) error { deltas = append(deltas, d.Text); return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if full != "Halo, Luqman." || len(deltas) != 3 {
-		t.Errorf("full=%q deltas=%v", full, deltas)
+	if full.Text != "Halo, Luqman." || len(deltas) != 3 || full.Truncated {
+		t.Errorf("full=%+v deltas=%v", full, deltas)
 	}
 	if got["stream"] != true || got["model"] != "m" {
 		t.Errorf("request body: %v", got)
+	}
+	if _, ok := got["reasoning_effort"]; ok {
+		t.Error("reasoning off must send no reasoning field")
 	}
 	if _, ok := got["repetition_penalty"]; ok {
 		t.Error("repetition_penalty of 1 (neutral) must be omitted")
@@ -110,5 +113,122 @@ func TestIsPublicAddr(t *testing.T) {
 		if got := external.IsPublicAddr(netip.MustParseAddr(addr)); got != want {
 			t.Errorf("%s: got %v want %v", addr, got, want)
 		}
+	}
+}
+
+func streamServer(t *testing.T, got *map[string]any, chunks ...string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(got)
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, c := range chunks {
+			fmt.Fprintf(w, "data: %s\n\n", c)
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+}
+
+func collect(t *testing.T, c *external.LLMClient, p external.Params) (external.StreamResult, []external.Delta) {
+	t.Helper()
+	var ds []external.Delta
+	res, err := c.Stream(context.Background(), []external.Message{{Role: "user", Content: "hi"}}, p,
+		func(d external.Delta) error { ds = append(ds, d); return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res, ds
+}
+
+func TestReasoningEffortParam(t *testing.T) {
+	var got map[string]any
+	srv := streamServer(t, &got, `{"choices":[{"delta":{"content":"ok"}}]}`)
+	defer srv.Close()
+	collect(t, external.NewLLMClient(external.LLMConfig{BaseURL: srv.URL, Model: "m"}), external.Params{Reasoning: "high"})
+	if got["reasoning_effort"] != "high" {
+		t.Errorf("reasoning_effort = %v", got["reasoning_effort"])
+	}
+	if _, ok := got["reasoning"]; ok {
+		t.Error("non-OpenRouter providers must not get reasoning{}")
+	}
+}
+
+func TestOpenRouterReasoningObject(t *testing.T) {
+	// The base URL decides the shape; point an "openrouter.ai" URL at the test
+	// server through a custom transport.
+	var got map[string]any
+	srv := streamServer(t, &got, `{"choices":[{"delta":{"content":"ok"}}]}`)
+	defer srv.Close()
+	hc := &http.Client{Transport: rewrite{to: srv.URL}}
+	c := external.NewLLMClientWith(external.LLMConfig{BaseURL: "https://openrouter.ai/api/v1", Model: "m"}, hc)
+	collect(t, c, external.Params{Reasoning: "low"})
+	r, _ := got["reasoning"].(map[string]any)
+	if r["effort"] != "low" {
+		t.Errorf("reasoning = %v", got["reasoning"])
+	}
+	if _, ok := got["reasoning_effort"]; ok {
+		t.Error("OpenRouter must not get reasoning_effort")
+	}
+}
+
+type rewrite struct{ to string }
+
+func (rw rewrite) RoundTrip(r *http.Request) (*http.Response, error) {
+	u := *r.URL
+	target, _ := http.NewRequest(r.Method, rw.to+u.Path, r.Body)
+	target.Header = r.Header
+	return http.DefaultTransport.RoundTrip(target)
+}
+
+func TestStreamReadsReasoningFieldsAndFinishReason(t *testing.T) {
+	var got map[string]any
+	srv := streamServer(t, &got,
+		`{"choices":[{"delta":{"reasoning_content":"Hmm, "}}]}`,
+		`{"choices":[{"delta":{"reasoning":"dia marah."}}]}`,
+		`{"choices":[{"delta":{"content":"Halo."},"finish_reason":"length"}]}`)
+	defer srv.Close()
+	res, _ := collect(t, external.NewLLMClient(external.LLMConfig{BaseURL: srv.URL, Model: "m"}), external.Params{})
+	if res.Reasoning != "Hmm, dia marah." || res.Text != "Halo." || !res.Truncated {
+		t.Errorf("got %+v", res)
+	}
+}
+
+func TestStreamSplitsThinkTagsAcrossChunks(t *testing.T) {
+	var got map[string]any
+	parts := []string{"  <th", "ink>Pikir ", "dulu.</thi", "nk>\n\nJawab", "an."}
+	var chunks []string
+	for _, p := range parts {
+		raw, _ := json.Marshal(p)
+		chunks = append(chunks, fmt.Sprintf(`{"choices":[{"delta":{"content":%s}}]}`, raw))
+	}
+	srv := streamServer(t, &got, chunks...)
+	defer srv.Close()
+	res, ds := collect(t, external.NewLLMClient(external.LLMConfig{BaseURL: srv.URL, Model: "m"}), external.Params{})
+	if res.Reasoning != "Pikir dulu." || res.Text != "Jawaban." {
+		t.Errorf("got %+v", res)
+	}
+	for _, d := range ds {
+		if strings.Contains(d.Text, "<") || strings.Contains(d.Reasoning, "<") {
+			t.Errorf("tag leaked: %+v", d)
+		}
+	}
+}
+
+func TestStreamWithoutThinkTagIsPlainText(t *testing.T) {
+	var got map[string]any
+	srv := streamServer(t, &got, `{"choices":[{"delta":{"content":"<b>"}}]}`, `{"choices":[{"delta":{"content":" tebal"}}]}`)
+	defer srv.Close()
+	res, _ := collect(t, external.NewLLMClient(external.LLMConfig{BaseURL: srv.URL, Model: "m"}), external.Params{})
+	if res.Text != "<b> tebal" || res.Reasoning != "" {
+		t.Errorf("got %+v", res)
+	}
+}
+
+func TestUnfinishedThinkBlockIsReasoning(t *testing.T) {
+	var got map[string]any
+	srv := streamServer(t, &got, `{"choices":[{"delta":{"content":"<think>masih mikir"}}]}`)
+	defer srv.Close()
+	res, _ := collect(t, external.NewLLMClient(external.LLMConfig{BaseURL: srv.URL, Model: "m"}), external.Params{})
+	if res.Reasoning != "masih mikir" || res.Text != "" {
+		t.Errorf("got %+v", res)
 	}
 }

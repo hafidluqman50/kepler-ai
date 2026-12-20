@@ -53,7 +53,8 @@ export type ScriptRunOutput = {
 };
 
 export type Character = {
-  id: number;
+  /** UUID */
+  id: string;
   creator_id: number;
   name: string;
   chat_name: string;
@@ -83,8 +84,9 @@ export type Persona = { id: number; name: string; description: string; avatar_ur
 export type ReplyLength = "short" | "medium" | "long";
 
 export type Chat = {
-  id: number;
-  character_id: number;
+  /** UUID */
+  id: string;
+  character_id: string;
   persona_id: number | null;
   title: string;
   temperature: number;
@@ -98,10 +100,57 @@ export type Chat = {
   author_note_depth: number;
   reply_length: ReplyLength;
   memory_summary: string;
+  reasoning: ReasoningLevel;
   updated_at: string;
 };
 
-export type ChatMessage = { id: number; role: "user" | "assistant"; content: string; created_at: string };
+export type ReasoningLevel = "off" | "low" | "medium" | "high";
+
+export type Swipe = { content: string; reasoning: string; truncated: boolean };
+
+export type ChatMessage = {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+  /** The model's thinking for this reply; shown, never sent back. */
+  reasoning?: string;
+  /** Stopped at max_tokens. */
+  truncated?: boolean;
+  /** Every version of a reply; empty = one version. */
+  swipes?: Swipe[];
+  swipe_index?: number;
+  created_at: string;
+};
+
+export type ChatCharacterRef = {
+  id: string;
+  name: string;
+  chat_name: string;
+  tagline: string;
+  avatar_url: string | null;
+  is_public: boolean;
+};
+
+export type ChatSummary = {
+  id: string;
+  character_id: string;
+  persona_id: number | null;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  character: ChatCharacterRef;
+  persona: { id: number; name: string; avatar_url: string | null } | null;
+  message_count: number;
+  last_message: string;
+  last_role: "user" | "assistant" | "";
+};
+
+export type CharacterChats = ChatCharacterRef & {
+  chat_count: number;
+  message_count: number;
+  last_chat_at: string;
+  latest_chat_id: string;
+};
 export type MemoryEntry = { id: number; content: string };
 export type ChatDetail = { chat: Chat; messages: ChatMessage[]; memory: MemoryEntry[] };
 

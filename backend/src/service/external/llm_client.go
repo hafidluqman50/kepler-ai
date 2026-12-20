@@ -100,6 +100,27 @@ type Params struct {
 	TopK              int
 	RepetitionPenalty float64
 	FrequencyPenalty  float64
+	// Reasoning is the thinking effort: "" or "off" sends nothing; "low",
+	// "medium" or "high" ask a reasoning model to think first.
+	Reasoning string
+}
+
+// Delta is one streamed chunk: answer text, thinking text, or both.
+type Delta struct {
+	Text      string
+	Reasoning string
+}
+
+// StreamResult is the whole streamed reply.
+type StreamResult struct {
+	Text      string
+	Reasoning string
+	// Truncated: the provider stopped at max_tokens (finish_reason "length").
+	Truncated bool
+}
+
+type openRouterReasoning struct {
+	Effort string `json:"effort"`
 }
 
 type completionRequest struct {
@@ -111,7 +132,15 @@ type completionRequest struct {
 	TopK              int       `json:"top_k,omitempty"`
 	RepetitionPenalty float64   `json:"repetition_penalty,omitempty"`
 	FrequencyPenalty  float64   `json:"frequency_penalty,omitempty"`
-	Stream            bool      `json:"stream"`
+	// OpenRouter takes reasoning: {effort}; other OpenAI-compatible APIs
+	// (OpenAI, DeepSeek, Groq, xAI, vLLM) take reasoning_effort.
+	ReasoningEffort string               `json:"reasoning_effort,omitempty"`
+	Reasoning       *openRouterReasoning `json:"reasoning,omitempty"`
+	Stream          bool                 `json:"stream"`
+}
+
+func (c *LLMClient) isOpenRouter() bool {
+	return strings.Contains(strings.ToLower(c.cfg.BaseURL), "openrouter.ai")
 }
 
 func (c *LLMClient) newRequest(ctx context.Context, msgs []Message, p Params, stream bool) (*http.Request, error) {
@@ -122,6 +151,14 @@ func (c *LLMClient) newRequest(ctx context.Context, msgs []Message, p Params, st
 	}
 	if p.RepetitionPenalty != 0 && p.RepetitionPenalty != 1 {
 		body.RepetitionPenalty = p.RepetitionPenalty
+	}
+	switch p.Reasoning {
+	case "low", "medium", "high":
+		if c.isOpenRouter() {
+			body.Reasoning = &openRouterReasoning{Effort: p.Reasoning}
+		} else {
+			body.ReasoningEffort = p.Reasoning
+		}
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -139,23 +176,27 @@ func (c *LLMClient) newRequest(ctx context.Context, msgs []Message, p Params, st
 	return req, nil
 }
 
-// Stream sends the request with stream=true and calls onDelta for every text
-// chunk as it arrives. It returns the full reply once the stream ends.
-func (c *LLMClient) Stream(ctx context.Context, msgs []Message, p Params, onDelta func(string) error) (string, error) {
+// Stream sends the request with stream=true and calls onDelta for every chunk
+// as it arrives: answer text in Delta.Text, thinking in Delta.Reasoning
+// (from delta.reasoning_content, delta.reasoning, or a leading <think> block
+// in the content). It returns the whole reply once the stream ends.
+func (c *LLMClient) Stream(ctx context.Context, msgs []Message, p Params, onDelta func(Delta) error) (StreamResult, error) {
+	var res StreamResult
 	req, err := c.newRequest(ctx, msgs, p, true)
 	if err != nil {
-		return "", err
+		return res, err
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("llm request: %w", err)
+		return res, fmt.Errorf("llm request: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return "", upstreamError(resp)
+		return res, upstreamError(resp)
 	}
 
-	var full strings.Builder
+	var text, thought strings.Builder
+	split := thinkSplitter{}
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 	for scanner.Scan() {
@@ -170,26 +211,111 @@ func (c *LLMClient) Stream(ctx context.Context, msgs []Message, p Params, onDelt
 		var chunk struct {
 			Choices []struct {
 				Delta struct {
-					Content string `json:"content"`
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					Reasoning        string `json:"reasoning"`
 				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
 		}
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil || len(chunk.Choices) == 0 {
 			continue
 		}
-		delta := chunk.Choices[0].Delta.Content
-		if delta == "" {
+		ch := chunk.Choices[0]
+		if ch.FinishReason == "length" {
+			res.Truncated = true
+		}
+		d := split.feed(ch.Delta.Content)
+		d.Reasoning = ch.Delta.ReasoningContent + ch.Delta.Reasoning + d.Reasoning
+		if d.Text == "" && d.Reasoning == "" {
 			continue
 		}
-		full.WriteString(delta)
-		if err := onDelta(delta); err != nil {
-			return full.String(), err
+		text.WriteString(d.Text)
+		thought.WriteString(d.Reasoning)
+		if err := onDelta(d); err != nil {
+			res.Text, res.Reasoning = text.String(), thought.String()
+			return res, err
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return full.String(), fmt.Errorf("read stream: %w", err)
+	if rest := split.flush(); rest.Text != "" || rest.Reasoning != "" {
+		text.WriteString(rest.Text)
+		thought.WriteString(rest.Reasoning)
+		_ = onDelta(rest)
 	}
-	return full.String(), nil
+	res.Text, res.Reasoning = text.String(), thought.String()
+	if err := scanner.Err(); err != nil {
+		return res, fmt.Errorf("read stream: %w", err)
+	}
+	return res, nil
+}
+
+// thinkSplitter moves a <think>…</think> block at the start of the content
+// (DeepSeek R1 distills, Qwen3 and other local models) into Reasoning. It
+// holds back text while a tag might still be arriving across chunks.
+// Per-request state.
+type thinkSplitter struct {
+	buf   string
+	state int // 0 = before any text, 1 = inside <think>, 2 = answer
+}
+
+const (
+	thinkOpen  = "<think>"
+	thinkClose = "</think>"
+)
+
+func (t *thinkSplitter) feed(s string) Delta {
+	if t.state == 2 {
+		return Delta{Text: s}
+	}
+	t.buf += s
+	var out Delta
+	for {
+		switch t.state {
+		case 0:
+			trimmed := strings.TrimLeft(t.buf, " \t\r\n")
+			if trimmed == "" || strings.HasPrefix(thinkOpen, trimmed) {
+				return out // not enough to decide yet
+			}
+			if strings.HasPrefix(trimmed, thinkOpen) {
+				t.buf, t.state = trimmed[len(thinkOpen):], 1
+				continue
+			}
+			out.Text, t.buf, t.state = t.buf, "", 2
+			return out
+		case 1:
+			if i := strings.Index(t.buf, thinkClose); i >= 0 {
+				out.Reasoning += t.buf[:i]
+				out.Text = strings.TrimLeft(t.buf[i+len(thinkClose):], " \t\r\n")
+				t.buf, t.state = "", 2
+				return out
+			}
+			// Keep a tail that could be the start of </think>.
+			keep := 0
+			for k := len(thinkClose) - 1; k > 0; k-- {
+				if strings.HasSuffix(t.buf, thinkClose[:k]) {
+					keep = k
+					break
+				}
+			}
+			out.Reasoning += t.buf[:len(t.buf)-keep]
+			t.buf = t.buf[len(t.buf)-keep:]
+			return out
+		default:
+			return out
+		}
+	}
+}
+
+// flush returns what is still held back when the stream ends.
+func (t *thinkSplitter) flush() Delta {
+	defer func() { t.buf = "" }()
+	switch t.state {
+	case 1:
+		return Delta{Reasoning: t.buf}
+	case 0:
+		return Delta{Text: t.buf}
+	}
+	return Delta{}
 }
 
 // Complete sends one non-streamed request and returns the reply text. Used by

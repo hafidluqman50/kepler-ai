@@ -49,16 +49,16 @@ func (r *CharacterRepository) ListByCreator(ctx context.Context, creatorID int64
 
 // FindWithDefinition loads a character with its greetings, ordered by position.
 // Scripts are loaded by ScriptRepository.ForCharacter.
-func (r *CharacterRepository) FindWithDefinition(ctx context.Context, id int64) (model.Character, bool, error) {
+func (r *CharacterRepository) FindWithDefinition(ctx context.Context, id string) (model.Character, bool, error) {
 	var character model.Character
 	ok, err := found(r.DB.WithContext(ctx).
 		Preload("Greetings", func(db *gorm.DB) *gorm.DB { return db.Order("position ASC") }).
-		First(&character, id).Error)
+		Where("id = ?", id).First(&character).Error)
 	return character, ok, err
 }
 
 // ScriptIDs returns the ids of the character's scripts in order.
-func (r *CharacterRepository) ScriptIDs(ctx context.Context, characterID int64) ([]int64, error) {
+func (r *CharacterRepository) ScriptIDs(ctx context.Context, characterID string) ([]int64, error) {
 	var ids []int64
 	err := r.DB.WithContext(ctx).Model(&model.CharacterScript{}).Where("character_id = ?", characterID).
 		Order("position ASC").Pluck("script_id", &ids).Error
@@ -102,7 +102,7 @@ func (r *CharacterRepository) SaveWithDefinition(ctx context.Context, character 
 	})
 }
 
-func (r *CharacterRepository) Delete(ctx context.Context, creatorID, id int64) (bool, error) {
+func (r *CharacterRepository) Delete(ctx context.Context, creatorID int64, id string) (bool, error) {
 	res := r.DB.WithContext(ctx).Where("creator_id = ? AND id = ?", creatorID, id).Delete(&model.Character{})
 	return res.RowsAffected > 0, res.Error
 }
