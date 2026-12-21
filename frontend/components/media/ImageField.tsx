@@ -87,7 +87,7 @@ const ImageField = ({ id, label, kind, value, onChange, shape = 'square' }: Imag
                     onChange={(event) => event.target.files?.[0] && pick(event.target.files[0])}
                 />
             </div>
-            {pasting && <Input id={id} inputMode="url" value={value} onChange={(event) => onChange(event.target.value)} placeholder="https://…" autoFocus />}
+            {pasting && <Input id={id} inputMode="url" value={value} onChange={(event) => onChange(event.target.value)} autoFocus />}
             <span className="text-xs text-ink-muted">PNG, JPG, WebP or GIF. Resized automatically before upload.</span>
             {error && (
                 <span role="alert" className="text-xs text-accent-pink">

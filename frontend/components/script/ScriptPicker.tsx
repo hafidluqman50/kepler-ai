@@ -149,13 +149,7 @@ const ScriptPicker = ({ attached, onChange, imported, onDropImported }: ScriptPi
                     </div>
                     <div className="relative">
                         <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
-                        <Input
-                            aria-label="Search scripts"
-                            value={query}
-                            onChange={(event) => setQ(event.target.value)}
-                            placeholder="Search scripts"
-                            className="h-10 pl-11"
-                        />
+                        <Input aria-label="Search scripts" value={query} onChange={(event) => setQ(event.target.value)} className="h-10 pl-11" />
                     </div>
                     <div className="flex max-h-80 flex-col gap-1 overflow-y-auto">
                         {source === undefined || source === null ? (

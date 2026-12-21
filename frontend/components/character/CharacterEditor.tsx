@@ -355,7 +355,6 @@ const CharacterEditor = ({ character }: { character?: Character }) => {
                                                 addTag(tagText);
                                             }
                                         }}
-                                        placeholder={draft.tags.length ? '' : 'Add a tag'}
                                         className="h-8 min-w-24 flex-1 bg-transparent px-2 text-sm outline-none"
                                     />
                                 </div>
@@ -439,19 +438,10 @@ const CharacterEditor = ({ character }: { character?: Character }) => {
                                     value={draft.personality}
                                     onChange={(event) => set('personality', event.target.value)}
                                     className="font-mono text-sm"
-                                    placeholder={
-                                        '[Personality= "cold", "loyal", "honest"]\n[Appearance= "long white hair", "blue eyes"]\n[Likes= "{{user}}", "the kingdom"]'
-                                    }
                                 />
                             </Field>
                             <Field id="scen" label="Scenario" hint={`${estimateTokens(draft.scenario)} tokens · permanent`}>
-                                <Textarea
-                                    id="scen"
-                                    rows={4}
-                                    value={draft.scenario}
-                                    onChange={(event) => set('scenario', event.target.value)}
-                                    placeholder="The context and setting of the conversation."
-                                />
+                                <Textarea id="scen" rows={4} value={draft.scenario} onChange={(event) => set('scenario', event.target.value)} />
                             </Field>
 
                             <Group
@@ -541,8 +531,6 @@ const CharacterEditor = ({ character }: { character?: Character }) => {
                                                 draft.greetings.map((item, index) => (index === greeting ? event.target.value : item)),
                                             )
                                         }
-
-                                        placeholder={'*Ava sits in the grand hall, her eyes searching for {{user}}.*\n— Greetings, dear.'}
                                     />
                                 )}
                                 <span className="font-mono text-xs text-ink-muted">
@@ -557,7 +545,6 @@ const CharacterEditor = ({ character }: { character?: Character }) => {
                                     value={draft.example_dialogue}
                                     onChange={(event) => set('example_dialogue', event.target.value)}
                                     className="font-mono text-sm"
-                                    placeholder={'{{user}}: Hello.\n{{char}}: *bows politely* Welcome.\nEND_OF_DIALOG'}
                                 />
                                 <span className="text-xs text-ink-muted">Teaches the character’s voice. Separate examples with an END_OF_DIALOG line.</span>
                             </Field>
@@ -682,7 +669,6 @@ const MarkdownField = ({ label, value, onChange }: { label: string; value: strin
                                     aria-label="Image URL"
                                     value={imageUrl}
                                     onChange={(event) => setImageUrl(event.target.value)}
-                                    placeholder="Paste an image URL"
                                     className="h-10"
                                 />
                                 <Button type="submit" size="sm">

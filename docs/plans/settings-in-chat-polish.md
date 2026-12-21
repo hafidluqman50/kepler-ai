@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
@@ -11,6 +11,7 @@
 |---|---|---|
 | 1.0 | 2026-12-21 | Initial plan from the owner's list: landing and login go to Explore, proxy and prompt management inside chat settings, profile save goes to Explore, no placeholders on Title and Short bio, and a check of Public / Show definition that found a prompt-preview leak |
 | 1.1 | 2026-12-21 | Status: Done. Code Shape: the tab row in the chat sheet is `shrink-0` and scrolls the active tab into view (found at 390 px); `ProxyPanel` also takes `onChange`. Verification Plan: results recorded |
+| 1.2 | 2026-12-21 | Definition of Done and Impacted Files: the owner asked for no placeholder anywhere in the character form. Removed from Tags, Personality, Scenario, greetings, Example dialogue and the image URL field in `CharacterEditor.tsx`, the script search in `ScriptPicker.tsx`, and the URL input in `ImageField.tsx` (shared, so it also loses its placeholder elsewhere) |
 
 ## Problem Statement
 
@@ -40,7 +41,7 @@
   Generation tab's pickers switch to those tabs instead of leaving the chat,
   and refresh when the user comes back to Generation.
 - Saving the profile always redirects to `/explore`.
-- Title and Short bio have no placeholder.
+- No field of the character form has a placeholder (Title, Short bio, Tags, Personality, Scenario, greetings, Example dialogue, image URL, script search).
 - Prompt preview for a viewer who is not the creator of a character with a
   hidden definition shows `[Hidden by the creator]` in place of personality,
   scenario and example dialogue. The model still receives the full definition.
