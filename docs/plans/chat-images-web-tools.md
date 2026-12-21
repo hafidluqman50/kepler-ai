@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| **Version** | 1.2 |
+| **Version** | 1.3 |
 | **Status** | Draft |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
 | Version | Date | Change |
 |---|---|---|
+| 1.3 | 2026-12-21 | Owner's confirmation: one LLM is the agent, no multi-agent. Definition of Done (Reply loop) states it: the character is the only agent, there is no supervisor, router or sub-agent like PulsarFi's Quasar, Nova and Comet; only PulsarFi's `compose.Graph` pattern is reused |
 | 1.2 | 2026-12-21 | Owner's correction: a photo is uploaded if and only if the message is submitted. Definition of Done (Images), Feature Description (Images), UI/UX (composer) and Impacted Files (`ChatRoom.tsx`, `ImageAttachments.tsx`) changed: picked files stay in the browser as local previews (`URL.createObjectURL`), removing one or leaving the chat uploads nothing, and Send resizes and uploads them first, then sends the message with the returned URLs; a failed upload sends nothing and keeps the draft and the picked photos. Verification Plan: Playwright asserts no `/uploads` request before Send and none after removing a photo |
 | 1.1 | 2026-12-21 | Review against AGENTS.md and the coding-style skills. Impacted Files: added `AGENTS.md` §7.1 (SSE events now `reasoning`, `delta`, `tool`, `done`, `error`) and a reuse check for `Images`. Code Shape: the compiled graph is per-process state, so `replyGraph` gets a tier note and a `sync.Once`; the live test is named as a file (`reply_graph_live_test.go`) instead of a test name. Verification Plan: the live test file named the same way |
 | 1.0 | 2026-12-21 | Initial draft: image attachments in chat, Tavily `web_search` / `read_page` tools, a reply loop built as an Eino `compose.Graph`, and characters that ask back |
@@ -60,7 +61,10 @@ Go.
   enabled only when a key is saved. When on, the model gets two tools:
   `web_search(query, topic, time_range)` and `read_page(url)`.
 - **Reply loop as a graph:** one reply is a `compose.Graph` with a `model`
-  node and a `tools` node joined by a branch. At most 3 tool rounds per reply;
+  node and a `tools` node joined by a branch. **One LLM is the agent:** the
+  character's own model decides when to call a tool and writes the answer.
+  There is no supervisor, router or sub-agent (unlike PulsarFi's Quasar, Nova
+  and Comet); only PulsarFi's graph pattern is reused. At most 3 tool rounds per reply;
   the model node offers no tools on the last round, so the reply always ends
   in text. The loop streams token by token exactly as today.
 - **Live tool cards:** while a tool runs the chat shows a card in the reply
