@@ -380,7 +380,7 @@ func (service *ChatService) generate(ctx context.Context, chat model.Chat, onDel
 
     built := Build(input)
     result, err := llm.Stream(ctx, built.Messages, external.Params{
-        Temperature: chat.Temperature, MaxTokens: chat.MaxTokens, TopP: chat.TopP, TopK: chat.TopK,
+        Temperature: chat.Temperature, MaxTokens: ReplyTokenLimit(chat), TopP: chat.TopP, TopK: chat.TopK,
         RepetitionPenalty: chat.RepetitionPenalty, FrequencyPenalty: chat.FrequencyPenalty,
         Reasoning: chat.Reasoning,
     }, onDelta)
@@ -421,6 +421,17 @@ func (service *ChatService) generate(ctx context.Context, chat model.Chat, onDel
     }
 
     return reply, nil
+}
+
+// Tier: per-process, read-only.
+var reasoningBudget = map[string]int{"low": 1024, "medium": 2048, "high": 4096}
+
+func ReplyTokenLimit(chat model.Chat) int {
+    if chat.MaxTokens <= 0 {
+        return 0
+    }
+
+    return chat.MaxTokens + reasoningBudget[chat.Reasoning]
 }
 
 func joinContinuation(previous, next string) string {
@@ -468,7 +479,7 @@ func (service *ChatService) promptInput(ctx context.Context, chat model.Chat) (P
         GlobalPrompt: globalPrompt, PromptTitle: promptTitle, CharName: character.PromptName(), Personality: character.Personality,
         Scenario: character.Scenario, ExampleDialogue: character.ExampleDialogue,
         MemorySummary: chat.MemorySummary, AuthorNote: chat.AuthorNote, AuthorNoteDepth: chat.AuthorNoteDepth,
-        ReplyLength: chat.ReplyLength, ContextTokens: chat.ContextSize, MaxReplyTokens: chat.MaxTokens,
+        ReplyLength: chat.ReplyLength, ContextTokens: chat.ContextSize, MaxReplyTokens: ReplyTokenLimit(chat),
     }
 
     if chat.PersonaID != nil {

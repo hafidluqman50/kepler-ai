@@ -182,11 +182,8 @@ const ChatRoom = () => {
                     const newest = index === messages.length - 1;
                     if (message.role === 'user') {
                         return (
-                            <div
-                                key={message.id}
-                                className="max-w-[85%] self-end rounded-[20px] bg-surface px-4 py-3 text-[17px] leading-relaxed whitespace-pre-wrap"
-                            >
-                                {message.content}
+                            <div key={message.id} className="max-w-[85%] self-end rounded-[20px] bg-surface px-4 py-3 [&_p]:text-ink">
+                                <Markdown>{message.content}</Markdown>
                             </div>
                         );
                     }

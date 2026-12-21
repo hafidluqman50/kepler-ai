@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.3 |
+| **Version** | 1.4 |
 | **Status** | Done |
 | **Date Created** | 2026-12-20 |
 | **Last Updated** | 2026-12-21 |
@@ -13,6 +13,7 @@
 | 1.1 | 2026-12-20 | Title, Problem Statement 4–5, Definition of Done, Impacted Files, Code Shape, UI, Flowchart, Verification: added reply swipes (regenerate keeps every version, ‹ n/m › picker), truncation flag from `finish_reason: length`, and a Continue action |
 | 1.2 | 2026-12-21 | Code Shape: `ChatService.Characters` renamed `ChattedCharacters` (clashed with the `Characters` repository field); ids in signatures become UUID strings per uuid-ids-domains.md |
 | 1.3 | 2026-12-21 | Header: status Done (deployed e4abd85 after migration 005) |
+| 1.4 | 2026-12-21 | Definition of Done: two fixes found in use. (1) With thinking on, replies were cut off: providers count reasoning tokens inside `max_tokens`, so a chat at 600 tokens with medium thinking had about 250 left for the visible reply (production chat `3871f01b…`: 1,204 reasoning characters, reply cut at 1,199). The request now adds a reasoning budget on top of the chat's reply limit (low 1,024, medium 2,048, high 4,096 tokens) through `chat.ReplyTokenLimit`, which the prompt's context reservation uses too. (2) User bubbles showed raw Markdown (`*Aku melihatnya.*`); they now render through the same `Markdown` component as replies. Verification: `TestReplyTokenLimit_AddsReasoningBudget`; Playwright checks an italic user message |
 
 ## Problem Statement
 
@@ -80,6 +81,12 @@
   recomputed.
 - Waiting indicator: three animated dots, still under
   `prefers-reduced-motion`.
+
+### Fixes (1.4)
+
+- Thinking does not eat the reply: the request's `max_tokens` is the chat's
+  reply limit plus a reasoning budget (low 1,024, medium 2,048, high 4,096).
+- User messages render Markdown like replies.
 
 ## Feature Description
 

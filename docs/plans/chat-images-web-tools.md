@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| **Version** | 1.3 |
-| **Status** | Draft |
+| **Version** | 1.4 |
+| **Status** | Approved |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
 | Version | Date | Change |
 |---|---|---|
+| 1.4 | 2026-12-21 | Header: status Draft → Approved (owner approved v1.3, implementation starts) |
 | 1.3 | 2026-12-21 | Owner's confirmation: one LLM is the agent, no multi-agent. Definition of Done (Reply loop) states it: the character is the only agent, there is no supervisor, router or sub-agent like PulsarFi's Quasar, Nova and Comet; only PulsarFi's `compose.Graph` pattern is reused |
 | 1.2 | 2026-12-21 | Owner's correction: a photo is uploaded if and only if the message is submitted. Definition of Done (Images), Feature Description (Images), UI/UX (composer) and Impacted Files (`ChatRoom.tsx`, `ImageAttachments.tsx`) changed: picked files stay in the browser as local previews (`URL.createObjectURL`), removing one or leaving the chat uploads nothing, and Send resizes and uploads them first, then sends the message with the returned URLs; a failed upload sends nothing and keeps the draft and the picked photos. Verification Plan: Playwright asserts no `/uploads` request before Send and none after removing a photo |
 | 1.1 | 2026-12-21 | Review against AGENTS.md and the coding-style skills. Impacted Files: added `AGENTS.md` §7.1 (SSE events now `reasoning`, `delta`, `tool`, `done`, `error`) and a reuse check for `Images`. Code Shape: the compiled graph is per-process state, so `replyGraph` gets a tier note and a `sync.Once`; the live test is named as a file (`reply_graph_live_test.go`) instead of a test name. Verification Plan: the live test file named the same way |
