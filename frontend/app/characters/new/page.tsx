@@ -1,5 +1,5 @@
-import { CharacterEditor } from "@/components/character/CharacterEditor";
+import { CharacterEditor } from '@/components/character/CharacterEditor';
 
 export default function NewCharacterPage() {
-  return <CharacterEditor />;
+    return <CharacterEditor />;
 }

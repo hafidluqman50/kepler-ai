@@ -164,5 +164,5 @@ The owner's coding style lives in `.agents/skills/` (one folder per skill, `SKIL
 2. **Go is indented with four spaces. Never run `gofmt` or `goimports`** (they rewrite indentation to tabs). Imports: stdlib and `github.com/hafidluqman50/keplerai-backend/...` in one group, third party in a second.
 3. **Errors** are one type, `apperr.AppError{Message, StatusCode, Cause}`, built directly with a `"<scope>: <what failed>"` message.
 4. **Transactions** are opened by services through `repository.Transactions.Run`; repository methods stay single statements.
-5. **Frontend:** views are `export default function`; every other component is `const` with `export { Name };` at the end; variants use `cva`; Prettier (`frontend/.prettierrc.json`) is the formatter.
+5. **Frontend:** views are `export default function`; every other component is `const` with `export { Name };` at the end; variants use `cva`; Prettier (`frontend/.prettierrc.json`) is the formatter. A caller's `className` is merged with `twMerge`; loading states are `<Feature>Skeleton` components; page navigation uses `next/link` `Link`, never a bare `<a href>`. Run `npm run format` before committing.
 

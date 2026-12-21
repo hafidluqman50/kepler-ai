@@ -1,5 +1,5 @@
-import { AuthForm } from "@/components/layout/AuthForm";
+import { AuthForm } from '@/components/layout/AuthForm';
 
 export default function LoginPage() {
-  return <AuthForm mode="login" />;
+    return <AuthForm mode="login" />;
 }

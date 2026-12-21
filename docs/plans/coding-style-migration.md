@@ -2,14 +2,16 @@
 
 | | |
 |---|---|
-| **Version** | 1.0 |
-| **Status** | In progress |
+| **Version** | 1.2 |
+| **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-21 | Initial plan: adopt the owner's coding-style skills, vendor them in `.agents/skills`, migrate backend and frontend |
+| 1.1 | 2026-12-21 | Definition of Done (TypeScript style): `components/ui/*` keep `cva` for variants and use `twMerge` from `tailwind-merge` to merge a caller's `className`, because without merging an override such as `h-11` loses to the base `h-10`; a plain class string plus a passed `className` uses `twMerge` directly instead of a variant-less `cva`. Added: loading placeholders become named `<Feature>Skeleton` components, the shared page placeholder lives in `components/layout/PageSkeleton.tsx`; the one in-page `<a href>` (script reference) becomes `Link` and its anchor id becomes `reference`; logging moves to `slog` directly (`logger.Setup` sets the default handler) |
+| 1.2 | 2026-12-21 | Status set to Done. Verification Plan: all gates, tests and 390/1280 px tours passed; renames done with type-aware tools (Go `go/types`, TypeScript language service) in rounds with collision checks, then two pre-existing shadowed names fixed (`ChatRoom` setter, `AuthForm` session) |
 
 ## Problem Statement
 
@@ -53,8 +55,9 @@ migrate everything now and to vendor the skills so every agent uses them.
   more than three props; full-word names; no comments; four spaces, single
   quotes, semicolons, trailing commas on multi-line literals; `className` never
   hard-wrapped. Prettier is added as a dev dependency with that config.
-  `components/ui/*` keep their public APIs (AGENTS.md §1.2) and switch their
-  internals to `cva`.
+  `components/ui/*` keep their public APIs (AGENTS.md §1.2), keep `cva` for
+  variants and merge a caller's `className` with `twMerge`. Loading placeholders
+  are named `<Feature>Skeleton` components.
 - Behaviour unchanged: every Go test passes, `tsc`/`eslint`/`next build` clean,
   and the local end-to-end runs (auth, explore search, character editor and
   Tavern import, chat with thinking, swipes and continue, My chats, prompts and
