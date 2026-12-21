@@ -190,8 +190,7 @@ export default function ExplorePage() {
           <div className="flex flex-col items-center gap-3 rounded-[24px] bg-surface-plan px-6 py-12 text-center">
             <p className="display text-3xl">Nothing matches.</p>
             <p className="max-w-sm text-sm text-ink-muted">
-              No characters for
-              {filter.q.trim() && <> “{filter.q.trim()}”</>}
+              {filter.q.trim() ? <>No characters match “{filter.q.trim()}”</> : <>No characters</>}
               {filter.tags.length > 0 && <> tagged {filter.tags.join(" + ")}</>}.
             </p>
             <Button variant="outline" onClick={() => update({ q: "", tags: [] })}>Clear search</Button>

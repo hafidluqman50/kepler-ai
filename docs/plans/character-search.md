@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.2 |
+| **Version** | 1.3 |
 | **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
@@ -12,6 +12,7 @@
 | 1.0 | 2026-12-21 | Initial plan: server search over name, chat name, bio, tags and creator; multi-tag filter; tag list from real data; pagination; URL state |
 | 1.1 | 2026-12-21 | Header: status Done. Verification: local API checks (chat name, tagline, tag text, @creator, AND tags, case-insensitive, guests never see limitless) and a 390 px browser run passed |
 | 1.2 | 2026-12-21 | Definition of Done (bug fix): `/public/tags` and `/public/characters` return `[]`, never `null`, when nothing is visible (a guest on production got `null`); Explore also treats a missing list as empty |
+| 1.3 | 2026-12-21 | UI: empty-result sentence reads “No characters match “q” tagged A + B.” (was “No characters for tagged …”) |
 
 ## Problem Statement
 
