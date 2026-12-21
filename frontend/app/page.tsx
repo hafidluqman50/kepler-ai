@@ -36,7 +36,7 @@ export default function Landing() {
     <div className="overflow-x-clip">
       <div aria-hidden className="scroll-progress fixed inset-x-0 top-0 z-50 hidden h-0.5 origin-left bg-gradient-to-r from-aura-pink to-aura-orange" />
 
-      <header className="mx-auto flex h-20 max-w-[1240px] items-center gap-6 px-5">
+      <header className="relative z-20 mx-auto flex h-20 max-w-[1240px] items-center gap-6 px-5">
         <Wordmark />
         <nav aria-label="Main" className="hidden flex-1 justify-center gap-1 md:flex">
           {[["#why", "Why Kepler"], ["#how", "How it works"], ["/explore", "Characters"], ["#faq", "FAQ"]].map(([href, label]) => (

@@ -24,7 +24,7 @@ export function HeaderActions() {
   }
   return (
     <div className={`ml-auto flex items-center gap-2 ${s.status === "loading" ? "invisible" : ""}`}>
-      <Button asChild variant="ghost" className="hidden sm:inline-flex"><Link href="/login">Sign in</Link></Button>
+      <Button asChild variant="ghost" className="px-3 sm:px-4"><Link href="/login">Sign in</Link></Button>
       <Button asChild><Link href="/register">Start free</Link></Button>
     </div>
   );

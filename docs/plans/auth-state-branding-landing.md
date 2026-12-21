@@ -2,15 +2,17 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.3 |
 | **Status** | Done |
 | **Date Created** | 2026-12-20 |
-| **Last Updated** | 2026-12-20 |
+| **Last Updated** | 2026-12-21 |
 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-20 | Initial plan: one session hook, sign-up onboarding to home, logout, stale-token cleanup; app icon, favicon and OG image; landing rewritten around real differentiators |
 | 1.1 | 2026-12-20 | Header: status set to Done after the production deploy (commit 18d36a9) and local end-to-end checks passed. |
+| 1.2 | 2026-12-21 | Definition of Done (bug fix): the hero's `.aura::before` glow extends 10% above the section and was catching clicks over the header, so Sign in and Start free could not be clicked. The glow gets `pointer-events: none` and the landing header sits above it (`relative z-20`) |
+| 1.3 | 2026-12-21 | Definition of Done (bug fix): the landing header's Sign in link was hidden below 640 px, leaving phones no way to sign in from the landing; it now shows at every width |
 
 ## Problem Statement
 
