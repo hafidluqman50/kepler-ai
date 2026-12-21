@@ -2,14 +2,15 @@
 
 | | |
 |---|---|
-| **Version** | 1.0 |
+| **Version** | 1.1 |
 | **Status** | Implemented |
 | **Date Created** | 2026-12-20 |
-| **Last Updated** | 2026-12-20 |
+| **Last Updated** | 2026-12-21 |
 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-20 | Reusable scripts replace per-character lorebooks; advanced JavaScript in a sandbox |
+| 1.1 | 2026-12-21 | Lorebook matching, recursion, placement and budget move to `lore-adherence.md` |
 
 ## Problem Statement
 
