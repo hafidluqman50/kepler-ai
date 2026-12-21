@@ -147,3 +147,22 @@ When asked to create an implementation plan (Planning Mode), follow these rules 
 3. **New state names its tier** in the doc comment: per-request, per-process, DB (`repository`), or client (browser). Never add a package-level map without stating its lifetime.
 4. **No silent failures.** A swallowed error must `slog` with enough context to reproduce it (chat id, script id).
 5. **Tests do not call a live model or a live database** unless the file ends in `_live_test.go`.
+
+---
+
+## 10. Coding Style Skills
+
+The owner's coding style lives in `.agents/skills/` (one folder per skill, `SKILL.md` inside). Load the ones that match the work **before** writing code:
+
+| Work | Skills |
+|---|---|
+| Any Go change | `go-style`, `service-repository-infra`, `naming`, `comments` |
+| Any frontend change | `typescript-style`, `service-repository-infra` (TypeScript section), `naming`, `comments` |
+| Before reporting done or opening a PR | `code-review` |
+
+1. **Precedence:** this file wins over the skills; the skills win over existing code. Where they disagree, the rule here stands: the §9 `// Owns:` / `// Does not own:` headers and state-tier notes are the only prose comments allowed; tests stay in `backend/test/`.
+2. **Go is indented with four spaces. Never run `gofmt` or `goimports`** (they rewrite indentation to tabs). Imports: stdlib and `github.com/hafidluqman50/keplerai-backend/...` in one group, third party in a second.
+3. **Errors** are one type, `apperr.AppError{Message, StatusCode, Cause}`, built directly with a `"<scope>: <what failed>"` message.
+4. **Transactions** are opened by services through `repository.Transactions.Run`; repository methods stay single statements.
+5. **Frontend:** views are `export default function`; every other component is `const` with `export { Name };` at the end; variants use `cva`; Prettier (`frontend/.prettierrc.json`) is the formatter.
+

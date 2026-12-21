@@ -1,285 +1,307 @@
 package chathandler
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"log/slog"
-	"strconv"
-	"strings"
+    "encoding/json"
+    "errors"
+    "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/http/middleware"
+    "github.com/hafidluqman50/keplerai-backend/src/http/response"
+    "github.com/hafidluqman50/keplerai-backend/src/model"
+    "github.com/hafidluqman50/keplerai-backend/src/repository"
+    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
+    "github.com/hafidluqman50/keplerai-backend/src/service/chat"
+    "github.com/hafidluqman50/keplerai-backend/src/service/external"
+    "log/slog"
+    "net/http"
+    "strconv"
+    "strings"
 
-	"github.com/gin-gonic/gin"
-	"github.com/hafidluqman50/keplerai-backend/src/http/middleware"
-	"github.com/hafidluqman50/keplerai-backend/src/http/response"
-	"github.com/hafidluqman50/keplerai-backend/src/logger"
-	"github.com/hafidluqman50/keplerai-backend/src/model"
-	"github.com/hafidluqman50/keplerai-backend/src/repository"
-	"github.com/hafidluqman50/keplerai-backend/src/service/apperr"
-	"github.com/hafidluqman50/keplerai-backend/src/service/chat"
-	"github.com/hafidluqman50/keplerai-backend/src/service/external"
-	llmprofilesvc "github.com/hafidluqman50/keplerai-backend/src/service/llmprofile"
+    "github.com/gin-gonic/gin"
 )
 
-var svc *chat.ChatService
+// Tier: per-process, set once by Configure.
+var chatService *chat.ChatService
 
-func Configure(s *chat.ChatService) { svc = s }
+func Configure(configured *chat.ChatService) { chatService = configured }
 
-func chatID(c *gin.Context) (string, bool) {
-	id := strings.ToLower(c.Param("id"))
-	if !model.ValidUUID(id) {
-		response.BadRequest(c, "id must be a UUID")
-		return "", false
-	}
-	return id, true
+func chatID(ginContext *gin.Context) (string, bool) {
+    id := strings.ToLower(ginContext.Param("id"))
+    if !model.ValidUUID(id) {
+        response.BadRequest(ginContext, "id must be a UUID")
+        return "", false
+    }
+
+    return id, true
 }
 
 type startRequest struct {
-	CharacterID   string `json:"character_id" binding:"required"`
-	PersonaID     *int64 `json:"persona_id"`
-	GreetingIndex int    `json:"greeting_index"`
+    CharacterID string `json:"character_id" binding:"required"`
+    PersonaID *int64 `json:"persona_id"`
+    GreetingIndex int `json:"greeting_index"`
 }
 
-func Start(c *gin.Context) {
-	var req startRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	req.CharacterID = strings.ToLower(req.CharacterID)
-	if !model.ValidUUID(req.CharacterID) {
-		response.BadRequest(c, "character_id must be a UUID")
-		return
-	}
-	created, err := svc.Start(c.Request.Context(), middleware.UserID(c), chat.StartInput{
-		CharacterID: req.CharacterID, PersonaID: req.PersonaID, GreetingIndex: req.GreetingIndex,
-	})
-	if err != nil {
-		response.FromError(c, "chats.start", err)
-		return
-	}
-	response.Created(c, "chat started", created)
+func Start(ginContext *gin.Context) {
+    var body startRequest
+    if err := ginContext.ShouldBindJSON(&body); err != nil {
+        response.BadRequest(ginContext, err.Error())
+        return
+    }
+
+    body.CharacterID = strings.ToLower(body.CharacterID)
+    if !model.ValidUUID(body.CharacterID) {
+        response.BadRequest(ginContext, "character_id must be a UUID")
+        return
+    }
+
+    created, err := chatService.Start(ginContext.Request.Context(), middleware.UserID(ginContext), chat.StartInput{
+        CharacterID: body.CharacterID, PersonaID: body.PersonaID, GreetingIndex: body.GreetingIndex,
+    })
+
+    if err != nil {
+        response.FromError(ginContext, "chats.start", err)
+        return
+    }
+
+    response.Created(ginContext, "chat started", created)
 }
 
-// List: GET /chats?character_id=&q=&limit=&offset=
-func List(c *gin.Context) {
-	atoi := func(k string) int { n, _ := strconv.Atoi(c.Query(k)); return n }
-	f := repository.ChatFilter{
-		CharacterID: strings.ToLower(c.Query("character_id")), Query: c.Query("q"),
-		Limit: atoi("limit"), Offset: atoi("offset"),
-	}
-	if f.CharacterID != "" && !model.ValidUUID(f.CharacterID) {
-		response.BadRequest(c, "character_id must be a UUID")
-		return
-	}
-	list, err := svc.List(c.Request.Context(), middleware.UserID(c), f)
-	if err != nil {
-		response.FromError(c, "chats.list", err)
-		return
-	}
-	response.OK(c, "ok", list)
+func List(ginContext *gin.Context) {
+    queryNumber := func(key string) int { number, _ := strconv.Atoi(ginContext.Query(key)); return number }
+    filter := repository.ChatFilter{
+        CharacterID: strings.ToLower(ginContext.Query("character_id")), Query: ginContext.Query("q"),
+        Limit: queryNumber("limit"), Offset: queryNumber("offset"),
+    }
+
+    if filter.CharacterID != "" && !model.ValidUUID(filter.CharacterID) {
+        response.BadRequest(ginContext, "character_id must be a UUID")
+        return
+    }
+
+    list, err := chatService.List(ginContext.Request.Context(), middleware.UserID(ginContext), filter)
+    if err != nil {
+        response.FromError(ginContext, "chats.list", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", list)
 }
 
-func Get(c *gin.Context) {
-	id, ok := chatID(c)
-	if !ok {
-		return
-	}
-	detail, err := svc.Get(c.Request.Context(), middleware.UserID(c), id)
-	if err != nil {
-		response.FromError(c, "chats.get", err)
-		return
-	}
-	response.OK(c, "ok", detail)
+func Get(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    detail, err := chatService.Get(ginContext.Request.Context(), middleware.UserID(ginContext), id)
+    if err != nil {
+        response.FromError(ginContext, "chats.get", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", detail)
 }
 
-func UpdateSettings(c *gin.Context) {
-	id, ok := chatID(c)
-	if !ok {
-		return
-	}
-	var req chat.SettingsInput
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	updated, err := svc.UpdateSettings(c.Request.Context(), middleware.UserID(c), id, req)
-	if err != nil {
-		response.FromError(c, "chats.settings", err)
-		return
-	}
-	response.OK(c, "saved", updated)
+func UpdateSettings(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    var settingsInput chat.SettingsInput
+    if err := ginContext.ShouldBindJSON(&settingsInput); err != nil {
+        response.BadRequest(ginContext, err.Error())
+        return
+    }
+
+    updated, err := chatService.UpdateSettings(ginContext.Request.Context(), middleware.UserID(ginContext), id, settingsInput)
+    if err != nil {
+        response.FromError(ginContext, "chats.settings", err)
+        return
+    }
+
+    response.OK(ginContext, "saved", updated)
 }
 
 type memoryRequest struct {
-	Summary string   `json:"summary"`
-	Facts   []string `json:"facts"`
+    Summary string `json:"summary"`
+    Facts []string `json:"facts"`
 }
 
-func SaveMemory(c *gin.Context) {
-	id, ok := chatID(c)
-	if !ok {
-		return
-	}
-	var req memoryRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	if err := svc.SaveMemory(c.Request.Context(), middleware.UserID(c), id, req.Summary, req.Facts); err != nil {
-		response.FromError(c, "chats.memory", err)
-		return
-	}
-	response.OK(c, "saved", nil)
+func SaveMemory(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    var body memoryRequest
+    if err := ginContext.ShouldBindJSON(&body); err != nil {
+        response.BadRequest(ginContext, err.Error())
+        return
+    }
+
+    if err := chatService.SaveMemory(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Summary, body.Facts); err != nil {
+        response.FromError(ginContext, "chats.memory", err)
+        return
+    }
+
+    response.OK(ginContext, "saved", nil)
 }
 
-func Preview(c *gin.Context) {
-	id, ok := chatID(c)
-	if !ok {
-		return
-	}
-	built, err := svc.Preview(c.Request.Context(), middleware.UserID(c), id)
-	if err != nil {
-		response.FromError(c, "chats.preview", err)
-		return
-	}
-	response.OK(c, "ok", built)
+func Preview(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    built, err := chatService.Preview(ginContext.Request.Context(), middleware.UserID(ginContext), id)
+    if err != nil {
+        response.FromError(ginContext, "chats.preview", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", built)
 }
 
 type messageRequest struct {
-	Content string `json:"content"`
+    Content string `json:"content"`
 }
 
-// SendMessage answers with Server-Sent Events:
-//
-//	event: delta  data: {"text":"..."}       one per streamed chunk
-//	event: done   data: {"message":{...}}    the saved assistant message
-//	event: error  data: {"message":"...","code":"llm_not_configured"|"llm_provider"|""}
-//
-// Characters: GET /chats/characters?q=&sort=latest|most|name
-func Characters(c *gin.Context) {
-	list, err := svc.ChattedCharacters(c.Request.Context(), middleware.UserID(c), c.Query("q"), c.Query("sort"))
-	if err != nil {
-		response.FromError(c, "chats.characters", err)
-		return
-	}
-	response.OK(c, "ok", list)
+func Characters(ginContext *gin.Context) {
+    list, err := chatService.ChattedCharacters(ginContext.Request.Context(), middleware.UserID(ginContext), ginContext.Query("q"), ginContext.Query("sort"))
+    if err != nil {
+        response.FromError(ginContext, "chats.characters", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", list)
 }
 
 type swipeRequest struct {
-	Index *int `json:"index" binding:"required"`
+    Index *int `json:"index" binding:"required"`
 }
 
-// SelectSwipe: PUT /chats/:id/messages/:mid/swipe {index}
-func SelectSwipe(c *gin.Context) {
-	id, ok := chatID(c)
-	if !ok {
-		return
-	}
-	mid, err := strconv.ParseInt(c.Param("mid"), 10, 64)
-	if err != nil || mid <= 0 {
-		response.BadRequest(c, "message id must be a positive integer")
-		return
-	}
-	var req swipeRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "index is required")
-		return
-	}
-	msg, err := svc.SelectSwipe(c.Request.Context(), middleware.UserID(c), id, mid, *req.Index)
-	if err != nil {
-		response.FromError(c, "chats.swipe", err)
-		return
-	}
-	response.OK(c, "ok", msg)
+func SelectSwipe(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    messageID, err := strconv.ParseInt(ginContext.Param("mid"), 10, 64)
+    if err != nil || messageID <= 0 {
+        response.BadRequest(ginContext, "message id must be a positive integer")
+        return
+    }
+
+    var body swipeRequest
+    if err := ginContext.ShouldBindJSON(&body); err != nil {
+        response.BadRequest(ginContext, "index is required")
+        return
+    }
+
+    message, err := chatService.SelectSwipe(ginContext.Request.Context(), middleware.UserID(ginContext), id, messageID, *body.Index)
+    if err != nil {
+        response.FromError(ginContext, "chats.swipe", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", message)
 }
 
-// Continue: POST /chats/:id/continue (SSE)
-func Continue(c *gin.Context) {
-	id, ok := chatID(c)
-	if !ok {
-		return
-	}
-	stream(c, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
-		return svc.Continue(c.Request.Context(), middleware.UserID(c), id, onDelta)
-	})
+func Continue(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    stream(ginContext, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
+        return chatService.Continue(ginContext.Request.Context(), middleware.UserID(ginContext), id, onDelta)
+    })
 }
 
-func SendMessage(c *gin.Context) {
-	id, ok := chatID(c)
-	if !ok {
-		return
-	}
-	var req messageRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	stream(c, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
-		return svc.Reply(c.Request.Context(), middleware.UserID(c), id, req.Content, onDelta)
-	})
+func SendMessage(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    var body messageRequest
+    if err := ginContext.ShouldBindJSON(&body); err != nil {
+        response.BadRequest(ginContext, err.Error())
+        return
+    }
+
+    stream(ginContext, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
+        return chatService.Reply(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Content, onDelta)
+    })
 }
 
-func Regenerate(c *gin.Context) {
-	id, ok := chatID(c)
-	if !ok {
-		return
-	}
-	stream(c, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
-		return svc.Regenerate(c.Request.Context(), middleware.UserID(c), id, onDelta)
-	})
+func Regenerate(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    stream(ginContext, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
+        return chatService.Regenerate(ginContext.Request.Context(), middleware.UserID(ginContext), id, onDelta)
+    })
 }
 
-func stream(c *gin.Context, run func(func(external.Delta) error) (model.ChatMessage, error)) {
-	h := c.Writer.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Connection", "keep-alive")
-	h.Set("X-Accel-Buffering", "no")
-	c.Status(200)
+func stream(ginContext *gin.Context, run func(func(external.Delta) error) (model.ChatMessage, error)) {
+    headers := ginContext.Writer.Header()
+    headers.Set("Content-Type", "text/event-stream")
+    headers.Set("Cache-Control", "no-cache")
+    headers.Set("Connection", "keep-alive")
+    headers.Set("X-Accel-Buffering", "no")
+    ginContext.Status(200)
 
-	send := func(event string, payload any) error {
-		raw, _ := json.Marshal(payload)
-		if _, err := fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event, raw); err != nil {
-			return err
-		}
-		c.Writer.Flush()
-		return nil
-	}
+    send := func(event string, payload any) error {
+        raw, _ := json.Marshal(payload)
+        if _, err := fmt.Fprintf(ginContext.Writer, "event: %s\ndata: %s\n\n", event, raw); err != nil {
+            return err
+        }
 
-	msg, err := run(func(d external.Delta) error {
-		if d.Reasoning != "" {
-			if err := send("reasoning", gin.H{"text": d.Reasoning}); err != nil {
-				return err
-			}
-		}
-		if d.Text != "" {
-			return send("delta", gin.H{"text": d.Text})
-		}
-		return nil
-	})
-	if err != nil {
-		if c.Request.Context().Err() != nil {
-			return // the client went away; nobody to tell
-		}
-		text, code := "failed to generate a reply", ""
-		var invalid *apperr.Invalid
-		var upstream *external.UpstreamError
-		switch {
-		case errors.Is(err, llmprofilesvc.ErrNotConfigured):
-			text, code = "set up an LLM profile in Settings first", "llm_not_configured"
-		case errors.As(err, &upstream):
-			text, code = upstream.Error(), "llm_provider"
-		case errors.Is(err, external.ErrBlockedAddress):
-			text, code = external.ErrBlockedAddress.Error(), "llm_provider"
-		case errors.As(err, &invalid):
-			text = invalid.Message
-		case errors.Is(err, apperr.ErrNotFound):
-			text = "not found"
-		default:
-			logger.L.ErrorContext(c.Request.Context(), "chats.reply: failed", slog.String("error", err.Error()))
-		}
-		_ = send("error", gin.H{"message": text, "code": code})
-		return
-	}
-	_ = send("done", gin.H{"message": msg})
+        ginContext.Writer.Flush()
+        return nil
+    }
+
+    message, err := run(func(delta external.Delta) error {
+        if delta.Reasoning != "" {
+            if err := send("reasoning", gin.H{"text": delta.Reasoning}); err != nil {
+                return err
+            }
+        }
+
+        if delta.Text != "" {
+            return send("delta", gin.H{"text": delta.Text})
+        }
+
+        return nil
+    })
+
+    if err != nil {
+        if ginContext.Request.Context().Err() != nil {
+            return
+        }
+
+        text, code := "chat: failed to generate a reply", ""
+        var appError *apperr.AppError
+        var upstream *external.UpstreamError
+        switch {
+        case errors.As(err, &appError) && appError.StatusCode == http.StatusPreconditionFailed:
+            text, code = appError.Message, "llm_not_configured"
+        case errors.As(err, &upstream):
+            text, code = upstream.Error(), "llm_provider"
+        case errors.Is(err, external.ErrBlockedAddress):
+            text, code = external.ErrBlockedAddress.Error(), "llm_provider"
+        case errors.As(err, &appError):
+            text = appError.Message
+        default:
+            slog.ErrorContext(ginContext.Request.Context(), "chat: reply failed", "chat_id", ginContext.Param("id"), "error", err)
+        }
+
+        _ = send("error", gin.H{"message": text, "code": code})
+        return
+    }
+
+    _ = send("done", gin.H{"message": message})
 }

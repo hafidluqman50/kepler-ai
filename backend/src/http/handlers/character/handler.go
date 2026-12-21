@@ -1,112 +1,123 @@
 package characterhandler
 
 import (
-	"strconv"
-	"strings"
+    "github.com/hafidluqman50/keplerai-backend/src/http/middleware"
+    "github.com/hafidluqman50/keplerai-backend/src/http/response"
+    "github.com/hafidluqman50/keplerai-backend/src/model"
+    "github.com/hafidluqman50/keplerai-backend/src/repository"
+    charactersvc "github.com/hafidluqman50/keplerai-backend/src/service/character"
+    "strconv"
+    "strings"
 
-	"github.com/gin-gonic/gin"
-	"github.com/hafidluqman50/keplerai-backend/src/http/middleware"
-	"github.com/hafidluqman50/keplerai-backend/src/http/response"
-	"github.com/hafidluqman50/keplerai-backend/src/model"
-	"github.com/hafidluqman50/keplerai-backend/src/repository"
-	charactersvc "github.com/hafidluqman50/keplerai-backend/src/service/character"
+    "github.com/gin-gonic/gin"
 )
 
-var svc *charactersvc.CharacterService
+// Tier: per-process, set once by Configure.
+var characterService *charactersvc.CharacterService
 
-func Configure(s *charactersvc.CharacterService) { svc = s }
+func Configure(configured *charactersvc.CharacterService) { characterService = configured }
 
-func idParam(c *gin.Context) (string, bool) {
-	id := strings.ToLower(c.Param("id"))
-	if !model.ValidUUID(id) {
-		response.BadRequest(c, "id must be a UUID")
-		return "", false
-	}
-	return id, true
+func idParam(ginContext *gin.Context) (string, bool) {
+    id := strings.ToLower(ginContext.Param("id"))
+    if !model.ValidUUID(id) {
+        response.BadRequest(ginContext, "id must be a UUID")
+        return "", false
+    }
+
+    return id, true
 }
 
-func ListPublic(c *gin.Context) {
-	limit, _ := strconv.Atoi(c.Query("limit"))
-	offset, _ := strconv.Atoi(c.Query("offset"))
-	list, err := svc.ListPublic(c.Request.Context(), repository.CharacterFilter{
-		Query: c.Query("q"), Tags: append(c.QueryArray("tags"), c.QueryArray("tag")...), Limit: limit, Offset: offset,
-		// Every account confirms 18+ at sign-up, so signed-in viewers may see limitless characters.
-		IncludeLimitless: middleware.UserID(c) != 0 && c.Query("rating") != "limited",
-	})
-	if err != nil {
-		response.FromError(c, "characters.list", err)
-		return
-	}
-	response.OK(c, "ok", list)
+func ListPublic(ginContext *gin.Context) {
+    limit, _ := strconv.Atoi(ginContext.Query("limit"))
+    offset, _ := strconv.Atoi(ginContext.Query("offset"))
+    list, err := characterService.ListPublic(ginContext.Request.Context(), repository.CharacterFilter{
+        Query: ginContext.Query("q"), Tags: append(ginContext.QueryArray("tags"), ginContext.QueryArray("tag")...), Limit: limit, Offset: offset,
+        IncludeLimitless: middleware.UserID(ginContext) != 0 && ginContext.Query("rating") != "limited",
+    })
+
+    if err != nil {
+        response.FromError(ginContext, "characters.list", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", list)
 }
 
-// Tags: GET /public/tags?limit= — most used tags of visible public characters.
-func Tags(c *gin.Context) {
-	limit, _ := strconv.Atoi(c.Query("limit"))
-	list, err := svc.PublicTags(c.Request.Context(), middleware.UserID(c) != 0, limit)
-	if err != nil {
-		response.FromError(c, "characters.tags", err)
-		return
-	}
-	response.OK(c, "ok", list)
+func Tags(ginContext *gin.Context) {
+    limit, _ := strconv.Atoi(ginContext.Query("limit"))
+    list, err := characterService.PublicTags(ginContext.Request.Context(), middleware.UserID(ginContext) != 0, limit)
+    if err != nil {
+        response.FromError(ginContext, "characters.tags", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", list)
 }
 
-func Get(c *gin.Context) {
-	id, ok := idParam(c)
-	if !ok {
-		return
-	}
-	character, err := svc.Get(c.Request.Context(), middleware.UserID(c), id)
-	if err != nil {
-		response.FromError(c, "characters.get", err)
-		return
-	}
-	response.OK(c, "ok", character)
+func Get(ginContext *gin.Context) {
+    id, ok := idParam(ginContext)
+    if !ok {
+        return
+    }
+
+    character, err := characterService.Get(ginContext.Request.Context(), middleware.UserID(ginContext), id)
+    if err != nil {
+        response.FromError(ginContext, "characters.get", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", character)
 }
 
-func Mine(c *gin.Context) {
-	list, err := svc.ListMine(c.Request.Context(), middleware.UserID(c))
-	if err != nil {
-		response.FromError(c, "characters.mine", err)
-		return
-	}
-	response.OK(c, "ok", list)
+func Mine(ginContext *gin.Context) {
+    list, err := characterService.ListMine(ginContext.Request.Context(), middleware.UserID(ginContext))
+    if err != nil {
+        response.FromError(ginContext, "characters.mine", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", list)
 }
 
-func save(c *gin.Context, id string) {
-	var req charactersvc.SaveInput
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	character, err := svc.Save(c.Request.Context(), middleware.UserID(c), id, req)
-	if err != nil {
-		response.FromError(c, "characters.save", err)
-		return
-	}
-	if id == "" {
-		response.Created(c, "created", character)
-		return
-	}
-	response.OK(c, "updated", character)
+func save(ginContext *gin.Context, id string) {
+    var input charactersvc.SaveInput
+    if err := ginContext.ShouldBindJSON(&input); err != nil {
+        response.BadRequest(ginContext, err.Error())
+        return
+    }
+
+    character, err := characterService.Save(ginContext.Request.Context(), middleware.UserID(ginContext), id, input)
+    if err != nil {
+        response.FromError(ginContext, "characters.save", err)
+        return
+    }
+
+    if id == "" {
+        response.Created(ginContext, "created", character)
+        return
+    }
+
+    response.OK(ginContext, "updated", character)
 }
 
-func Create(c *gin.Context) { save(c, "") }
+func Create(ginContext *gin.Context) { save(ginContext, "") }
 
-func Update(c *gin.Context) {
-	if id, ok := idParam(c); ok {
-		save(c, id)
-	}
+func Update(ginContext *gin.Context) {
+    if id, ok := idParam(ginContext); ok {
+        save(ginContext, id)
+    }
 }
 
-func Delete(c *gin.Context) {
-	id, ok := idParam(c)
-	if !ok {
-		return
-	}
-	if err := svc.Delete(c.Request.Context(), middleware.UserID(c), id); err != nil {
-		response.FromError(c, "characters.delete", err)
-		return
-	}
-	response.OK(c, "deleted", nil)
+func Delete(ginContext *gin.Context) {
+    id, ok := idParam(ginContext)
+    if !ok {
+        return
+    }
+
+    if err := characterService.Delete(ginContext.Request.Context(), middleware.UserID(ginContext), id); err != nil {
+        response.FromError(ginContext, "characters.delete", err)
+        return
+    }
+
+    response.OK(ginContext, "deleted", nil)
 }

@@ -1,32 +1,34 @@
 package charactersvc_test
 
 import (
-	"reflect"
-	"strings"
-	"testing"
-
-	charactersvc "github.com/hafidluqman50/keplerai-backend/src/service/character"
+    charactersvc "github.com/hafidluqman50/keplerai-backend/src/service/character"
+    "reflect"
+    "strings"
+    "testing"
 )
 
-func TestParseTags(t *testing.T) {
-	got := charactersvc.ParseTags("Fantasy, romance ,,", "fantasy", "  Slice   of life ")
-	want := []string{"Fantasy", "romance", "Slice of life"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %q want %q", got, want)
-	}
-	if n := len(charactersvc.ParseTags(strings.Repeat("a,", 5) + "b,c,d,e,f,g,h,i,j,k,l,m")); n != charactersvc.MaxFilterTags {
-		t.Fatalf("cap: got %d tags", n)
-	}
-	if got := charactersvc.ParseTags(); got != nil {
-		t.Fatalf("no input: %q", got)
-	}
+func TestParseTags_SplitsTrimsAndCaps(t *testing.T) {
+    got := charactersvc.ParseTags("Fantasy, romance ,,", "fantasy", "  Slice   of life ")
+    want := []string{"Fantasy", "romance", "Slice of life"}
+    if !reflect.DeepEqual(got, want) {
+        t.Fatalf("expected %q, got %q", want, got)
+    }
+
+    if count := len(charactersvc.ParseTags(strings.Repeat("a,", 5) + "b,c,d,e,f,g,h,i,j,k,l,m")); count != charactersvc.MaxFilterTags {
+        t.Fatalf("expected at most 10 tags, got %d", count)
+    }
+
+    if got := charactersvc.ParseTags(); got != nil {
+        t.Fatalf("expected no tags, got %q", got)
+    }
 }
 
-func TestNormalizeQuery(t *testing.T) {
-	if got := charactersvc.NormalizeQuery("  ava \n  the   princess "); got != "ava the princess" {
-		t.Fatalf("got %q", got)
-	}
-	if got := []rune(charactersvc.NormalizeQuery(strings.Repeat("é", 150))); len(got) != 100 {
-		t.Fatalf("cap: %d runes", len(got))
-	}
+func TestNormalizeQuery_TrimsAndCaps(t *testing.T) {
+    if got := charactersvc.NormalizeQuery("  ava \n  the   princess "); got != "ava the princess" {
+        t.Fatalf("expected the query trimmed, got %q", got)
+    }
+
+    if got := []rune(charactersvc.NormalizeQuery(strings.Repeat("é", 150))); len(got) != 100 {
+        t.Fatalf("expected at most 100 runes, got %d", len(got))
+    }
 }

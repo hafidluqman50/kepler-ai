@@ -1,22 +1,16 @@
 package middleware
 
 import (
-	"log/slog"
-	"time"
+    "log/slog"
+    "time"
 
-	"github.com/gin-gonic/gin"
-	"github.com/hafidluqman50/keplerai-backend/src/logger"
+    "github.com/gin-gonic/gin"
 )
 
 func Logger() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		start := time.Now()
-		c.Next()
-		logger.L.InfoContext(c.Request.Context(), "http",
-			slog.String("method", c.Request.Method),
-			slog.String("path", c.FullPath()),
-			slog.Int("status", c.Writer.Status()),
-			slog.Duration("took", time.Since(start)),
-		)
-	}
+    return func(ginContext *gin.Context) {
+        start := time.Now()
+        ginContext.Next()
+        slog.InfoContext(ginContext.Request.Context(), "http: request served", "method", ginContext.Request.Method, "path", ginContext.FullPath(), "status", ginContext.Writer.Status(), "duration_ms", time.Since(start).Milliseconds())
+    }
 }

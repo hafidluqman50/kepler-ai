@@ -1,262 +1,318 @@
 package charactersvc
 
 import (
-	"context"
-	"regexp"
-	"strings"
-
-	"github.com/hafidluqman50/keplerai-backend/src/model"
-	"github.com/hafidluqman50/keplerai-backend/src/repository"
-	"github.com/hafidluqman50/keplerai-backend/src/service/apperr"
-	scriptsvc "github.com/hafidluqman50/keplerai-backend/src/service/script"
+    "context"
+    "github.com/hafidluqman50/keplerai-backend/src/model"
+    "github.com/hafidluqman50/keplerai-backend/src/repository"
+    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
+    scriptsvc "github.com/hafidluqman50/keplerai-backend/src/service/script"
+    "net/http"
+    "regexp"
+    "strings"
 )
 
 type CharacterService struct {
-	Characters *repository.CharacterRepository
-	Scripts    *repository.ScriptRepository
+    Characters *repository.CharacterRepository
+    Scripts *repository.ScriptRepository
+    Transactions *repository.Transactions
 }
 
 const maxScripts = 20
 
 type GreetingInput struct {
-	Content string `json:"content"`
+    Content string `json:"content"`
 }
 
 type SaveInput struct {
-	Name              string          `json:"name"`
-	ChatName          string          `json:"chat_name"`
-	ContentRating     string          `json:"content_rating"`
-	Tagline           string          `json:"tagline"`
-	DescriptionMD     string          `json:"description_md"`
-	Personality       string          `json:"personality"`
-	Scenario          string          `json:"scenario"`
-	ExampleDialogue   string          `json:"example_dialogue"`
-	AvatarURL         *string         `json:"avatar_url"`
-	CoverURL          *string         `json:"cover_url"`
-	Tags              []string        `json:"tags"`
-	IsPublic          bool            `json:"is_public"`
-	DefinitionVisible bool            `json:"definition_visible"`
-	Greetings         []GreetingInput `json:"greetings"`
-	// ScriptIDs are the scripts the character uses, in order (lorebooks and advanced).
-	ScriptIDs []int64 `json:"script_ids"`
+    Name string `json:"name"`
+    ChatName string `json:"chat_name"`
+    ContentRating string `json:"content_rating"`
+    Tagline string `json:"tagline"`
+    DescriptionMD string `json:"description_md"`
+    Personality string `json:"personality"`
+    Scenario string `json:"scenario"`
+    ExampleDialogue string `json:"example_dialogue"`
+    AvatarURL *string `json:"avatar_url"`
+    CoverURL *string `json:"cover_url"`
+    Tags []string `json:"tags"`
+    IsPublic bool `json:"is_public"`
+    DefinitionVisible bool `json:"definition_visible"`
+    Greetings []GreetingInput `json:"greetings"`
+    ScriptIDs []int64 `json:"script_ids"`
 }
 
-// MaxFilterTags caps how many tags one search may require.
 const MaxFilterTags = 10
 
-// ParseTags splits comma-separated tag lists, trims them, drops empties and
-// case-insensitive duplicates, and keeps at most MaxFilterTags.
 func ParseTags(raw ...string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, r := range raw {
-		for _, t := range strings.Split(r, ",") {
-			t = strings.Join(strings.Fields(t), " ")
-			k := strings.ToLower(t)
-			if t == "" || seen[k] || len(out) >= MaxFilterTags {
-				continue
-			}
-			seen[k] = true
-			out = append(out, t)
-		}
-	}
-	return out
+    seen := map[string]bool{}
+    var output []string
+    for _, rawTags := range raw {
+        for _, tag := range strings.Split(rawTags, ",") {
+            tag = strings.Join(strings.Fields(tag), " ")
+            key := strings.ToLower(tag)
+            if tag == "" || seen[key] || len(output) >= MaxFilterTags {
+                continue
+            }
+
+            seen[key] = true
+            output = append(output, tag)
+        }
+    }
+
+    return output
 }
 
-// NormalizeQuery trims a search, collapses whitespace and caps it at 100 runes.
-func NormalizeQuery(q string) string {
-	q = strings.Join(strings.Fields(q), " ")
-	if r := []rune(q); len(r) > 100 {
-		q = string(r[:100])
-	}
-	return q
+func NormalizeQuery(query string) string {
+    query = strings.Join(strings.Fields(query), " ")
+    if runes := []rune(query); len(runes) > 100 {
+        query = string(runes[:100])
+    }
+
+    return query
 }
 
-func (s *CharacterService) ListPublic(ctx context.Context, f repository.CharacterFilter) ([]model.Character, error) {
-	f.Query = NormalizeQuery(f.Query)
-	f.Tags = ParseTags(f.Tags...)
-	return s.Characters.ListPublic(ctx, f)
+func (service *CharacterService) ListPublic(ctx context.Context, filter repository.CharacterFilter) ([]model.Character, error) {
+    filter.Query = NormalizeQuery(filter.Query)
+    filter.Tags = ParseTags(filter.Tags...)
+    return service.Characters.ListPublic(ctx, filter)
 }
 
-// PublicTags lists the most used tags among characters the viewer may see.
-func (s *CharacterService) PublicTags(ctx context.Context, includeLimitless bool, limit int) ([]repository.TagCount, error) {
-	return s.Characters.PublicTags(ctx, includeLimitless, limit)
+func (service *CharacterService) PublicTags(ctx context.Context, includeLimitless bool, limit int) ([]repository.TagCount, error) {
+    return service.Characters.PublicTags(ctx, includeLimitless, limit)
 }
 
-func (s *CharacterService) ListMine(ctx context.Context, userID int64) ([]model.Character, error) {
-	return s.Characters.ListByCreator(ctx, userID)
+func (service *CharacterService) ListMine(ctx context.Context, userID int64) ([]model.Character, error) {
+    return service.Characters.ListByCreator(ctx, userID)
 }
 
-// Get returns a character for viewerID (0 = signed out). Private characters
-// are only visible to their creator; when the creator hides the definition,
-// other viewers get the public page without personality and scenario.
-// Scripts the viewer may not read keep their name but lose their content.
-func (s *CharacterService) Get(ctx context.Context, viewerID int64, id string) (model.Character, error) {
-	c, ok, err := s.Characters.FindWithDefinition(ctx, id)
-	if err != nil {
-		return model.Character{}, err
-	}
-	owner := viewerID != 0 && c.CreatorID == viewerID
-	if !ok || (!c.IsPublic && !owner) {
-		return model.Character{}, apperr.ErrNotFound
-	}
-	if !owner && !c.DefinitionVisible {
-		c.Personality, c.Scenario, c.ExampleDialogue = "", "", ""
-	}
-	scripts, err := s.Scripts.ForCharacter(ctx, c.ID)
-	if err != nil {
-		return model.Character{}, err
-	}
-	c.Scripts = scriptsvc.RedactFor(viewerID, scripts)
-	return c, nil
+func (service *CharacterService) Get(ctx context.Context, viewerID int64, id string) (model.Character, error) {
+    character, ok, err := service.Characters.FindWithDefinition(ctx, id)
+    if err != nil {
+        return model.Character{}, err
+    }
+
+    owner := viewerID != 0 && character.CreatorID == viewerID
+    if !ok || (!character.IsPublic && !owner) {
+        return model.Character{}, &apperr.AppError{Message: "character: not found", StatusCode: http.StatusNotFound}
+    }
+
+    if !owner && !character.DefinitionVisible {
+        character.Personality, character.Scenario, character.ExampleDialogue = "", "", ""
+    }
+
+    scripts, err := service.Scripts.ForCharacter(ctx, character.ID)
+    if err != nil {
+        return model.Character{}, err
+    }
+
+    character.Scripts = scriptsvc.RedactFor(viewerID, scripts)
+    return character, nil
 }
 
-// Save creates a character when id is "", otherwise replaces the creator's own one.
-func (s *CharacterService) Save(ctx context.Context, userID int64, id string, in SaveInput) (model.Character, error) {
-	if err := validate(in); err != nil {
-		return model.Character{}, err
-	}
-	c := model.Character{CreatorID: userID}
-	var attached []int64
-	if id != "" {
-		existing, ok, err := s.Characters.FindWithDefinition(ctx, id)
-		if err != nil {
-			return model.Character{}, err
-		}
-		if !ok {
-			return model.Character{}, apperr.ErrNotFound
-		}
-		if existing.CreatorID != userID {
-			return model.Character{}, apperr.ErrForbidden
-		}
-		c = existing
-		if attached, err = s.Characters.ScriptIDs(ctx, id); err != nil {
-			return model.Character{}, err
-		}
-	}
-	scriptIDs, err := s.checkScripts(ctx, userID, in.ScriptIDs, attached)
-	if err != nil {
-		return model.Character{}, err
-	}
-	c.Name, c.ChatName, c.Tagline = strings.TrimSpace(in.Name), strings.TrimSpace(in.ChatName), strings.TrimSpace(in.Tagline)
-	c.ContentRating = in.ContentRating
-	c.DescriptionMD, c.Personality, c.Scenario, c.ExampleDialogue = in.DescriptionMD, in.Personality, in.Scenario, in.ExampleDialogue
-	c.AvatarURL, c.CoverURL, c.Tags = in.AvatarURL, in.CoverURL, cleanList(in.Tags)
-	c.IsPublic, c.DefinitionVisible = in.IsPublic, in.DefinitionVisible
+func (service *CharacterService) Save(ctx context.Context, userID int64, id string, input SaveInput) (model.Character, error) {
+    if err := validate(input); err != nil {
+        return model.Character{}, err
+    }
 
-	c.Greetings = c.Greetings[:0]
-	for _, g := range in.Greetings {
-		if strings.TrimSpace(g.Content) != "" {
-			c.Greetings = append(c.Greetings, model.CharacterGreeting{Content: g.Content})
-		}
-	}
-	if err := s.Characters.SaveWithDefinition(ctx, &c, scriptIDs); err != nil {
-		return model.Character{}, err
-	}
-	scripts, err := s.Scripts.ForCharacter(ctx, c.ID)
-	if err != nil {
-		return model.Character{}, err
-	}
-	c.Scripts = scriptsvc.RedactFor(userID, scripts)
-	return c, nil
+    character := model.Character{CreatorID: userID}
+    var attached []int64
+    if id != "" {
+        existing, ok, err := service.Characters.FindWithDefinition(ctx, id)
+        if err != nil {
+            return model.Character{}, err
+        }
+
+        if !ok {
+            return model.Character{}, &apperr.AppError{Message: "character: not found", StatusCode: http.StatusNotFound}
+        }
+
+        if existing.CreatorID != userID {
+            return model.Character{}, &apperr.AppError{Message: "character: forbidden", StatusCode: http.StatusForbidden}
+        }
+
+        character = existing
+        if attached, err = service.Characters.ScriptIDs(ctx, id); err != nil {
+            return model.Character{}, err
+        }
+    }
+
+    scriptIDs, err := service.checkScripts(ctx, userID, input.ScriptIDs, attached)
+    if err != nil {
+        return model.Character{}, err
+    }
+
+    character.Name, character.ChatName, character.Tagline = strings.TrimSpace(input.Name), strings.TrimSpace(input.ChatName), strings.TrimSpace(input.Tagline)
+    character.ContentRating = input.ContentRating
+    character.DescriptionMD, character.Personality, character.Scenario, character.ExampleDialogue = input.DescriptionMD, input.Personality, input.Scenario, input.ExampleDialogue
+    character.AvatarURL, character.CoverURL, character.Tags = input.AvatarURL, input.CoverURL, cleanList(input.Tags)
+    character.IsPublic, character.DefinitionVisible = input.IsPublic, input.DefinitionVisible
+
+    character.Greetings = character.Greetings[:0]
+    for _, greeting := range input.Greetings {
+        if strings.TrimSpace(greeting.Content) != "" {
+            character.Greetings = append(character.Greetings, model.CharacterGreeting{Content: greeting.Content})
+        }
+    }
+
+    if err := service.saveDefinition(ctx, &character, scriptIDs); err != nil {
+        return model.Character{}, err
+    }
+
+    scripts, err := service.Scripts.ForCharacter(ctx, character.ID)
+    if err != nil {
+        return model.Character{}, err
+    }
+
+    character.Scripts = scriptsvc.RedactFor(userID, scripts)
+    return character, nil
 }
 
-// checkScripts dedupes ids and makes sure the user may use each one: their
-// own, a public one, or one the character already had (so a script that
-// went private later does not block editing the character).
-func (s *CharacterService) checkScripts(ctx context.Context, userID int64, ids, attached []int64) ([]int64, error) {
-	seen := map[int64]bool{}
-	out := make([]int64, 0, len(ids))
-	for _, id := range ids {
-		if id > 0 && !seen[id] {
-			seen[id] = true
-			out = append(out, id)
-		}
-	}
-	if len(out) > maxScripts {
-		return nil, apperr.Invalidf("a character can use at most 20 scripts")
-	}
-	found, err := s.Scripts.FindMany(ctx, out)
-	if err != nil {
-		return nil, err
-	}
-	had := map[int64]bool{}
-	for _, id := range attached {
-		had[id] = true
-	}
-	ok := map[int64]bool{}
-	for _, sc := range found {
-		ok[sc.ID] = sc.OwnerID == userID || sc.IsPublic || had[sc.ID]
-	}
-	for _, id := range out {
-		if !ok[id] {
-			return nil, apperr.Invalidf("one of the scripts does not exist or is private")
-		}
-	}
-	return out, nil
+func (service *CharacterService) checkScripts(ctx context.Context, userID int64, ids, attached []int64) ([]int64, error) {
+    seen := map[int64]bool{}
+    output := make([]int64, 0, len(ids))
+    for _, id := range ids {
+        if id > 0 && !seen[id] {
+            seen[id] = true
+            output = append(output, id)
+        }
+    }
+
+    if len(output) > maxScripts {
+        return nil, &apperr.AppError{Message: "character: a character can use at most 20 scripts", StatusCode: http.StatusBadRequest}
+    }
+
+    found, err := service.Scripts.FindMany(ctx, output)
+    if err != nil {
+        return nil, err
+    }
+
+    had := map[int64]bool{}
+    for _, id := range attached {
+        had[id] = true
+    }
+
+    ok := map[int64]bool{}
+    for _, script := range found {
+        ok[script.ID] = script.OwnerID == userID || script.IsPublic || had[script.ID]
+    }
+
+    for _, id := range output {
+        if !ok[id] {
+            return nil, &apperr.AppError{Message: "character: one of the scripts does not exist or is private", StatusCode: http.StatusBadRequest}
+        }
+    }
+
+    return output, nil
 }
 
-func (s *CharacterService) Delete(ctx context.Context, userID int64, id string) error {
-	deleted, err := s.Characters.Delete(ctx, userID, id)
-	if err != nil {
-		return err
-	}
-	if !deleted {
-		return apperr.ErrNotFound
-	}
-	return nil
+func (service *CharacterService) Delete(ctx context.Context, userID int64, id string) error {
+    deleted, err := service.Characters.Delete(ctx, userID, id)
+    if err != nil {
+        return err
+    }
+
+    if !deleted {
+        return &apperr.AppError{Message: "character: not found", StatusCode: http.StatusNotFound}
+    }
+
+    return nil
 }
 
 var tagPattern = regexp.MustCompile(`^[\p{L}\p{N} ]{3,21}$`)
 
-func validate(in SaveInput) error {
-	if n := len([]rune(strings.TrimSpace(in.Name))); n == 0 || n > 80 {
-		return apperr.Invalidf("name must be 1-80 characters")
-	}
-	if len([]rune(strings.TrimSpace(in.ChatName))) > 80 {
-		return apperr.Invalidf("chat name must be at most 80 characters")
-	}
-	if strings.TrimSpace(in.Tagline) == "" {
-		return apperr.Invalidf("bio is required")
-	}
-	if strings.TrimSpace(in.Personality) == "" {
-		return apperr.Invalidf("personality is required")
-	}
-	if in.ContentRating != "limited" && in.ContentRating != "limitless" {
-		return apperr.Invalidf("content_rating must be limited or limitless")
-	}
-	tags := cleanList(in.Tags)
-	if len(tags) > 10 {
-		return apperr.Invalidf("at most 10 tags")
-	}
-	for _, t := range tags {
-		if !tagPattern.MatchString(t) {
-			return apperr.Invalidf("tags use letters, numbers and spaces only, 3-21 characters")
-		}
-	}
-	if len([]rune(in.Tagline)) > 160 {
-		return apperr.Invalidf("tagline must be at most 160 characters")
-	}
-	if len(in.Greetings) == 0 {
-		return apperr.Invalidf("at least one greeting is required")
-	}
-	if len(in.Greetings) > 10 {
-		return apperr.Invalidf("at most 10 greetings")
-	}
-	return nil
+func validate(input SaveInput) error {
+    if count := len([]rune(strings.TrimSpace(input.Name))); count == 0 || count > 80 {
+        return &apperr.AppError{Message: "character: name must be 1-80 characters", StatusCode: http.StatusBadRequest}
+    }
+
+    if len([]rune(strings.TrimSpace(input.ChatName))) > 80 {
+        return &apperr.AppError{Message: "character: chat name must be at most 80 characters", StatusCode: http.StatusBadRequest}
+    }
+
+    if strings.TrimSpace(input.Tagline) == "" {
+        return &apperr.AppError{Message: "character: bio is required", StatusCode: http.StatusBadRequest}
+    }
+
+    if strings.TrimSpace(input.Personality) == "" {
+        return &apperr.AppError{Message: "character: personality is required", StatusCode: http.StatusBadRequest}
+    }
+
+    if input.ContentRating != "limited" && input.ContentRating != "limitless" {
+        return &apperr.AppError{Message: "character: content_rating must be limited or limitless", StatusCode: http.StatusBadRequest}
+    }
+
+    tags := cleanList(input.Tags)
+    if len(tags) > 10 {
+        return &apperr.AppError{Message: "character: at most 10 tags", StatusCode: http.StatusBadRequest}
+    }
+
+    for _, tag := range tags {
+        if !tagPattern.MatchString(tag) {
+            return &apperr.AppError{Message: "character: tags use letters, numbers and spaces only, 3-21 characters", StatusCode: http.StatusBadRequest}
+        }
+    }
+
+    if len([]rune(input.Tagline)) > 160 {
+        return &apperr.AppError{Message: "character: tagline must be at most 160 characters", StatusCode: http.StatusBadRequest}
+    }
+
+    if len(input.Greetings) == 0 {
+        return &apperr.AppError{Message: "character: at least one greeting is required", StatusCode: http.StatusBadRequest}
+    }
+
+    if len(input.Greetings) > 10 {
+        return &apperr.AppError{Message: "character: at most 10 greetings", StatusCode: http.StatusBadRequest}
+    }
+
+    return nil
 }
 
 func cleanList(items []string) []string {
-	out := make([]string, 0, len(items))
-	seen := map[string]bool{}
-	for _, it := range items {
-		it = strings.TrimSpace(it)
-		k := strings.ToLower(it)
-		if it == "" || seen[k] {
-			continue
-		}
-		seen[k] = true
-		out = append(out, it)
-	}
-	return out
+    output := make([]string, 0, len(items))
+    seen := map[string]bool{}
+    for _, item := range items {
+        item = strings.TrimSpace(item)
+        key := strings.ToLower(item)
+        if item == "" || seen[key] {
+            continue
+        }
+
+        seen[key] = true
+        output = append(output, item)
+    }
+
+    return output
+}
+
+func (service *CharacterService) saveDefinition(ctx context.Context, character *model.Character, scriptIDs []int64) error {
+    return service.Transactions.Run(ctx, func(repositories *repository.Registry) error {
+        if err := repositories.Character.Save(ctx, character); err != nil {
+            return err
+        }
+
+        if err := repositories.Character.DeleteGreetings(ctx, character.ID); err != nil {
+            return err
+        }
+
+        if err := repositories.Character.DeleteScriptLinks(ctx, character.ID); err != nil {
+            return err
+        }
+
+        for position := range character.Greetings {
+            character.Greetings[position].ID = 0
+            character.Greetings[position].CharacterID = character.ID
+            character.Greetings[position].Position = position
+        }
+
+        if err := repositories.Character.CreateGreetings(ctx, character.Greetings); err != nil {
+            return err
+        }
+
+        links := make([]model.CharacterScript, len(scriptIDs))
+        for position, scriptID := range scriptIDs {
+            links[position] = model.CharacterScript{CharacterID: character.ID, ScriptID: scriptID, Position: position}
+        }
+
+        return repositories.Character.CreateScriptLinks(ctx, links)
+    })
 }

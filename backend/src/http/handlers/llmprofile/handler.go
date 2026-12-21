@@ -1,131 +1,143 @@
 package llmprofilehandler
 
 import (
-	"strconv"
+    "github.com/hafidluqman50/keplerai-backend/src/http/middleware"
+    "github.com/hafidluqman50/keplerai-backend/src/http/response"
+    llmprofilesvc "github.com/hafidluqman50/keplerai-backend/src/service/llmprofile"
+    "strconv"
 
-	"github.com/gin-gonic/gin"
-	"github.com/hafidluqman50/keplerai-backend/src/http/middleware"
-	"github.com/hafidluqman50/keplerai-backend/src/http/response"
-	llmprofilesvc "github.com/hafidluqman50/keplerai-backend/src/service/llmprofile"
+    "github.com/gin-gonic/gin"
 )
 
-var svc *llmprofilesvc.LLMProfileService
+// Tier: per-process, set once by Configure.
+var llmProfileService *llmprofilesvc.LLMProfileService
 
-func Configure(s *llmprofilesvc.LLMProfileService) { svc = s }
+func Configure(configured *llmprofilesvc.LLMProfileService) { llmProfileService = configured }
 
-func profileID(c *gin.Context) (int64, bool) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id <= 0 {
-		response.BadRequest(c, "id must be a positive integer")
-		return 0, false
-	}
-	return id, true
+func profileID(ginContext *gin.Context) (int64, bool) {
+    id, err := strconv.ParseInt(ginContext.Param("id"), 10, 64)
+    if err != nil || id <= 0 {
+        response.BadRequest(ginContext, "id must be a positive integer")
+        return 0, false
+    }
+
+    return id, true
 }
 
-// saveRequest: omit api_key to keep the stored one, send "" to remove it.
 type saveRequest struct {
-	Name     string  `json:"name"`
-	BaseURL  string  `json:"base_url"`
-	APIKey   *string `json:"api_key"`
-	Model    string  `json:"model"`
-	IsActive bool    `json:"is_active"`
+    Name string `json:"name"`
+    BaseURL string `json:"base_url"`
+    APIKey *string `json:"api_key"`
+    Model string `json:"model"`
+    IsActive bool `json:"is_active"`
 }
 
-func List(c *gin.Context) {
-	list, err := svc.List(c.Request.Context(), middleware.UserID(c))
-	if err != nil {
-		response.FromError(c, "llm_profiles.list", err)
-		return
-	}
-	response.OK(c, "ok", list)
+func List(ginContext *gin.Context) {
+    list, err := llmProfileService.List(ginContext.Request.Context(), middleware.UserID(ginContext))
+    if err != nil {
+        response.FromError(ginContext, "llm_profiles.list", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", list)
 }
 
-func save(c *gin.Context, id int64) {
-	var req saveRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	p, err := svc.Save(c.Request.Context(), middleware.UserID(c), id, llmprofilesvc.SaveInput{
-		Name: req.Name, BaseURL: req.BaseURL, APIKey: req.APIKey, Model: req.Model,
-		IsActive: req.IsActive,
-	})
-	if err != nil {
-		response.FromError(c, "llm_profiles.save", err)
-		return
-	}
-	response.OK(c, "saved", p)
+func save(ginContext *gin.Context, id int64) {
+    var body saveRequest
+    if err := ginContext.ShouldBindJSON(&body); err != nil {
+        response.BadRequest(ginContext, err.Error())
+        return
+    }
+
+    view, err := llmProfileService.Save(ginContext.Request.Context(), middleware.UserID(ginContext), id, llmprofilesvc.SaveInput{
+        Name: body.Name, BaseURL: body.BaseURL, APIKey: body.APIKey, Model: body.Model,
+        IsActive: body.IsActive,
+    })
+
+    if err != nil {
+        response.FromError(ginContext, "llm_profiles.save", err)
+        return
+    }
+
+    response.OK(ginContext, "saved", view)
 }
 
-func Create(c *gin.Context) { save(c, 0) }
+func Create(ginContext *gin.Context) { save(ginContext, 0) }
 
-func Update(c *gin.Context) {
-	if id, ok := profileID(c); ok {
-		save(c, id)
-	}
+func Update(ginContext *gin.Context) {
+    if id, ok := profileID(ginContext); ok {
+        save(ginContext, id)
+    }
 }
 
-func Activate(c *gin.Context) {
-	id, ok := profileID(c)
-	if !ok {
-		return
-	}
-	p, err := svc.Activate(c.Request.Context(), middleware.UserID(c), id)
-	if err != nil {
-		response.FromError(c, "llm_profiles.activate", err)
-		return
-	}
-	response.OK(c, "activated", p)
+func Activate(ginContext *gin.Context) {
+    id, ok := profileID(ginContext)
+    if !ok {
+        return
+    }
+
+    view, err := llmProfileService.Activate(ginContext.Request.Context(), middleware.UserID(ginContext), id)
+    if err != nil {
+        response.FromError(ginContext, "llm_profiles.activate", err)
+        return
+    }
+
+    response.OK(ginContext, "activated", view)
 }
 
-func Delete(c *gin.Context) {
-	id, ok := profileID(c)
-	if !ok {
-		return
-	}
-	if err := svc.Delete(c.Request.Context(), middleware.UserID(c), id); err != nil {
-		response.FromError(c, "llm_profiles.delete", err)
-		return
-	}
-	response.OK(c, "deleted", nil)
+func Delete(ginContext *gin.Context) {
+    id, ok := profileID(ginContext)
+    if !ok {
+        return
+    }
+
+    if err := llmProfileService.Delete(ginContext.Request.Context(), middleware.UserID(ginContext), id); err != nil {
+        response.FromError(ginContext, "llm_profiles.delete", err)
+        return
+    }
+
+    response.OK(ginContext, "deleted", nil)
 }
 
-// probeRequest: profile_id with no api_key reuses that profile's stored key.
 type probeRequest struct {
-	ProfileID int64   `json:"profile_id"`
-	BaseURL   string  `json:"base_url"`
-	APIKey    *string `json:"api_key"`
-	Model     string  `json:"model"`
+    ProfileID int64 `json:"profile_id"`
+    BaseURL string `json:"base_url"`
+    APIKey *string `json:"api_key"`
+    Model string `json:"model"`
 }
 
-func (r probeRequest) input() llmprofilesvc.ProbeInput {
-	return llmprofilesvc.ProbeInput{ProfileID: r.ProfileID, BaseURL: r.BaseURL, APIKey: r.APIKey, Model: r.Model}
+func (probeRequest probeRequest) input() llmprofilesvc.ProbeInput {
+    return llmprofilesvc.ProbeInput{ProfileID: probeRequest.ProfileID, BaseURL: probeRequest.BaseURL, APIKey: probeRequest.APIKey, Model: probeRequest.Model}
 }
 
-func Test(c *gin.Context) {
-	var req probeRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	res, err := svc.Test(c.Request.Context(), middleware.UserID(c), req.input())
-	if err != nil {
-		response.FromError(c, "llm_profiles.test", err)
-		return
-	}
-	response.OK(c, "connected", res)
+func Test(ginContext *gin.Context) {
+    var body probeRequest
+    if err := ginContext.ShouldBindJSON(&body); err != nil {
+        response.BadRequest(ginContext, err.Error())
+        return
+    }
+
+    testResult, err := llmProfileService.Test(ginContext.Request.Context(), middleware.UserID(ginContext), body.input())
+    if err != nil {
+        response.FromError(ginContext, "llm_profiles.test", err)
+        return
+    }
+
+    response.OK(ginContext, "connected", testResult)
 }
 
-func Models(c *gin.Context) {
-	var req probeRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, err.Error())
-		return
-	}
-	ids, err := svc.Models(c.Request.Context(), middleware.UserID(c), req.input())
-	if err != nil {
-		response.FromError(c, "llm_profiles.models", err)
-		return
-	}
-	response.OK(c, "ok", ids)
+func Models(ginContext *gin.Context) {
+    var body probeRequest
+    if err := ginContext.ShouldBindJSON(&body); err != nil {
+        response.BadRequest(ginContext, err.Error())
+        return
+    }
+
+    ids, err := llmProfileService.Models(ginContext.Request.Context(), middleware.UserID(ginContext), body.input())
+    if err != nil {
+        response.FromError(ginContext, "llm_profiles.models", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", ids)
 }

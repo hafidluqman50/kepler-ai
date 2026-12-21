@@ -1,63 +1,68 @@
 package model_test
 
 import (
-	"encoding/json"
-	"testing"
-
-	"github.com/hafidluqman50/keplerai-backend/src/model"
+    "encoding/json"
+    "github.com/hafidluqman50/keplerai-backend/src/model"
+    "testing"
 )
 
-func TestAddSwipeKeepsTheFirstVersion(t *testing.T) {
-	m := model.ChatMessage{Content: "satu", Reasoning: "r1"}
-	m.AddSwipe(model.Swipe{Content: "dua", Truncated: true})
-	if len(m.Swipes) != 2 || m.SwipeIndex != 1 || m.Content != "dua" || !m.Truncated || m.Reasoning != "" {
-		t.Fatalf("after first swipe: %+v", m)
-	}
-	if m.Swipes[0].Content != "satu" || m.Swipes[0].Reasoning != "r1" {
-		t.Fatalf("first version lost: %+v", m.Swipes[0])
-	}
-	m.Select(0)
-	if m.Content != "satu" || m.Truncated {
-		t.Fatalf("select 0: %+v", m)
-	}
+func TestChatMessage_AddSwipeKeepsTheFirstVersion(t *testing.T) {
+    message := model.ChatMessage{Content: "satu", Reasoning: "r1"}
+    message.AddSwipe(model.Swipe{Content: "dua", Truncated: true})
+    if len(message.Swipes) != 2 || message.SwipeIndex != 1 || message.Content != "dua" || !message.Truncated || message.Reasoning != "" {
+        t.Fatalf("expected one swipe after the first AddSwipe, got %+v", message)
+    }
+
+    if message.Swipes[0].Content != "satu" || message.Swipes[0].Reasoning != "r1" {
+        t.Fatalf("expected the first version kept, got %+v", message.Swipes[0])
+    }
+
+    message.Select(0)
+    if message.Content != "satu" || message.Truncated {
+        t.Fatalf("expected swipe 0 selected, got %+v", message)
+    }
 }
 
-func TestAddSwipeIsCapped(t *testing.T) {
-	m := model.ChatMessage{Content: "v0"}
-	for i := 1; i <= model.MaxSwipes+5; i++ {
-		m.AddSwipe(model.Swipe{Content: "v"})
-	}
-	if len(m.Swipes) != model.MaxSwipes || m.SwipeIndex != model.MaxSwipes-1 {
-		t.Fatalf("len=%d index=%d", len(m.Swipes), m.SwipeIndex)
-	}
+func TestChatMessage_AddSwipeIsCapped(t *testing.T) {
+    message := model.ChatMessage{Content: "v0"}
+    for index := 1; index <= model.MaxSwipes+5; index++ {
+        message.AddSwipe(model.Swipe{Content: "v"})
+    }
+
+    if len(message.Swipes) != model.MaxSwipes || message.SwipeIndex != model.MaxSwipes-1 {
+        t.Fatalf("expected the cap with the newest selected, got len %d index %d", len(message.Swipes), message.SwipeIndex)
+    }
 }
 
-func TestSetCurrentUpdatesSelectedSwipe(t *testing.T) {
-	m := model.ChatMessage{Content: "a"}
-	m.AddSwipe(model.Swipe{Content: "b"})
-	m.SetCurrent(model.Swipe{Content: "b lanjut"})
-	if m.Swipes[1].Content != "b lanjut" || m.Content != "b lanjut" {
-		t.Fatalf("%+v", m)
-	}
-	plain := model.ChatMessage{Content: "x"}
-	plain.SetCurrent(model.Swipe{Content: "x y"})
-	if len(plain.Swipes) != 0 || plain.Content != "x y" {
-		t.Fatalf("%+v", plain)
-	}
+func TestChatMessage_SetCurrentUpdatesTheSelectedSwipe(t *testing.T) {
+    message := model.ChatMessage{Content: "a"}
+    message.AddSwipe(model.Swipe{Content: "b"})
+    message.SetCurrent(model.Swipe{Content: "b lanjut"})
+    if message.Swipes[1].Content != "b lanjut" || message.Content != "b lanjut" {
+        t.Fatalf("expected the selected swipe updated, got %+v", message)
+    }
+
+    plain := model.ChatMessage{Content: "x"}
+    plain.SetCurrent(model.Swipe{Content: "x y"})
+    if len(plain.Swipes) != 0 || plain.Content != "x y" {
+        t.Fatalf("expected a message without swipes untouched, got %+v", plain)
+    }
 }
 
-func TestSwipesValueAndScan(t *testing.T) {
-	var nilSwipes model.Swipes
-	v, err := nilSwipes.Value()
-	if err != nil || v != "[]" {
-		t.Fatalf("nil value = %v, %v", v, err)
-	}
-	var s model.Swipes
-	if err := s.Scan([]byte(`[{"content":"a","reasoning":"","truncated":true}]`)); err != nil || len(s) != 1 || !s[0].Truncated {
-		t.Fatalf("scan: %v %+v", err, s)
-	}
-	raw, _ := json.Marshal(model.ChatMessage{})
-	if string(raw) == "" {
-		t.Fatal("marshal")
-	}
+func TestSwipes_RoundTripThroughTheDatabase(t *testing.T) {
+    var nilSwipes model.Swipes
+    value, err := nilSwipes.Value()
+    if err != nil || value != "[]" {
+        t.Fatalf("expected nil swipes stored as [], got %v (%v)", value, err)
+    }
+
+    var swipes model.Swipes
+    if err := swipes.Scan([]byte(`[{"content":"a","reasoning":"","truncated":true}]`)); err != nil || len(swipes) != 1 || !swipes[0].Truncated {
+        t.Fatalf("expected swipes scanned back, got %+v (%v)", swipes, err)
+    }
+
+    raw, _ := json.Marshal(model.ChatMessage{})
+    if string(raw) == "" {
+        t.Fatal("expected swipes to marshal as JSON")
+    }
 }

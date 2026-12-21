@@ -1,18 +1,19 @@
-// Package apperr holds the error kinds services return so handlers can map
-// them to HTTP status codes without string matching.
 package apperr
 
-import "errors"
+type AppError struct {
+    Message string
+    StatusCode int
+    Cause error
+}
 
-var (
-	ErrNotFound  = errors.New("not found")
-	ErrForbidden = errors.New("forbidden")
-	ErrConflict  = errors.New("conflict")
-)
+func (appError *AppError) Error() string {
+    if appError.Cause != nil {
+        return appError.Message + ": " + appError.Cause.Error()
+    }
 
-// Invalid is a client mistake with a message safe to show (English, see AGENTS.md §3).
-type Invalid struct{ Message string }
+    return appError.Message
+}
 
-func (e *Invalid) Error() string { return e.Message }
-
-func Invalidf(msg string) error { return &Invalid{Message: msg} }
+func (appError *AppError) Unwrap() error {
+    return appError.Cause
+}

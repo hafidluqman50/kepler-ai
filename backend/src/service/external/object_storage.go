@@ -1,180 +1,185 @@
 package external
 
-// Owns: writing objects to an S3-compatible bucket (Neon Object Storage),
-// with a minimal AWS Signature V4 signer for PUT.
+// Owns: writing objects to an S3-compatible bucket with a SigV4-signed PUT.
 // Does not own: deciding what may be uploaded (service/upload).
 
 import (
-	"bytes"
-	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
-	"fmt"
-	"io"
-	"net/http"
-	"net/url"
-	"sort"
-	"strings"
-	"time"
+    "bytes"
+    "context"
+    "crypto/hmac"
+    "crypto/sha256"
+    "encoding/hex"
+    "errors"
+    "fmt"
+    "io"
+    "net/http"
+    "net/url"
+    "sort"
+    "strings"
+    "time"
 )
 
-// StorageConfig comes from server env (STORAGE_*), never from users.
 type StorageConfig struct {
-	Endpoint        string // https://br-xxx.storage.c-5.ap-southeast-1.aws.neon.tech
-	Region          string // ap-southeast-1
-	Bucket          string // kepler-media (public_read)
-	AccessKeyID     string
-	SecretAccessKey string
+    Endpoint string
+    Region string
+    Bucket string
+    AccessKeyID string
+    SecretAccessKey string
 }
 
-// ObjectStorage is safe for concurrent use; it holds no per-request state.
+// Tier: per-process, safe for concurrent use.
 type ObjectStorage struct {
-	cfg  StorageConfig
-	base *url.URL
-	http *http.Client
-	now  func() time.Time
+    config StorageConfig
+    base *url.URL
+    httpClient *http.Client
+    now func() time.Time
 }
 
 var ErrStorageNotConfigured = errors.New("object storage is not configured")
 
-func NewObjectStorage(cfg StorageConfig) (*ObjectStorage, error) {
-	if cfg.Endpoint == "" || cfg.Bucket == "" || cfg.AccessKeyID == "" || cfg.SecretAccessKey == "" {
-		return nil, ErrStorageNotConfigured
-	}
-	if cfg.Region == "" {
-		cfg.Region = "us-east-1"
-	}
-	u, err := url.Parse(strings.TrimRight(cfg.Endpoint, "/"))
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, fmt.Errorf("STORAGE_ENDPOINT is not a valid URL")
-	}
-	return &ObjectStorage{cfg: cfg, base: u, http: &http.Client{Timeout: 30 * time.Second}, now: time.Now}, nil
+func NewObjectStorage(storageConfig StorageConfig) (*ObjectStorage, error) {
+    if storageConfig.Endpoint == "" || storageConfig.Bucket == "" || storageConfig.AccessKeyID == "" || storageConfig.SecretAccessKey == "" {
+        return nil, ErrStorageNotConfigured
+    }
+
+    if storageConfig.Region == "" {
+        storageConfig.Region = "us-east-1"
+    }
+
+    parsedURL, err := url.Parse(strings.TrimRight(storageConfig.Endpoint, "/"))
+    if err != nil || parsedURL.Host == "" || (parsedURL.Scheme != "https" && parsedURL.Scheme != "http") {
+        return nil, fmt.Errorf("STORAGE_ENDPOINT is not a valid URL")
+    }
+
+    return &ObjectStorage{config: storageConfig, base: parsedURL, httpClient: &http.Client{Timeout: 30 * time.Second}, now: time.Now}, nil
 }
 
-// PublicURL is where a public_read bucket serves the object (path-style).
-func (s *ObjectStorage) PublicURL(key string) string {
-	return s.base.String() + "/" + s.cfg.Bucket + "/" + escapePath(key)
+func (storage *ObjectStorage) PublicURL(key string) string {
+    return storage.base.String() + "/" + storage.config.Bucket + "/" + escapePath(key)
 }
 
-// Put uploads body under key and returns its public URL.
-func (s *ObjectStorage) Put(ctx context.Context, key, contentType string, body []byte) (string, error) {
-	target := s.PublicURL(key)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, target, bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	req.ContentLength = int64(len(body))
-	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("Cache-Control", "public, max-age=31536000, immutable")
-	SignV4(req, body, s.cfg.AccessKeyID, s.cfg.SecretAccessKey, s.cfg.Region, "s3", s.now().UTC())
+func (storage *ObjectStorage) Put(ctx context.Context, key, contentType string, body []byte) (string, error) {
+    target := storage.PublicURL(key)
+    request, err := http.NewRequestWithContext(ctx, http.MethodPut, target, bytes.NewReader(body))
+    if err != nil {
+        return "", err
+    }
 
-	resp, err := s.http.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("storage put: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return "", fmt.Errorf("storage put: status %d: %s", resp.StatusCode, strings.TrimSpace(string(detail)))
-	}
-	return target, nil
+    request.ContentLength = int64(len(body))
+    request.Header.Set("Content-Type", contentType)
+    request.Header.Set("Cache-Control", "public, max-age=31536000, immutable")
+    SignV4(request, body, storage.config.AccessKeyID, storage.config.SecretAccessKey, storage.config.Region, "s3", storage.now().UTC())
+
+    response, err := storage.httpClient.Do(request)
+    if err != nil {
+        return "", fmt.Errorf("storage put: %w", err)
+    }
+
+    defer response.Body.Close()
+    if response.StatusCode >= 300 {
+        detail, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
+        return "", fmt.Errorf("storage put: status %d: %s", response.StatusCode, strings.TrimSpace(string(detail)))
+    }
+
+    return target, nil
 }
 
-// SignV4 adds AWS Signature Version 4 headers (Authorization,
-// X-Amz-Date, X-Amz-Content-Sha256) to req. Every header already set on
-// req, plus Host, is signed.
-func SignV4(req *http.Request, body []byte, accessKey, secretKey, region, service string, t time.Time) {
-	amzDate := t.Format("20060102T150405Z")
-	day := t.Format("20060102")
-	payloadHash := sha256Hex(body)
-	req.Header.Set("X-Amz-Date", amzDate)
-	req.Header.Set("X-Amz-Content-Sha256", payloadHash)
+func SignV4(request *http.Request, body []byte, accessKey, secretKey, region, service string, signedAt time.Time) {
+    amzDate := signedAt.Format("20060102T150405Z")
+    day := signedAt.Format("20060102")
+    payloadHash := sha256Hex(body)
+    request.Header.Set("X-Amz-Date", amzDate)
+    request.Header.Set("X-Amz-Content-Sha256", payloadHash)
 
-	headers := map[string]string{"host": req.URL.Host}
-	for k, v := range req.Header {
-		headers[strings.ToLower(k)] = strings.TrimSpace(strings.Join(v, ","))
-	}
-	names := make([]string, 0, len(headers))
-	for k := range headers {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	var canonHeaders strings.Builder
-	for _, k := range names {
-		canonHeaders.WriteString(k + ":" + headers[k] + "\n")
-	}
-	signed := strings.Join(names, ";")
+    headers := map[string]string{"host": request.URL.Host}
+    for key, value := range request.Header {
+        headers[strings.ToLower(key)] = strings.TrimSpace(strings.Join(value, ","))
+    }
 
-	canonical := strings.Join([]string{
-		req.Method,
-		escapePath(req.URL.Path),
-		canonicalQuery(req.URL.Query()),
-		canonHeaders.String(),
-		signed,
-		payloadHash,
-	}, "\n")
+    names := make([]string, 0, len(headers))
+    for key := range headers {
+        names = append(names, key)
+    }
 
-	scope := day + "/" + region + "/" + service + "/aws4_request"
-	toSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonical))
+    sort.Strings(names)
+    var canonHeaders strings.Builder
+    for _, name := range names {
+        canonHeaders.WriteString(name + ":" + headers[name] + "\n")
+    }
 
-	key := hmacSHA256([]byte("AWS4"+secretKey), day)
-	key = hmacSHA256(key, region)
-	key = hmacSHA256(key, service)
-	key = hmacSHA256(key, "aws4_request")
-	sig := hex.EncodeToString(hmacSHA256(key, toSign))
+    signed := strings.Join(names, ";")
 
-	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+accessKey+"/"+scope+
-		", SignedHeaders="+signed+", Signature="+sig)
+    canonical := strings.Join([]string{
+        request.Method,
+        escapePath(request.URL.Path),
+        canonicalQuery(request.URL.Query()),
+        canonHeaders.String(),
+        signed,
+        payloadHash,
+    }, "\n")
+
+    scope := day + "/" + region + "/" + service + "/aws4_request"
+    toSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonical))
+
+    key := hmacSHA256([]byte("AWS4"+secretKey), day)
+    key = hmacSHA256(key, region)
+    key = hmacSHA256(key, service)
+    key = hmacSHA256(key, "aws4_request")
+    signature := hex.EncodeToString(hmacSHA256(key, toSign))
+
+    request.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+accessKey+"/"+scope+
+        ", SignedHeaders="+signed+", Signature="+signature)
 }
 
-func canonicalQuery(q url.Values) string {
-	keys := make([]string, 0, len(q))
-	for k := range q {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var parts []string
-	for _, k := range keys {
-		vals := append([]string(nil), q[k]...)
-		sort.Strings(vals)
-		for _, v := range vals {
-			parts = append(parts, awsEscape(k)+"="+awsEscape(v))
-		}
-	}
-	return strings.Join(parts, "&")
+func canonicalQuery(values url.Values) string {
+    keys := make([]string, 0, len(values))
+    for key := range values {
+        keys = append(keys, key)
+    }
+
+    sort.Strings(keys)
+    var parts []string
+    for _, key := range keys {
+        values := append([]string(nil), values[key]...)
+        sort.Strings(values)
+        for _, value := range values {
+            parts = append(parts, awsEscape(key)+"="+awsEscape(value))
+        }
+    }
+
+    return strings.Join(parts, "&")
 }
 
-// escapePath encodes each segment as S3 expects (RFC 3986 unreserved kept).
-func escapePath(p string) string {
-	segs := strings.Split(p, "/")
-	for i, s := range segs {
-		segs[i] = awsEscape(s)
-	}
-	return strings.Join(segs, "/")
+func escapePath(path string) string {
+    segments := strings.Split(path, "/")
+    for segmentIndex, segment := range segments {
+        segments[segmentIndex] = awsEscape(segment)
+    }
+
+    return strings.Join(segments, "/")
 }
 
-func awsEscape(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z') || ('0' <= c && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' {
-			b.WriteByte(c)
-		} else {
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return b.String()
+func awsEscape(text string) string {
+    var builder strings.Builder
+    for index := 0; index < len(text); index++ {
+        character := text[index]
+        if ('A' <= character && character <= 'Z') || ('a' <= character && character <= 'z') || ('0' <= character && character <= '9') || character == '-' || character == '_' || character == '.' || character == '~' {
+            builder.WriteByte(character)
+        } else {
+            fmt.Fprintf(&builder, "%%%02X", character)
+        }
+    }
+
+    return builder.String()
 }
 
-func sha256Hex(b []byte) string {
-	h := sha256.Sum256(b)
-	return hex.EncodeToString(h[:])
+func sha256Hex(payload []byte) string {
+    headers := sha256.Sum256(payload)
+    return hex.EncodeToString(headers[:])
 }
 
-func hmacSHA256(key []byte, data string) []byte {
-	m := hmac.New(sha256.New, key)
-	m.Write([]byte(data))
-	return m.Sum(nil)
+func hmacSHA256(key []byte, payload string) []byte {
+    mac := hmac.New(sha256.New, key)
+    mac.Write([]byte(payload))
+    return mac.Sum(nil)
 }

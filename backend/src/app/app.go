@@ -1,56 +1,59 @@
 package app
 
 import (
-	"context"
-	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
-
-	"github.com/hafidluqman50/keplerai-backend/src/config"
+    "context"
+    "github.com/hafidluqman50/keplerai-backend/src/config"
+    "github.com/hafidluqman50/keplerai-backend/src/logger"
+    "log/slog"
+    "net/http"
+    "os"
+    "os/signal"
+    "syscall"
+    "time"
 )
 
 func Run() {
-	router, cleanup, err := buildHandler()
-	if err != nil {
-		log.Fatalf("bootstrap failed: %v", err)
-	}
-	defer cleanup()
+    logger.Setup()
+    router, cleanup, err := buildHandler()
+    if err != nil {
+        slog.Error("app: bootstrap failed", "error", err)
+        os.Exit(1)
+    }
 
-	// PORT is set by hosts such as Vercel; LISTEN_ADDR is for local runs.
-	addr := config.GetEnv("LISTEN_ADDR")
-	if port := config.GetEnv("PORT"); port != "" {
-		addr = ":" + port
-	}
-	if addr == "" {
-		addr = ":8080"
-	}
+    defer cleanup()
 
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           router,
-		ReadHeaderTimeout: 5 * time.Second,
-		// Chat replies stream over SSE, so the write deadline has to outlive a long generation.
-		WriteTimeout: 5 * time.Minute,
-	}
+    address := config.GetEnv("LISTEN_ADDR")
+    if port := config.GetEnv("PORT"); port != "" {
+        address = ":" + port
+    }
 
-	go func() {
-		log.Printf("keplerai-backend listening on %s", addr)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("server error: %v", err)
-		}
-	}()
+    if address == "" {
+        address = ":8080"
+    }
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
+    server := &http.Server{
+        Addr: address,
+        Handler: router,
+        ReadHeaderTimeout: 5 * time.Second,
+        WriteTimeout: 5 * time.Minute,
+    }
 
-	log.Println("shutting down...")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(ctx); err != nil {
-		log.Printf("shutdown error: %v", err)
-	}
+    go func() {
+        slog.Info("app: listening", "address", address)
+        if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+            slog.Error("app: server stopped", "error", err)
+            os.Exit(1)
+        }
+    }()
+
+    signals := make(chan os.Signal, 1)
+    signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+    <-signals
+
+    slog.Info("app: shutting down")
+    ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+    defer cancel()
+    if err := server.Shutdown(ctx); err != nil {
+        slog.Error("app: shutdown failed", "error", err)
+    }
 }
