@@ -198,12 +198,21 @@ export type CharacterChats = ChatCharacterRef & {
     last_chat_at: string;
     latest_chat_id: string;
 };
-export type MemoryEntry = { id: number; kind: 'fact' | 'chapter'; source: 'user' | 'auto'; content: string; range?: string };
+export type MemoryEntry = {
+    id: number;
+    kind: 'fact' | 'chapter';
+    source: 'user' | 'auto';
+    content: string;
+    range?: string;
+    from_id?: number;
+    to_id?: number;
+};
 
 export type MemoryState = {
     story: string;
     entries: MemoryEntry[];
     covered_messages: number;
+    covered_until: number;
     auto_memory: boolean;
     memory_due: boolean;
 };

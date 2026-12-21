@@ -214,6 +214,7 @@ const api = {
     saveWebSearchKey: (apiKey: string) => request<WebSearchStatus>('PUT', '/settings/web-search', { api_key: apiKey }),
     removeWebSearchKey: () => request<null>('DELETE', '/settings/web-search'),
     testWebSearch: (apiKey?: string) => request<null>('POST', '/settings/web-search/test', { api_key: apiKey ?? '' }),
+    editMessage: (chatId: string, messageId: number, content: string) => request<ChatMessage>('PATCH', `/chats/${chatId}/messages/${messageId}`, { content }),
     regenerate: (id: string, handlers: StreamHandlers, signal?: AbortSignal) => stream(`/chats/${id}/regenerate`, {}, handlers, signal),
 };
 

@@ -372,6 +372,47 @@ func (service *ChatService) SelectSwipe(ctx context.Context, userID int64, chatI
     return last, nil
 }
 
+const MaxMessageRunes = 16000
+
+func (service *ChatService) EditMessage(ctx context.Context, userID int64, chatID string, messageID int64, content string) (model.ChatMessage, error) {
+    chat, err := service.owned(ctx, userID, chatID)
+    if err != nil {
+        return model.ChatMessage{}, err
+    }
+
+    message, ok, err := service.Chats.FindMessage(ctx, chat.ID, messageID)
+    if err != nil {
+        return model.ChatMessage{}, err
+    }
+
+    if !ok {
+        return model.ChatMessage{}, &apperr.AppError{Message: "chat: message not found", StatusCode: http.StatusNotFound}
+    }
+
+    content = strings.TrimSpace(content)
+    if content == "" && (message.Role != model.RoleUser || len(message.Images) == 0) {
+        return model.ChatMessage{}, &apperr.AppError{Message: "chat: message is empty", StatusCode: http.StatusBadRequest}
+    }
+
+    if utf8.RuneCountInString(content) > MaxMessageRunes {
+        return model.ChatMessage{}, &apperr.AppError{Message: "chat: message is too long", StatusCode: http.StatusBadRequest}
+    }
+
+    if message.Role == model.RoleAssistant {
+        swipe := message.Current()
+        swipe.Content = content
+        message.SetCurrent(swipe)
+    } else {
+        message.Content = content
+    }
+
+    if err := service.updateMessage(ctx, &message); err != nil {
+        return model.ChatMessage{}, err
+    }
+
+    return message, nil
+}
+
 type genMode int
 
 const (

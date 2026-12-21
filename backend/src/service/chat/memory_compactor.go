@@ -65,12 +65,15 @@ type MemoryView struct {
     Source string `json:"source"`
     Content string `json:"content"`
     Range string `json:"range,omitempty"`
+    FromID *int64 `json:"from_id,omitempty"`
+    ToID *int64 `json:"to_id,omitempty"`
 }
 
 type MemoryState struct {
     Story string `json:"story"`
     Entries []MemoryView `json:"entries"`
     CoveredMessages int `json:"covered_messages"`
+    CoveredUntil int64 `json:"covered_until"`
     AutoMemory bool `json:"auto_memory"`
     MemoryDue bool `json:"memory_due"`
 }
@@ -137,6 +140,7 @@ func MemoryViews(entries []model.MemoryEntry, messages []model.ChatMessage) []Me
         view := MemoryView{ID: entry.ID, Kind: entry.Kind, Source: entry.Source, Content: entry.Content}
         if entry.Kind == model.MemoryChapter {
             view.Range = chapterRange(entry, positions)
+            view.FromID, view.ToID = entry.FromMessage, entry.ToMessage
         }
 
         views = append(views, view)
@@ -184,7 +188,7 @@ func (service *ChatService) MemoryState(ctx context.Context, chat model.Chat, me
     uncovered := uncoveredMessages(chat, messages)
     return MemoryState{
         Story: chat.MemorySummary, Entries: MemoryViews(entries, messages),
-        CoveredMessages: len(messages) - len(uncovered), AutoMemory: chat.AutoMemory,
+        CoveredMessages: len(messages) - len(uncovered), CoveredUntil: chat.CompactedUntil, AutoMemory: chat.AutoMemory,
         MemoryDue: CompactionDue(chat, len(uncovered)),
     }, nil
 }

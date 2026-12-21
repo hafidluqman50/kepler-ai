@@ -234,6 +234,12 @@ func (repository *ChatRepository) LastMessage(ctx context.Context, chatID string
     return message, ok, err
 }
 
+func (repository *ChatRepository) FindMessage(ctx context.Context, chatID string, messageID int64) (model.ChatMessage, bool, error) {
+    var message model.ChatMessage
+    ok, err := found(repository.DB.WithContext(ctx).Where("chat_id = ? AND id = ?", chatID, messageID).First(&message).Error)
+    return message, ok, err
+}
+
 func (repository *ChatRepository) UpdateMessage(ctx context.Context, message *model.ChatMessage) error {
     return repository.DB.WithContext(ctx).Model(message).Select("content", "reasoning", "truncated", "swipes", "swipe_index", "tools", "usage").Updates(message).Error
 }

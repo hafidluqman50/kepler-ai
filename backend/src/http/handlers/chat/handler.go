@@ -205,6 +205,37 @@ type swipeRequest struct {
     Index *int `json:"index" binding:"required"`
 }
 
+type editRequest struct {
+    Content *string `json:"content"`
+}
+
+func EditMessage(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    messageID, err := strconv.ParseInt(ginContext.Param("mid"), 10, 64)
+    if err != nil || messageID <= 0 {
+        response.BadRequest(ginContext, "message id must be a positive integer")
+        return
+    }
+
+    var body editRequest
+    if err := ginContext.ShouldBindJSON(&body); err != nil || body.Content == nil {
+        response.BadRequest(ginContext, "content is required")
+        return
+    }
+
+    message, err := chatService.EditMessage(ginContext.Request.Context(), middleware.UserID(ginContext), id, messageID, *body.Content)
+    if err != nil {
+        response.FromError(ginContext, "chats.edit", err)
+        return
+    }
+
+    response.OK(ginContext, "saved", message)
+}
+
 func SelectSwipe(ginContext *gin.Context) {
     id, ok := chatID(ginContext)
     if !ok {

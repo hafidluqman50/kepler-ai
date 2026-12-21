@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
-| **Status** | Draft — waiting for owner approval |
+| **Version** | 1.3 |
+| **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
@@ -11,6 +11,8 @@
 |---|---|---|
 | 1.0 | 2026-12-21 | Initial plan: edit any user message or character reply in place; Save and regenerate for the latest user message; summarized messages point to their chapter |
 | 1.1 | 2026-12-21 | Review fixes. Impacted Files: added `memory_compactor.go` (`MemoryView.FromID`/`ToID`, `MemoryState.CoveredUntil`), removed the no-op `ChatSettingsSheet.tsx` row. Definition of Done: a covered message whose chapter was deleted shows the note without a range |
+| 1.2 | 2026-12-21 | Status: Approved by the owner |
+| 1.3 | 2026-12-21 | Done. Feature Description: a just-sent user message still has a temporary id in the web app, so saving it first reloads the chat to get the real id; Ctrl/Cmd+Enter saves and Escape cancels. Verification Plan: results recorded |
 
 ## Problem Statement
 
@@ -225,3 +227,13 @@ flowchart TD
   regenerate creates version 2 of the reply; the summarized note opens Chat
   memory; edit is disabled while streaming.
 - `tsc`, `eslint`, `prettier --check`, `next build`.
+
+### Results (1.3)
+
+- `message_edit_live_test.go` (4 tests) and every other Go test pass.
+- Playwright 390 / 1280 (local API, fake provider): an old reply inside
+  `Messages 1–20` showed the summarized note and saved; a message sent a
+  moment earlier was edited and *Save & regenerate* sent the corrected text to
+  the model and added version 2 of the reply; editing the newest reply changed
+  only its selected version (version 1 kept); edits survive a reload; no page
+  errors. Earlier tours still pass.

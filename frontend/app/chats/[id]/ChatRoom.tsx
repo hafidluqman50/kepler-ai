@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ArrowUp, ChevronLeft, ChevronRight, Copy, Globe, Lightbulb, Loader2, Paperclip, RotateCcw, Square, StepForward } from 'lucide-react';
+import { ArrowUp, ChevronLeft, ChevronRight, Copy, Globe, Lightbulb, Loader2, Paperclip, Pencil, RotateCcw, Square, StepForward } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/character/CharacterArt';
 import { Markdown } from '@/components/character/Markdown';
@@ -20,6 +20,7 @@ import { prepareImage } from '@/lib/image';
 import { api, ApiError } from '@/http/client';
 import type { Character, Chat, ChatMessage, ChatTotals, MemoryState, Persona, ReplyLength, ToolActivity as ToolActivityData } from '@/http/types';
 import { ContextUsage } from '@/components/chat/ContextUsage';
+import { MessageEditor } from '@/components/chat/MessageEditor';
 import { cva } from 'class-variance-authority';
 
 const thinkToggleStyle = cva('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm', {
@@ -58,6 +59,7 @@ const ChatRoom = () => {
     const [error, setError] = useState<string | null>(null);
     const [needsLLM, setNeedsLLM] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
+    const [editingIndex, setEditingIndex] = useState<number | null>(null);
     const [chatListOpen, setChatListOpen] = useState(false);
     const [starting, setStarting] = useState(false);
     const [picked, setPicked] = useState<PickedImage[]>([]);
@@ -191,6 +193,52 @@ const ChatRoom = () => {
         }
     }
 
+    async function saveEdit(index: number, content: string, regenerate: boolean) {
+        let target = messages[index];
+        if (target.id <= 0) {
+            const detail = await api.chat(chatId);
+            setMessages(detail.messages);
+            target = detail.messages[index];
+            if (!target || target.role !== messages[index].role) throw new Error('This message is still being saved. Try again.');
+        }
+
+        const saved = await api.editMessage(chatId, target.id, content);
+        setMessages((current) => current.map((message, otherIndex) => (otherIndex === index ? saved : message)));
+        setEditingIndex(null);
+        if (!regenerate) return;
+        if (index === messages.length - 1) await run('send');
+        else await run('regenerate');
+    }
+
+    function chapterOf(message: ChatMessage) {
+        if (!memory || message.id <= 0 || message.id > memory.covered_until) return { summarized: false };
+        const chapter = memory.entries.find(
+            (entry) =>
+                entry.kind === 'chapter' &&
+                entry.from_id !== undefined &&
+                entry.to_id !== undefined &&
+                message.id >= entry.from_id &&
+                message.id <= entry.to_id,
+        );
+        return { summarized: true, range: chapter?.range };
+    }
+
+    function editorFor(message: ChatMessage, index: number) {
+        const { summarized, range } = chapterOf(message);
+        return (
+            <MessageEditor
+                initial={message.content}
+                summarized={summarized}
+                summarizedIn={range}
+                allowEmpty={message.role === 'user' && (message.images?.length ?? 0) > 0}
+                canRegenerate={index === lastUserIndex}
+                onCancel={() => setEditingIndex(null)}
+                onSave={(content, regenerate) => saveEdit(index, content, regenerate)}
+                onOpenMemory={() => setSettingsOpen('mem')}
+            />
+        );
+    }
+
     async function swipe(message: ChatMessage, dir: -1 | 1) {
         const count = Math.max(1, message.swipes?.length ?? 0);
         const position = message.swipe_index ?? 0;
@@ -289,6 +337,7 @@ const ChatRoom = () => {
     const webOn = !!chat?.web_tools && hasSearchKey;
     const busy = streaming !== null;
     const memoryCount = memory?.entries.length ?? 0;
+    const lastUserIndex = messages.findLastIndex((message) => message.role === 'user');
 
     return (
         <main className="mx-auto flex h-dvh max-w-2xl flex-col">
@@ -322,14 +371,28 @@ const ChatRoom = () => {
             <div ref={list} aria-live="polite" className="no-scrollbar flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
                 {messages.map((message, index) => {
                     const newest = index === messages.length - 1;
+                    const editing = editingIndex === index;
                     if (message.role === 'user') {
                         return (
-                            <div key={message.id} className="flex max-w-[85%] flex-col items-end gap-2 self-end">
+                            <div key={message.id} className={userWrapStyle({ editing })}>
                                 <ImageAttachments images={message.images ?? []} />
-                                {message.content && (
-                                    <div className="rounded-[20px] bg-surface px-4 py-3 [&_p]:text-ink">
-                                        <Markdown>{message.content}</Markdown>
-                                    </div>
+                                {editing
+                                    ? editorFor(message, index)
+                                    : message.content && (
+                                          <div className="rounded-[20px] bg-surface px-4 py-3 [&_p]:text-ink">
+                                              <Markdown>{message.content}</Markdown>
+                                          </div>
+                                      )}
+                                {!editing && !busy && (
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label="Edit message"
+                                        className="-mr-1 -mt-1 text-ink-muted"
+                                        onClick={() => setEditingIndex(index)}
+                                    >
+                                        <Pencil />
+                                    </Button>
                                 )}
                             </div>
                         );
@@ -352,12 +415,34 @@ const ChatRoom = () => {
                                 <ToolActivity key={activity.id} activity={activity} characterName={name} />
                             ))}
                             {live && liveTools.map((activity) => <ToolActivity key={`live-${activity.id}`} activity={activity} characterName={name} />)}
-                            <Markdown>{show(live ? joinLive(message.content, streaming ?? '') : message.content)}</Markdown>
+                            {editing ? (
+                                editorFor(message, index)
+                            ) : (
+                                <Markdown>{show(live ? joinLive(message.content, streaming ?? '') : message.content)}</Markdown>
+                            )}
                             {live && !streaming && !thinking && <TypingDots />}
-                            {newest && !busy && (
+                            {!newest && !busy && !editing && (
+                                <div className="-ml-2 flex items-center gap-1 text-ink-muted">
+                                    <Button variant="ghost" size="icon-sm" aria-label="Edit reply" onClick={() => setEditingIndex(index)}>
+                                        <Pencil />
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label="Copy"
+                                        onClick={() => navigator.clipboard?.writeText(show(message.content))}
+                                    >
+                                        <Copy />
+                                    </Button>
+                                </div>
+                            )}
+                            {newest && !busy && !editing && (
                                 <div className="-ml-2 flex flex-wrap items-center gap-1">
                                     <Button variant="ghost" size="icon-sm" aria-label="Write another version" onClick={() => run('regenerate')}>
                                         <RotateCcw />
+                                    </Button>
+                                    <Button variant="ghost" size="icon-sm" aria-label="Edit reply" onClick={() => setEditingIndex(index)}>
+                                        <Pencil />
                                     </Button>
                                     <Button
                                         variant="ghost"
@@ -576,3 +661,7 @@ const joinLive = (previous: string, next: string) => {
 };
 
 export { ChatRoom };
+
+const userWrapStyle = cva('flex flex-col items-end gap-2 self-end', {
+    variants: { editing: { true: 'w-full max-w-2xl', false: 'max-w-[85%]' } },
+});
