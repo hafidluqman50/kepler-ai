@@ -37,7 +37,8 @@ The product surface:
 - **Character page** — markdown description with images, multiple greetings, definition (when the creator shows it), and the scripts it uses.
 - **Character editor** — Janitor-style General / Definition tabs, Tavern PNG import, token counts per section, greetings pager, example dialogue.
 - **Scripts** — reusable **lorebooks** (world knowledge triggered by whole-word keywords, chained to related entries, placed in world info or close to the latest messages) and **advanced** scripts (JavaScript that reshapes the prompt from what was said), attachable to many characters.
-- **Chat** — streamed replies, regenerate, per-chat generation settings, author's note, memory, and a prompt preview that shows exactly what the model receives.
+- **Chat** — streamed replies, regenerate, per-chat generation settings, author's note, a prompt preview that shows exactly what the model receives, and a context bar with the provider's token usage (input, cached, output, reasoning; chat totals count every swipe).
+- **Memory** — auto summary: the latest 20 messages stay in full, and every 20 older messages become a chapter; chapters merge into a story so far, and summaries add facts. Every layer is editable and sent to the model. Context length goes up to 1M tokens for models that support it.
 - **Images in chat** — attach up to 4 photos; they upload only when the message is sent, and vision models (DeepSeek V4.1 Flash, Gemini) read them.
 - **Web tools** — with a Tavily key in Settings → Tools and **Web** on in a chat, the character can search the web and read pages mid-reply, with source cards in the chat.
 - **Personas** — who *you* are in a chat (`{{user}}`), one default.
@@ -73,7 +74,7 @@ sequenceDiagram
 
   U->>W: send message
   W->>A: POST /chats/:id/messages
-  A->>A: load character, persona, memory, history
+  A->>A: load character, persona, memory layers, history after the last summary
   A->>A: lorebook scripts: whole-word keys in last N messages, 2 recursion rounds, lore budget
   A->>S: advanced scripts, in order
   S-->>A: personality / scenario / world info
@@ -88,7 +89,7 @@ sequenceDiagram
 
 `backend/src/service/chat/prompt_builder.go` (`Build`) is one pure function, covered by tests:
 
-1. one **system** message: global prompt (or the profile's custom prompt), personality, scenario, persona ("About {{user}}"), active world info, memory, example dialogue;
+1. one **system** message: global prompt (or the profile's custom prompt), personality, scenario, persona ("About {{user}}"), active world info, memory (story so far, chapters, facts), example dialogue;
 2. the **history**: the chosen greeting as the first assistant message, then the turns;
 3. the **author's note** and reply-length hint, `author_note_depth` messages from the end;
 4. past `context_size - max_tokens`, the oldest history goes first; the system message never does.
@@ -202,6 +203,7 @@ Production: **https://kepler-ai-app.vercel.app** (web) and
 | GET/POST | `/api/v1/chats?character_id=&q=&limit=&offset=` (summaries), GET `/chats/:id` | user |
 | GET | `/api/v1/chats/characters?q=&sort=latest\|most\|name` (characters you chat with) | user |
 | PATCH / PUT / GET | `/chats/:id/settings`, `/chats/:id/memory`, `/chats/:id/prompt-preview` | user |
+| POST | `/chats/:id/memory/compact` (`{force}`): summarize the oldest uncovered messages into a chapter | user |
 | POST | `/chats/:id/messages`, `/chats/:id/regenerate`, `/chats/:id/continue` (SSE: `reasoning`, `delta`, `tool`, `done`, `error`); send takes `{content, images}` | user |
 | GET/PUT/DELETE | `/api/v1/settings/web-search` `{api_key}`, POST `/settings/web-search/test` (Tavily key, never returned) | user |
 | PUT | `/chats/:id/messages/:mid/swipe` `{index}` | user |

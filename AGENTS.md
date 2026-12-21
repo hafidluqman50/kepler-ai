@@ -50,7 +50,7 @@ Never violate the repository directory structure or place files in unauthorized 
 
 ## 4. Prompt Assembly Is One Pure Function
 
-- `backend/src/service/chat/prompt_builder.go` (`Build`) is the **only** place that decides prompt order, `{{char}}` / `{{user}}` replacement, lore activation and placement (whole-word keys, per-script message depth, 2 recursion rounds, priority, the 25 % lore budget, world info or in-chat depth, the canon line; the activation itself lives in `lore_activation.go` and is called only by `Build`), the author's note position, and truncation.
+- `backend/src/service/chat/prompt_builder.go` (`Build`) is the **only** place that decides prompt order, `{{char}}` / `{{user}}` replacement, lore activation and placement (whole-word keys, per-script message depth, 2 recursion rounds, priority, the 25 % lore budget, world info or in-chat depth, the canon line; the activation itself lives in `lore_activation.go` and is called only by `Build`), the author's note position, and truncation. History is the messages after `chats.compacted_until`; older ones reach the model only through the memory layers (story so far, chapters, facts), which compaction (`memory_compactor.go`, outside `Build`) writes.
 - `Build` does **no I/O**. Loading data and running scripts happen before it, in `chat_service.go`.
 - Any change to prompt behaviour updates `backend/test/service/chat/` in the same change.
 - The global prompt describes format and role only. **Never add prompts meant to bypass a model provider's usage policies.** Characters under 18 are never allowed.
@@ -89,7 +89,7 @@ Advanced scripts are user-written JavaScript that runs on the server for every r
   - `service/<area>/` owns business rules and returns `service/apperr` errors.
   - `repository/` owns GORM queries. **Only repositories touch `*gorm.DB`.**
   - `service/external/` owns clients for outside services (LLM, safe HTTP).
-- All JSON responses are `{ status_code, message, data }`. Chat replies stream as SSE (`reasoning`, `delta`, `tool`, `done`, `error` with `code`). One reply is an Eino `compose.Graph` (`service/chat/reply_graph.go`): one LLM is the agent; tools run in Go, never in the script sandbox.
+- All JSON responses are `{ status_code, message, data }`. Chat replies stream as SSE (`reasoning`, `delta`, `tool`, `done` with `message`, `memory_due` and `totals`, `error` with `code`). One reply is an Eino `compose.Graph` (`service/chat/reply_graph.go`): one LLM is the agent; tools run in Go, never in the script sandbox.
 
 ### 7.2 Frontend (`frontend/`)
 - Next.js 16 (App Router, cacheComponents) + Tailwind 4 + shadcn/ui.

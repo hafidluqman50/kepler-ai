@@ -28,6 +28,9 @@ type Chat struct {
     MemorySummary string `gorm:"column:memory_summary" json:"memory_summary"`
     Reasoning string `gorm:"column:reasoning" json:"reasoning"`
     WebTools bool `gorm:"column:web_tools" json:"web_tools"`
+    AutoMemory bool `gorm:"column:auto_memory" json:"auto_memory"`
+    CompactedUntil int64 `gorm:"column:compacted_until" json:"-"`
+    MemoryUsage TokenUsage `gorm:"column:memory_usage;type:jsonb" json:"-"`
     CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
     UpdatedAt time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }
@@ -50,6 +53,7 @@ type ChatMessage struct {
     SwipeIndex int `gorm:"column:swipe_index" json:"swipe_index"`
     Images Images `gorm:"column:images;type:jsonb" json:"images"`
     Tools ToolActivities `gorm:"column:tools;type:jsonb" json:"tools"`
+    Usage TokenUsage `gorm:"column:usage;type:jsonb" json:"usage"`
     CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 }
 
@@ -76,6 +80,7 @@ type Swipe struct {
     Reasoning string `json:"reasoning"`
     Truncated bool `json:"truncated"`
     Tools ToolActivities `json:"tools,omitempty"`
+    Usage TokenUsage `json:"usage"`
 }
 
 type Swipes []Swipe
@@ -162,6 +167,39 @@ func (activities *ToolActivities) Scan(source any) error {
     return json.Unmarshal(raw, (*[]ToolActivity)(activities))
 }
 
+type TokenUsage struct {
+    Input int `json:"input"`
+    Cached int `json:"cached"`
+    Output int `json:"output"`
+    Reasoning int `json:"reasoning"`
+    Context int `json:"context"`
+    Calls int `json:"calls,omitempty"`
+    Estimated bool `json:"estimated,omitempty"`
+}
+
+func (usage TokenUsage) Add(other TokenUsage) TokenUsage {
+    return TokenUsage{
+        Input: usage.Input + other.Input, Cached: usage.Cached + other.Cached,
+        Output: usage.Output + other.Output, Reasoning: usage.Reasoning + other.Reasoning,
+        Context: other.Context, Calls: usage.Calls + other.Calls, Estimated: usage.Estimated || other.Estimated,
+    }
+}
+
+func (usage TokenUsage) Value() (driver.Value, error) {
+    raw, err := json.Marshal(usage)
+    return string(raw), err
+}
+
+func (usage *TokenUsage) Scan(source any) error {
+    raw, err := jsonColumn(source, "usage")
+    if err != nil || raw == nil {
+        *usage = TokenUsage{}
+        return err
+    }
+
+    return json.Unmarshal(raw, usage)
+}
+
 func jsonColumn(source any, column string) ([]byte, error) {
     switch value := source.(type) {
     case nil:
@@ -176,13 +214,14 @@ func jsonColumn(source any, column string) ([]byte, error) {
 }
 
 func (message ChatMessage) Current() Swipe {
-    return Swipe{Content: message.Content, Reasoning: message.Reasoning, Truncated: message.Truncated, Tools: message.Tools}
+    return Swipe{Content: message.Content, Reasoning: message.Reasoning, Truncated: message.Truncated, Tools: message.Tools, Usage: message.Usage}
 }
 
 func (message *ChatMessage) Select(index int) {
     message.SwipeIndex = index
     swipe := message.Swipes[index]
     message.Content, message.Reasoning, message.Truncated, message.Tools = swipe.Content, swipe.Reasoning, swipe.Truncated, swipe.Tools
+    message.Usage = swipe.Usage
 }
 
 func (message *ChatMessage) AddSwipe(swipe Swipe) {
@@ -206,6 +245,7 @@ func (message *ChatMessage) AddSwipe(swipe Swipe) {
 
 func (message *ChatMessage) SetCurrent(swipe Swipe) {
     message.Content, message.Reasoning, message.Truncated, message.Tools = swipe.Content, swipe.Reasoning, swipe.Truncated, swipe.Tools
+    message.Usage = swipe.Usage
     if len(message.Swipes) > 0 {
         message.Swipes[message.SwipeIndex] = swipe
     }
@@ -213,9 +253,21 @@ func (message *ChatMessage) SetCurrent(swipe Swipe) {
 
 func (ChatMessage) TableName() string { return "chat_messages" }
 
+const (
+    MemoryFact = "fact"
+    MemoryChapter = "chapter"
+    MemoryByUser = "user"
+    MemoryByAuto = "auto"
+)
+
 type MemoryEntry struct {
     ID int64 `gorm:"column:id;primaryKey" json:"id"`
     ChatID string `gorm:"column:chat_id;type:uuid" json:"-"`
+    Kind string `gorm:"column:kind" json:"kind"`
+    Source string `gorm:"column:source" json:"source"`
+    FromMessage *int64 `gorm:"column:from_message" json:"-"`
+    ToMessage *int64 `gorm:"column:to_message" json:"-"`
+    Position int `gorm:"column:position" json:"position"`
     Content string `gorm:"column:content" json:"content"`
     CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 }

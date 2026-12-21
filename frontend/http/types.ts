@@ -123,6 +123,7 @@ export type Chat = {
     memory_summary: string;
     reasoning: ReasoningLevel;
     web_tools: boolean;
+    auto_memory: boolean;
     updated_at: string;
 };
 
@@ -140,7 +141,17 @@ export type ToolActivity = {
     error?: string;
 };
 
-export type Swipe = { content: string; reasoning: string; truncated: boolean; tools?: ToolActivity[] };
+export type TokenUsage = {
+    input: number;
+    cached: number;
+    output: number;
+    reasoning: number;
+    context: number;
+    calls?: number;
+    estimated?: boolean;
+};
+
+export type Swipe = { content: string; reasoning: string; truncated: boolean; tools?: ToolActivity[]; usage?: TokenUsage };
 
 export type WebSearchStatus = { has_key: boolean; key_hint: string };
 
@@ -154,6 +165,7 @@ export type ChatMessage = {
     swipe_index?: number;
     images?: string[];
     tools?: ToolActivity[];
+    usage?: TokenUsage;
     created_at: string;
 };
 
@@ -186,8 +198,25 @@ export type CharacterChats = ChatCharacterRef & {
     last_chat_at: string;
     latest_chat_id: string;
 };
-export type MemoryEntry = { id: number; content: string };
-export type ChatDetail = { chat: Chat; messages: ChatMessage[]; memory: MemoryEntry[] };
+export type MemoryEntry = { id: number; kind: 'fact' | 'chapter'; source: 'user' | 'auto'; content: string; range?: string };
+
+export type MemoryState = {
+    story: string;
+    entries: MemoryEntry[];
+    covered_messages: number;
+    auto_memory: boolean;
+    memory_due: boolean;
+};
+
+export type MemoryInput = {
+    story: string;
+    chapters: { id: number; content: string }[];
+    facts: { content: string; source: 'user' | 'auto' }[];
+};
+
+export type ChatTotals = { input: number; cached: number; output: number; reasoning: number; summary_calls: number; estimated?: boolean };
+
+export type ChatDetail = { chat: Chat; messages: ChatMessage[]; memory: MemoryState; totals: ChatTotals };
 
 export type Prompt = {
     id: number;
@@ -206,6 +235,7 @@ export type PromptPreview = {
     sections: { name: string; tokens: number }[];
     total_tokens: number;
     dropped_messages: number;
+    covered_messages: number;
     active_lore: string[] | null;
     lore: LoreReport[] | null;
     scripts: { name: string; kind: ScriptKind; active?: string[]; error?: string; logs?: string[]; duration_ms?: number }[] | null;

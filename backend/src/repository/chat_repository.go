@@ -7,6 +7,7 @@ import (
     "time"
 
     "gorm.io/gorm"
+    "gorm.io/gorm/clause"
 )
 
 type ChatRepository struct {
@@ -214,7 +215,7 @@ func (repository *ChatRepository) FindOwned(ctx context.Context, userID int64, i
 }
 
 func (repository *ChatRepository) Update(ctx context.Context, chat *model.Chat) error {
-    return repository.DB.WithContext(ctx).Save(chat).Error
+    return repository.DB.WithContext(ctx).Omit("compacted_until", "memory_usage", "memory_summary").Save(chat).Error
 }
 
 func (repository *ChatRepository) Messages(ctx context.Context, chatID string) ([]model.ChatMessage, error) {
@@ -234,13 +235,37 @@ func (repository *ChatRepository) LastMessage(ctx context.Context, chatID string
 }
 
 func (repository *ChatRepository) UpdateMessage(ctx context.Context, message *model.ChatMessage) error {
-    return repository.DB.WithContext(ctx).Model(message).Select("content", "reasoning", "truncated", "swipes", "swipe_index").Updates(message).Error
+    return repository.DB.WithContext(ctx).Model(message).Select("content", "reasoning", "truncated", "swipes", "swipe_index", "tools", "usage").Updates(message).Error
 }
 
 func (repository *ChatRepository) Memories(ctx context.Context, chatID string) ([]model.MemoryEntry, error) {
     var entries []model.MemoryEntry
-    err := repository.DB.WithContext(ctx).Where("chat_id = ?", chatID).Order("id ASC").Find(&entries).Error
+    err := repository.DB.WithContext(ctx).Where("chat_id = ?", chatID).Order("kind DESC, position ASC, id ASC").Find(&entries).Error
     return entries, err
+}
+
+func (repository *ChatRepository) LockChat(ctx context.Context, chatID string) (model.Chat, error) {
+    var chat model.Chat
+    err := repository.DB.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", chatID).First(&chat).Error
+    return chat, err
+}
+
+func (repository *ChatRepository) UpdateCompaction(ctx context.Context, chat *model.Chat) error {
+    return repository.DB.WithContext(ctx).Model(chat).Select("compacted_until", "memory_summary", "memory_usage").Updates(chat).Error
+}
+
+func (repository *ChatRepository) DeleteMemoryEntries(ctx context.Context, ids []int64) error {
+    if len(ids) == 0 {
+        return nil
+    }
+
+    return repository.DB.WithContext(ctx).Where("id IN ?", ids).Delete(&model.MemoryEntry{}).Error
+}
+
+func (repository *ChatRepository) CountMessagesAfter(ctx context.Context, chatID string, afterID int64) (int64, error) {
+    var count int64
+    err := repository.DB.WithContext(ctx).Model(&model.ChatMessage{}).Where("chat_id = ? AND id > ?", chatID, afterID).Count(&count).Error
+    return count, err
 }
 
 func (repository *ChatRepository) UpdateMemorySummary(ctx context.Context, chatID string, summary string) error {

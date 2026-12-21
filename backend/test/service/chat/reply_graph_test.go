@@ -255,3 +255,41 @@ func TestReplyGraph_SendsImagesAsImageParts(t *testing.T) {
         t.Fatalf("expected text and image_url parts, got %s", raw)
     }
 }
+
+func TestReplyGraph_ReadsProviderUsage(t *testing.T) {
+    provider := &fakeProvider{rounds: [][]string{{
+        content("Halo."),
+        `{"choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":40,"total_tokens":1240,"prompt_tokens_details":{"cached_tokens":1000},"completion_tokens_details":{"reasoning_tokens":12}}}`,
+    }}}
+
+    result, _, _ := runReply(t, newReplyModel(t, provider, false), model.Chat{}, chat.Toolbox{})
+    want := model.TokenUsage{Input: 1200, Cached: 1000, Output: 40, Reasoning: 12, Context: 1200}
+    if result.Usage != want {
+        t.Fatalf("expected the provider's usage, got %+v", result.Usage)
+    }
+}
+
+func TestReplyGraph_SumsToolRoundsAndKeepsLastContext(t *testing.T) {
+    usage := func(input, output int) string {
+        return fmt.Sprintf(`{"choices":[],"usage":{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d}}`, input, output, input+output)
+    }
+
+    provider := &fakeProvider{rounds: [][]string{
+        append(toolCallChunks("call_1", "web_search", `{"query":"BBCA"}`), usage(1000, 30)),
+        {content("Ditutup di 9.875."), usage(1300, 20)},
+    }}
+
+    var calls []schema.ToolCall
+    result, _, _ := runReply(t, newReplyModel(t, provider, false), model.Chat{}, searchToolbox(&calls, false))
+    if result.Usage.Input != 2300 || result.Usage.Output != 50 || result.Usage.Context != 1300 {
+        t.Fatalf("expected summed rounds with the last input as context, got %+v", result.Usage)
+    }
+}
+
+func TestReplyGraph_EstimatesUsageWhenProviderSendsNone(t *testing.T) {
+    provider := &fakeProvider{rounds: [][]string{{content("Halo, apa kabar hari ini?")}}}
+    result, _, _ := runReply(t, newReplyModel(t, provider, false), model.Chat{}, chat.Toolbox{})
+    if !result.Usage.Estimated || result.Usage.Input == 0 || result.Usage.Output == 0 || result.Usage.Context != result.Usage.Input {
+        t.Fatalf("expected an estimate, got %+v", result.Usage)
+    }
+}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ArrowUp, ChevronLeft, ChevronRight, Copy, Globe, Lightbulb, Loader2, Paperclip, RotateCcw, Square, StepForward } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/character/CharacterArt';
@@ -18,7 +18,8 @@ import { ImageAttachments } from '@/components/chat/ImageAttachments';
 import { prepareImage } from '@/lib/image';
 
 import { api, ApiError } from '@/http/client';
-import type { Character, Chat, ChatMessage, MemoryEntry, Persona, ReplyLength, ToolActivity as ToolActivityData } from '@/http/types';
+import type { Character, Chat, ChatMessage, ChatTotals, MemoryState, Persona, ReplyLength, ToolActivity as ToolActivityData } from '@/http/types';
+import { ContextUsage } from '@/components/chat/ContextUsage';
 import { cva } from 'class-variance-authority';
 
 const thinkToggleStyle = cva('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm', {
@@ -45,7 +46,10 @@ const ChatRoom = () => {
     const [chat, setChat] = useState<Chat | null>(null);
     const [character, setCharacter] = useState<Character | null>(null);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
-    const [memory, setMemory] = useState<MemoryEntry[]>([]);
+    const [memory, setMemory] = useState<MemoryState | null>(null);
+    const [totals, setTotals] = useState<ChatTotals | null>(null);
+    const [estimate, setEstimate] = useState<number | null>(null);
+    const [summarizing, setSummarizing] = useState(false);
     const [personas, setPersonas] = useState<Persona[]>([]);
     const [draft, setDraft] = useState('');
     const [streaming, setStreaming] = useState<string | null>(null);
@@ -62,6 +66,8 @@ const ChatRoom = () => {
     const [hasSearchKey, setHasSearchKey] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
     const pickedRef = useRef<PickedImage[]>([]);
+    const summarizingRef = useRef(false);
+    const summarizeOnLoad = useEffectEvent(() => void summarize());
 
     useEffect(() => {
         api.chat(chatId)
@@ -69,6 +75,8 @@ const ChatRoom = () => {
                 setChat(detail.chat);
                 setMessages(detail.messages);
                 setMemory(detail.memory);
+                setTotals(detail.totals);
+                if (detail.memory.memory_due) summarizeOnLoad();
                 setCharacter(await api.character(detail.chat.character_id));
                 setPersonas(await api.personas());
             })
@@ -78,6 +86,15 @@ const ChatRoom = () => {
                 else setError(failure.message);
             });
     }, [chatId, router]);
+
+    const lastUsage = [...messages].reverse().find((message) => message.role === 'assistant')?.usage ?? null;
+    const needsEstimate = !!chat && !lastUsage?.context;
+    useEffect(() => {
+        if (!needsEstimate) return;
+        api.promptPreview(chatId)
+            .then((preview) => setEstimate(preview.total_tokens))
+            .catch(() => setEstimate(null));
+    }, [needsEstimate, chatId]);
 
     useEffect(() => {
         api.webSearch()
@@ -98,6 +115,28 @@ const ChatRoom = () => {
     }, [messages, streaming, liveTools]);
 
     const persona = personas.find((candidate) => candidate.id === chat?.persona_id);
+
+    async function summarize() {
+        if (summarizingRef.current) return;
+        summarizingRef.current = true;
+        setSummarizing(true);
+        try {
+            for (let round = 0; round < 6; round++) {
+                const state = await api.compactMemory(chatId);
+                setMemory(state);
+                if (!state.memory_due) break;
+            }
+
+            const detail = await api.chat(chatId);
+            setMemory(detail.memory);
+            setTotals(detail.totals);
+        } catch {
+            // The next reply asks again; a failed summary never blocks the chat.
+        } finally {
+            summarizingRef.current = false;
+            setSummarizing(false);
+        }
+    }
 
     async function run(kind: 'send' | 'regenerate' | 'continue', content = '', images: string[] = []) {
         setError(null);
@@ -122,12 +161,15 @@ const ChatRoom = () => {
                         ? current.map((item) => (item.id === activity.id ? activity : item))
                         : [...current, activity],
                 ),
-            onDone: (message: ChatMessage) =>
+            onDone: (message: ChatMessage, memoryDue: boolean, nextTotals: ChatTotals | null) => {
                 setMessages((current) => {
                     const last = current[current.length - 1];
                     if (replaceLast && last?.role === 'assistant' && last.id === message.id) return [...current.slice(0, -1), message];
                     return [...current, message];
-                }),
+                });
+                if (nextTotals) setTotals(nextTotals);
+                if (memoryDue) void summarize();
+            },
             onError: (message: string, code: string) => {
                 if (code === 'llm_not_configured') setNeedsLLM(true);
                 else setError(message);
@@ -246,6 +288,7 @@ const ChatRoom = () => {
     const thinkOn = !!chat && chat.reasoning !== 'off';
     const webOn = !!chat?.web_tools && hasSearchKey;
     const busy = streaming !== null;
+    const memoryCount = memory?.entries.length ?? 0;
 
     return (
         <main className="mx-auto flex h-dvh max-w-2xl flex-col">
@@ -264,7 +307,7 @@ const ChatRoom = () => {
                     onClick={() => setSettingsOpen('mem')}
                     className="flex h-8 items-center gap-1.5 rounded-full bg-tag-green px-3 text-xs font-medium text-accent-green"
                 >
-                    {memory.length} {memory.length === 1 ? 'memory' : 'memories'}
+                    {summarizing ? 'summarizing…' : `${memoryCount} ${memoryCount === 1 ? 'memory' : 'memories'}`}
                 </button>
                 <ChatMenu
                     onSettings={() => setSettingsOpen('gen')}
@@ -274,6 +317,7 @@ const ChatRoom = () => {
                     starting={starting}
                 />
             </header>
+            {chat && <ContextUsage usage={lastUsage} estimate={estimate} contextSize={chat.context_size} totals={totals} />}
 
             <div ref={list} aria-live="polite" className="no-scrollbar flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
                 {messages.map((message, index) => {
@@ -513,11 +557,11 @@ const ChatRoom = () => {
                     chat={chat}
                     memory={memory}
                     onPatch={patch}
-                    onSaveMemory={async (summary, facts) => {
-                        await api.saveMemory(chat.id, summary, facts);
-                        const detail = await api.chat(chat.id);
-                        setChat(detail.chat);
-                        setMemory(detail.memory);
+                    onSaveMemory={async (input) => setMemory(await api.saveMemory(chat.id, input))}
+                    onSummarize={async () => {
+                        const state = await api.compactMemory(chat.id, true);
+                        setMemory(state);
+                        return state;
                     }}
                 />
             )}

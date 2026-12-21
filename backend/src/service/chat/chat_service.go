@@ -82,7 +82,7 @@ func (service *ChatService) Start(ctx context.Context, userID int64, startInput 
     chat := model.Chat{
         UserID: userID, CharacterID: character.ID, PersonaID: personaID, Title: character.PromptName(),
         Temperature: 0.9, MaxTokens: 600, ContextSize: 32000, TopP: 0.95, RepetitionPenalty: 1.1, Reasoning: "off",
-        AuthorNoteDepth: 4, ReplyLength: "medium",
+        AuthorNoteDepth: 4, ReplyLength: "medium", AutoMemory: true,
     }
 
     var first *model.ChatMessage
@@ -132,7 +132,8 @@ func (service *ChatService) ChattedCharacters(ctx context.Context, userID int64,
 type ChatDetail struct {
     Chat model.Chat `json:"chat"`
     Messages []model.ChatMessage `json:"messages"`
-    Memory []model.MemoryEntry `json:"memory"`
+    Memory MemoryState `json:"memory"`
+    Totals ChatTotals `json:"totals"`
 }
 
 func (service *ChatService) Get(ctx context.Context, userID int64, chatID string) (ChatDetail, error) {
@@ -146,12 +147,12 @@ func (service *ChatService) Get(ctx context.Context, userID int64, chatID string
         return ChatDetail{}, err
     }
 
-    mem, err := service.Chats.Memories(ctx, chatID)
+    memory, err := service.MemoryState(ctx, chat, msgs)
     if err != nil {
         return ChatDetail{}, err
     }
 
-    return ChatDetail{Chat: chat, Messages: msgs, Memory: mem}, nil
+    return ChatDetail{Chat: chat, Messages: msgs, Memory: memory, Totals: Totals(msgs, chat.MemoryUsage)}, nil
 }
 
 type SettingsInput struct {
@@ -168,6 +169,7 @@ type SettingsInput struct {
     ReplyLength *string `json:"reply_length"`
     Reasoning *string `json:"reasoning"`
     WebTools *bool `json:"web_tools"`
+    AutoMemory *bool `json:"auto_memory"`
 }
 
 func (service *ChatService) UpdateSettings(ctx context.Context, userID int64, chatID string, settingsInput SettingsInput) (model.Chat, error) {
@@ -213,7 +215,7 @@ func (service *ChatService) UpdateSettings(ctx context.Context, userID int64, ch
     for _, err := range []error{
         setFloat(&chat.Temperature, settingsInput.Temperature, 0, 2, "temperature"),
         setInt(&chat.MaxTokens, settingsInput.MaxTokens, 0, 8000, "max_tokens"),
-        setInt(&chat.ContextSize, settingsInput.ContextSize, 2000, 200000, "context_size"),
+        setInt(&chat.ContextSize, settingsInput.ContextSize, 2000, MaxContextSize, "context_size"),
         setFloat(&chat.TopP, settingsInput.TopP, 0, 1, "top_p"),
         setInt(&chat.TopK, settingsInput.TopK, 0, 500, "top_k"),
         setFloat(&chat.RepetitionPenalty, settingsInput.RepetitionPenalty, 1, 2, "repetition_penalty"),
@@ -250,40 +252,15 @@ func (service *ChatService) UpdateSettings(ctx context.Context, userID int64, ch
         chat.WebTools = *settingsInput.WebTools
     }
 
+    if settingsInput.AutoMemory != nil {
+        chat.AutoMemory = *settingsInput.AutoMemory
+    }
+
     if err := service.Chats.Update(ctx, &chat); err != nil {
         return model.Chat{}, err
     }
 
     return chat, nil
-}
-
-func (service *ChatService) SaveMemory(ctx context.Context, userID int64, chatID string, summary string, facts []string) error {
-    if _, err := service.owned(ctx, userID, chatID); err != nil {
-        return err
-    }
-
-    entries := make([]model.MemoryEntry, 0, len(facts))
-    for _, fact := range facts {
-        if fact = strings.TrimSpace(fact); fact != "" {
-            entries = append(entries, model.MemoryEntry{Content: fact})
-        }
-    }
-
-    return service.Transactions.Run(ctx, func(repositories *repository.Registry) error {
-        if err := repositories.Chat.UpdateMemorySummary(ctx, chatID, strings.TrimSpace(summary)); err != nil {
-            return err
-        }
-
-        if err := repositories.Chat.DeleteMemories(ctx, chatID); err != nil {
-            return err
-        }
-
-        for index := range entries {
-            entries[index].ChatID = chatID
-        }
-
-        return repositories.Chat.CreateMemories(ctx, entries)
-    })
 }
 
 func (service *ChatService) Preview(ctx context.Context, userID int64, chatID string) (BuiltPrompt, error) {
@@ -450,7 +427,7 @@ func (service *ChatService) generate(ctx context.Context, chat model.Chat, event
     }
 
     saveCtx := context.WithoutCancel(ctx)
-    version := model.Swipe{Content: strings.TrimSpace(result.Text), Reasoning: strings.TrimSpace(result.Reasoning), Truncated: result.Truncated, Tools: result.Activities}
+    version := model.Swipe{Content: strings.TrimSpace(result.Text), Reasoning: strings.TrimSpace(result.Reasoning), Truncated: result.Truncated, Tools: result.Activities, Usage: result.Usage}
 
     switch {
     case mode == modeContinue:
@@ -461,6 +438,7 @@ func (service *ChatService) generate(ctx context.Context, chat model.Chat, event
         }
 
         swipe.Truncated = result.Truncated
+        swipe.Usage = swipe.Usage.Add(result.Usage)
         last.SetCurrent(swipe)
         if err := service.updateMessage(saveCtx, &last); err != nil {
             return model.ChatMessage{}, fmt.Errorf("save continuation: %w", err)
@@ -476,7 +454,7 @@ func (service *ChatService) generate(ctx context.Context, chat model.Chat, event
         return last, nil
     }
 
-    reply := model.ChatMessage{ChatID: chat.ID, Role: model.RoleAssistant, Content: version.Content, Reasoning: version.Reasoning, Truncated: version.Truncated, Tools: version.Tools}
+    reply := model.ChatMessage{ChatID: chat.ID, Role: model.RoleAssistant, Content: version.Content, Reasoning: version.Reasoning, Truncated: version.Truncated, Tools: version.Tools, Usage: version.Usage}
     if err := service.addMessage(saveCtx, &reply); err != nil {
         return model.ChatMessage{}, fmt.Errorf("save reply: %w", err)
     }
@@ -586,16 +564,27 @@ func (service *ChatService) promptInput(ctx context.Context, chat model.Chat) (P
         return PromptInput{}, err
     }
 
-    for _, memory := range mem {
-        input.MemoryFacts = append(input.MemoryFacts, memory.Content)
-    }
-
     msgs, err := service.Chats.Messages(ctx, chat.ID)
     if err != nil {
         return PromptInput{}, err
     }
 
+    positions := messagePositions(msgs)
+    for _, memory := range mem {
+        if memory.Kind == model.MemoryChapter {
+            input.MemoryChapters = append(input.MemoryChapters, MemoryChapter{Range: chapterRange(memory, positions), Content: memory.Content})
+            continue
+        }
+
+        input.MemoryFacts = append(input.MemoryFacts, memory.Content)
+    }
+
     for _, message := range msgs {
+        if message.ID <= chat.CompactedUntil {
+            input.CoveredMessages++
+            continue
+        }
+
         input.History = append(input.History, HistoryMessage{Role: message.Role, Content: message.Content, Images: message.Images})
     }
 

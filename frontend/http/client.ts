@@ -7,6 +7,9 @@ import type {
     CharacterChats,
     ChatDetail,
     ChatMessage,
+    ChatTotals,
+    MemoryInput,
+    MemoryState,
     LLMProbe,
     Script,
     ScriptInput,
@@ -102,7 +105,7 @@ export type StreamHandlers = {
     onDelta: (text: string) => void;
     onReasoning?: (text: string) => void;
     onTool?: (activity: ToolActivity) => void;
-    onDone?: (message: ChatMessage) => void;
+    onDone?: (message: ChatMessage, memoryDue: boolean, totals: ChatTotals | null) => void;
     onError?: (message: string, code: string) => void;
 };
 
@@ -143,7 +146,7 @@ const stream = async (path: string, body: unknown, handlers: StreamHandlers, sig
             if (event === 'delta') handlers.onDelta(parsed.text);
             else if (event === 'reasoning') handlers.onReasoning?.(parsed.text);
             else if (event === 'tool') handlers.onTool?.(parsed);
-            else if (event === 'done') handlers.onDone?.(parsed.message);
+            else if (event === 'done') handlers.onDone?.(parsed.message, Boolean(parsed.memory_due), parsed.totals ?? null);
             else if (event === 'error') handlers.onError?.(parsed.message, parsed.code ?? '');
         }
     }
@@ -201,7 +204,8 @@ const api = {
         request<Chat>('POST', '/chats', { character_id: characterId, greeting_index: greetingIndex, persona_id: personaId }),
     chat: (id: string) => request<ChatDetail>('GET', `/chats/${id}`),
     updateChatSettings: (id: string, patch: Partial<Chat>) => request<Chat>('PATCH', `/chats/${id}/settings`, patch),
-    saveMemory: (id: string, summary: string, facts: string[]) => request<null>('PUT', `/chats/${id}/memory`, { summary, facts }),
+    saveMemory: (id: string, input: MemoryInput) => request<MemoryState>('PUT', `/chats/${id}/memory`, input),
+    compactMemory: (id: string, force = false) => request<MemoryState>('POST', `/chats/${id}/memory/compact`, { force }),
     promptPreview: (id: string) => request<PromptPreview>('GET', `/chats/${id}/prompt-preview`),
     sendMessage: (id: string, content: string, images: string[], handlers: StreamHandlers, signal?: AbortSignal) =>
         stream(`/chats/${id}/messages`, { content, images }, handlers, signal),

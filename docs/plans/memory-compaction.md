@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.2 |
-| **Status** | Draft — waiting for owner approval |
+| **Version** | 1.6 |
+| **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
@@ -12,6 +12,10 @@
 | 1.0 | 2026-12-21 | Initial plan: auto summary every 20 messages into chapters, chapters merged into a story so far, auto facts, all layers editable and used in the prompt; context size cap raised to 1,000,000 with a warning |
 | 1.1 | 2026-12-21 | Review fixes. Feature Description: compaction reads each message's selected swipe, replaces images with `[image]`, and drops reasoning and tool cards; the `done` handler in `client.ts` passes `memory_due` to the room |
 | 1.2 | 2026-12-21 | Scope: token usage added (title, Problem Statement 5–6, Definition of Done "Token usage", Feature Description, Impacted Files, Code Shape, UI/UX, Verification). Context size: DeepSeek V4 supports 1M, so the warning wording no longer implies 1M is unusual. Migration 010 also adds `chat_messages.usage` and `chats.memory_usage` |
+| 1.3 | 2026-12-21 | Approved. Code Shape: `Reply`/`Regenerate`/`Continue` keep their return type; the handler asks `ChatService.MemoryDue` before writing `done` (smaller change, same behaviour); `ReplyOutcome` dropped |
+| 1.4 | 2026-12-21 | Code Shape: `MemoryDue` becomes `AfterReply`, which loads the messages once and returns `memory_due` and the chat totals; the `done` event carries both, so the usage bar updates without another request. `auto_memory` is saved through `PATCH /chats/:id/settings` like `web_tools`, not through the memory body. Context length control: preset stops (8k–1M) instead of a 4k-step slider |
+| 1.5 | 2026-12-21 | Implemented. Code Shape: `Compact` takes at most 20 messages per call and the web app repeats it while `memory_due` stays true (up to 6 calls), so chats older than this feature catch up; `UpdateSettings` no longer writes `compacted_until`, `memory_usage` or `memory_summary` (a settings save cannot rewind a compaction); `UpdateMessage` also writes `tools` and `usage`. Verification Plan: results recorded |
+| 1.6 | 2026-12-21 | Status: Done. Results: migration 010 applied on Neon main after owner approval (4 existing chats, all with Auto summary on), then deployed |
 
 ## Problem Statement
 
@@ -202,13 +206,11 @@ for _, message := range msgs {
 input.MemoryChapters, input.MemoryFacts = layersFrom(memories, positions)
 ```
 
-`Reply` / `Regenerate` / `Continue` return value
+`Reply` / `Regenerate` / `Continue` keep `(model.ChatMessage, error)`. The
+handler calls the new `MemoryDue` before it writes `done`:
 
 ```go
-// Before
-(model.ChatMessage, error)
-// After
-(ReplyOutcome, error) // ReplyOutcome{Message model.ChatMessage; MemoryDue bool}
+func (service *ChatService) AfterReply(ctx context.Context, userID int64, chatID string) (bool, ChatTotals) // memory due and chat totals; false and zero on error (logged).
 ```
 
 ### New
@@ -359,3 +361,22 @@ flowchart TD
 - Playwright: the bar fills from a reply's usage and opens the sheet at 390 px.
 - Live: one compaction and one reply's usage with the owner's Command Code
   profile in production (does Command Code send usage? If not, `≈` shows).
+
+### Results (1.5)
+
+- Unit: `memory_compactor_test.go` (due rule, JSON / fenced / plain parsing,
+  totals over swipes, Memory layout), `reply_graph_test.go` (provider usage,
+  two tool rounds summed with the last input as context, estimate without
+  usage). Live (local Postgres, fake provider): oldest 20 summarized and 20
+  kept raw, covered messages left out of the prompt, two concurrent calls
+  write one chapter, force below 40, refusal with only 20 left, merge keeps
+  the edited story and the 4 oldest chapters, provider error saves nothing,
+  saving keeps chapter ranges and rejects forged chapter ids. All Go tests pass.
+- Local API and Playwright (390 / 1280): the 41st message's reply sent
+  `memory_due`; the web app compacted in the background (pill showed
+  "summarizing…"), the Memory tab showed `Messages 1–20` and an `auto` fact;
+  editing that fact turned it into `user`; the bar showed the provider's
+  numbers (`41.2K / 32K · 100%`, cached 38,912) and `≈` before the first
+  reply; choosing 1M showed the warning and saved `context_size = 1000000`.
+  Earlier tours (menu, lore, settings-in-chat) still pass.
+- Migration 010 applied locally, on the Neon test branch, and on Neon main after owner approval.

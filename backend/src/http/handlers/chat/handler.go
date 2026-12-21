@@ -1,6 +1,7 @@
 package chathandler
 
 import (
+    "context"
     "encoding/json"
     "errors"
     "fmt"
@@ -122,29 +123,52 @@ func UpdateSettings(ginContext *gin.Context) {
     response.OK(ginContext, "saved", updated)
 }
 
-type memoryRequest struct {
-    Summary string `json:"summary"`
-    Facts []string `json:"facts"`
-}
-
 func SaveMemory(ginContext *gin.Context) {
     id, ok := chatID(ginContext)
     if !ok {
         return
     }
 
-    var body memoryRequest
+    var body chat.MemoryInput
     if err := ginContext.ShouldBindJSON(&body); err != nil {
         response.BadRequest(ginContext, err.Error())
         return
     }
 
-    if err := chatService.SaveMemory(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Summary, body.Facts); err != nil {
+    state, err := chatService.SaveMemory(ginContext.Request.Context(), middleware.UserID(ginContext), id, body)
+    if err != nil {
         response.FromError(ginContext, "chats.memory", err)
         return
     }
 
-    response.OK(ginContext, "saved", nil)
+    response.OK(ginContext, "saved", state)
+}
+
+type compactRequest struct {
+    Force bool `json:"force"`
+}
+
+func CompactMemory(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    var body compactRequest
+    if ginContext.Request.ContentLength > 0 {
+        if err := ginContext.ShouldBindJSON(&body); err != nil {
+            response.BadRequest(ginContext, err.Error())
+            return
+        }
+    }
+
+    state, err := chatService.Compact(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Force)
+    if err != nil {
+        response.FromError(ginContext, "chats.compact", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", state)
 }
 
 func Preview(ginContext *gin.Context) {
@@ -309,5 +333,6 @@ func stream(ginContext *gin.Context, run func(chat.ReplyEvents) (model.ChatMessa
         return
     }
 
-    _ = send("done", gin.H{"message": message})
+    memoryDue, totals := chatService.AfterReply(context.WithoutCancel(ginContext.Request.Context()), middleware.UserID(ginContext), ginContext.Param("id"))
+    _ = send("done", gin.H{"message": message, "memory_due": memoryDue, "totals": totals})
 }

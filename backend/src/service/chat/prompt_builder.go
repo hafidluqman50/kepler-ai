@@ -27,6 +27,11 @@ const (
     ImagePlaceholder = "[image]"
 )
 
+type MemoryChapter struct {
+    Range string
+    Content string
+}
+
 type PromptMessage struct {
     Role string `json:"role"`
     Content string `json:"content"`
@@ -78,7 +83,9 @@ type PromptInput struct {
     PersonaText string
     Lore []LoreEntry
     MemorySummary string
+    MemoryChapters []MemoryChapter
     MemoryFacts []string
+    CoveredMessages int
     History []HistoryMessage
     AuthorNote string
     AuthorNoteDepth int
@@ -117,6 +124,7 @@ type BuiltPrompt struct {
     Sections []PromptSection `json:"sections"`
     TotalTokens int `json:"total_tokens"`
     DroppedMessages int `json:"dropped_messages"`
+    CoveredMessages int `json:"covered_messages"`
     ActiveLore []string `json:"active_lore"`
     Lore []LoreReport `json:"lore"`
     Scripts []ScriptReport `json:"scripts"`
@@ -208,14 +216,17 @@ func Build(input PromptInput) BuiltPrompt {
 
     loreText := joinLore(activation.placed(model.LoreWorld))
 
-    var memory strings.Builder
-    memory.WriteString(strings.TrimSpace(input.MemorySummary))
-    for _, memoryFact := range input.MemoryFacts {
-        if memory.Len() > 0 {
-            memory.WriteString("\n")
+    var chapters, facts []string
+    for _, chapter := range input.MemoryChapters {
+        if content := strings.TrimSpace(chapter.Content); content != "" {
+            chapters = append(chapters, "["+chapter.Range+"] "+content)
         }
+    }
 
-        memory.WriteString("- " + strings.TrimSpace(memoryFact))
+    for _, memoryFact := range input.MemoryFacts {
+        if memoryFact = strings.TrimSpace(memoryFact); memoryFact != "" {
+            facts = append(facts, "- "+memoryFact)
+        }
     }
 
     examples := strings.Join(splitExamples(input.ExampleDialogue), "\n\n---\n\n")
@@ -226,7 +237,9 @@ func Build(input PromptInput) BuiltPrompt {
         {"scenario", "Scenario", input.Scenario},
         {"persona", "About " + user, input.PersonaText},
         {"lorebook", "World info", loreText},
-        {"memory", "Memory", memory.String()},
+        {"memory_story", "Story so far", strings.TrimSpace(input.MemorySummary)},
+        {"memory_chapters", "Chapters (earlier messages, summarized)", strings.Join(chapters, "\n\n")},
+        {"memory_facts", "Facts to remember", strings.Join(facts, "\n")},
         {"example_dialogue", "Example dialogue (style reference, not part of the story)", examples},
     }
 
@@ -388,6 +401,7 @@ func Build(input PromptInput) BuiltPrompt {
         Sections: sections,
         TotalTokens: used,
         DroppedMessages: keepFrom,
+        CoveredMessages: input.CoveredMessages,
         ActiveLore: loreNames,
         Lore: activation.Reports,
         Scripts: reports,

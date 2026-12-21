@@ -64,6 +64,7 @@ type ReplyResult struct {
     Reasoning string
     Truncated bool
     Activities model.ToolActivities
+    Usage model.TokenUsage
 }
 
 // Tier: per-request.
@@ -75,6 +76,7 @@ type replyTurn struct {
     reasoning strings.Builder
     truncated bool
     activities model.ToolActivities
+    usage model.TokenUsage
 }
 
 // Tier: per-process, compiled once on first reply.
@@ -95,7 +97,7 @@ func RunReply(ctx context.Context, run ReplyRun) (ReplyResult, error) {
         return ReplyResult{}, providerError(err)
     }
 
-    return ReplyResult{Text: turn.text.String(), Reasoning: turn.reasoning.String(), Truncated: turn.truncated, Activities: turn.activities}, nil
+    return ReplyResult{Text: turn.text.String(), Reasoning: turn.reasoning.String(), Truncated: turn.truncated, Activities: turn.activities, Usage: turn.usage}, nil
 }
 
 func buildReplyGraph(ctx context.Context) (compose.Runnable[*replyTurn, *replyTurn], error) {
@@ -141,6 +143,8 @@ func modelNode(ctx context.Context, turn *replyTurn) (*replyTurn, error) {
     }
 
     defer stream.Close()
+    reasoningBefore := turn.reasoning.Len()
+    var reported *schema.TokenUsage
     splitter := thinkSplitter{}
     var chunks []*schema.Message
     roundText := strings.Builder{}
@@ -157,6 +161,10 @@ func modelNode(ctx context.Context, turn *replyTurn) (*replyTurn, error) {
         chunks = append(chunks, chunk)
         if chunk.ResponseMeta != nil && chunk.ResponseMeta.FinishReason == "length" {
             turn.truncated = true
+        }
+
+        if chunk.ResponseMeta != nil && chunk.ResponseMeta.Usage != nil {
+            reported = chunk.ResponseMeta.Usage
         }
 
         delta := splitter.feed(chunk.Content)
@@ -180,9 +188,36 @@ func modelNode(ctx context.Context, turn *replyTurn) (*replyTurn, error) {
         message = concatenated
     }
 
+    roundReasoning := turn.reasoning.String()[reasoningBefore:]
+    turn.usage = turn.usage.Add(RoundUsage(reported, turn.messages, roundText.String()+roundReasoning, message.ToolCalls))
     message.Content, message.ReasoningContent = roundText.String(), ""
     turn.messages = append(turn.messages, message)
     return turn, nil
+}
+
+func RoundUsage(reported *schema.TokenUsage, sent []*schema.Message, written string, calls []schema.ToolCall) model.TokenUsage {
+    if reported != nil && (reported.PromptTokens > 0 || reported.CompletionTokens > 0) {
+        return model.TokenUsage{
+            Input: reported.PromptTokens, Cached: reported.PromptTokenDetails.CachedTokens,
+            Output: reported.CompletionTokens, Reasoning: reported.CompletionTokensDetails.ReasoningTokens,
+            Context: reported.PromptTokens,
+        }
+    }
+
+    input := 0
+    for _, message := range sent {
+        input += EstimateTokens(message.Content) + len(message.UserInputMultiContent)*ImageTokens
+        for _, call := range message.ToolCalls {
+            input += EstimateTokens(call.Function.Arguments)
+        }
+    }
+
+    output := EstimateTokens(written)
+    for _, call := range calls {
+        output += EstimateTokens(call.Function.Arguments)
+    }
+
+    return model.TokenUsage{Input: input, Output: output, Context: input, Estimated: true}
 }
 
 func (turn *replyTurn) emit(delta Delta, roundText *strings.Builder) error {

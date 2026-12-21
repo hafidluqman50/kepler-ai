@@ -1,18 +1,27 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PromptsPanel } from '@/components/settings/PromptsPanel';
 import { ProxyPanel } from '@/components/settings/ProxyPanel';
 import { api } from '@/http/client';
-import type { Chat, LLMProfile, MemoryEntry, Prompt, PromptPreview, ReasoningLevel } from '@/http/types';
+import type { Chat, LLMProfile, MemoryInput, MemoryState, Prompt, PromptPreview, ReasoningLevel } from '@/http/types';
 
 import { cva } from 'class-variance-authority';
+
+const stopStyle = cva('h-9 rounded-full font-mono text-xs', {
+    variants: { active: { true: 'bg-primary text-on-primary', false: 'bg-surface-control text-ink-soft hover:text-ink' } },
+});
+
+const sourceStyle = cva('mt-2.5 w-11 shrink-0 rounded-md px-1.5 py-0.5 text-center font-mono text-[10px]', {
+    variants: { auto: { true: 'bg-tag-green text-accent-green', false: 'bg-surface-control text-ink-muted' } },
+});
 
 const loreRowStyle = cva('flex items-center gap-3 rounded-[14px] bg-surface-plan px-3 py-2 text-sm', {
     variants: { dropped: { true: 'opacity-50', false: '' } },
@@ -34,9 +43,10 @@ type SettingsTab = 'gen' | 'mem' | 'prompt' | 'proxy' | 'prompts';
 interface ChatSettingsSheetProps {
     onClose: () => void;
     chat: Chat;
-    memory: MemoryEntry[];
+    memory: MemoryState | null;
     onPatch: (patch: Partial<Chat>) => Promise<void>;
-    onSaveMemory: (summary: string, facts: string[]) => Promise<void>;
+    onSaveMemory: (input: MemoryInput) => Promise<void>;
+    onSummarize: () => Promise<MemoryState>;
     initialTab?: SettingsTab;
 }
 
@@ -59,16 +69,19 @@ const sliders: { key: keyof Chat; label: string; min: number; max: number; step:
         hint: '0 lets the model decide the length.',
         fmt: (value) => (value === 0 ? 'Auto' : value.toLocaleString('en-US')),
     },
-    {
-        key: 'context_size',
-        label: 'Context length',
-        min: 4000,
-        max: 128000,
-        step: 4000,
-        hint: 'How much history the AI reads. The oldest messages are dropped first.',
-        fmt: (value) => value.toLocaleString('en-US'),
-    },
 ];
+const contextStops = [8000, 16000, 32000, 64000, 128000, 256000, 512000, 1000000];
+const LARGE_CONTEXT = 128000;
+const compactTokens = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+type ChapterDraft = { id: number; content: string; range?: string };
+type FactDraft = { content: string; source: 'user' | 'auto' };
+
+const chaptersOf = (memory: MemoryState | null): ChapterDraft[] =>
+    (memory?.entries ?? []).filter((entry) => entry.kind === 'chapter').map(({ id, content, range }) => ({ id, content, range }));
+const factsOf = (memory: MemoryState | null): FactDraft[] =>
+    (memory?.entries ?? []).filter((entry) => entry.kind === 'fact').map(({ content, source }) => ({ content, source }));
+
 const advanced: typeof sliders = [
     { key: 'top_p', label: 'Top P', min: 0, max: 1, step: 0.01, hint: '', fmt: (value) => value.toFixed(2) },
     { key: 'top_k', label: 'Top K', min: 0, max: 100, step: 1, hint: '' },
@@ -76,10 +89,14 @@ const advanced: typeof sliders = [
     { key: 'frequency_penalty', label: 'Freq. penalty', min: 0, max: 2, step: 0.05, hint: '', fmt: (value) => value.toFixed(2) },
 ];
 
-const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initialTab = 'gen' }: ChatSettingsSheetProps) => {
+const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSummarize, initialTab = 'gen' }: ChatSettingsSheetProps) => {
     const [local, setLocal] = useState(chat);
-    const [summary, setSummary] = useState(chat.memory_summary);
-    const [facts, setFacts] = useState(memory.map((entry) => entry.content));
+    const [story, setStory] = useState(memory?.story ?? chat.memory_summary);
+    const [chapters, setChapters] = useState<ChapterDraft[]>(chaptersOf(memory));
+    const [facts, setFacts] = useState<FactDraft[]>(factsOf(memory));
+    const [covered, setCovered] = useState(memory?.covered_messages ?? 0);
+    const [summarizing, setSummarizing] = useState(false);
+    const [memoryNote, setMemoryNote] = useState<string | null>(null);
     const [preview, setPreview] = useState<PromptPreview | null>(null);
     const [saving, setSaving] = useState(false);
     const [proxies, setProxies] = useState<LLMProfile[] | null>(null);
@@ -137,11 +154,32 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
 
     async function save() {
         setSaving(true);
-        const { temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note, reasoning } = local;
-        await onPatch({ temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note, reasoning });
-        await onSaveMemory(summary, facts);
+        const { temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note, reasoning, auto_memory } = local;
+        await onPatch({ temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note, reasoning, auto_memory });
+        await onSaveMemory({
+            story,
+            chapters: chapters.map(({ id, content }) => ({ id, content })),
+            facts: facts.filter((fact) => fact.content.trim()),
+        });
         setSaving(false);
         onClose();
+    }
+
+    async function summarizeNow() {
+        setSummarizing(true);
+        setMemoryNote(null);
+        try {
+            const state = await onSummarize();
+            setStory(state.story);
+            setChapters(chaptersOf(state));
+            setFacts(factsOf(state));
+            setCovered(state.covered_messages);
+            setMemoryNote('Summarized. Unsaved edits on this tab were replaced.');
+        } catch (failure) {
+            setMemoryNote(failure instanceof Error ? failure.message : 'Summary failed.');
+        } finally {
+            setSummarizing(false);
+        }
     }
 
     const row = (setting: (typeof sliders)[number], compact = false) => {
@@ -265,6 +303,39 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
                             </div>
                             {sliders.map((setting) => row(setting))}
                             <div className="flex flex-col gap-2">
+                                <div className="flex items-center justify-between">
+                                    <span id="l-context" className="text-sm font-medium">
+                                        Context length
+                                    </span>
+                                    <span className="rounded-md bg-surface-control px-2 py-0.5 font-mono text-xs text-ink-soft">
+                                        {local.context_size.toLocaleString('en-US')}
+                                    </span>
+                                </div>
+                                <div role="radiogroup" aria-labelledby="l-context" className="grid grid-cols-4 gap-1.5">
+                                    {contextStops.map((stop) => (
+                                        <button
+                                            key={stop}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={local.context_size === stop}
+                                            onClick={() => setLocal({ ...local, context_size: stop })}
+                                            className={stopStyle({ active: local.context_size === stop })}
+                                        >
+                                            {compactTokens.format(stop)}
+                                        </button>
+                                    ))}
+                                </div>
+                                <span className="text-xs text-ink-muted">
+                                    How much the AI reads per reply. With Auto summary on, older messages become chapters before they would be dropped.
+                                </span>
+                                {local.context_size > LARGE_CONTEXT && (
+                                    <span className="text-xs text-accent-pink">
+                                        Every reply resends up to this many tokens. Check that your model supports it; long prompts cost more and their middle
+                                        is followed less closely.
+                                    </span>
+                                )}
+                            </div>
+                            <div className="flex flex-col gap-2">
                                 <Label htmlFor="an">Author’s note</Label>
                                 <Textarea
                                     id="an"
@@ -279,35 +350,103 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
                                 <div className="mt-4 flex flex-col gap-3">{advanced.map((setting) => row(setting, true))}</div>
                             </details>
                         </TabsContent>
-                        <TabsContent value="mem" className="flex flex-col gap-4">
-                            <div className="flex flex-col gap-2">
-                                <Label htmlFor="sum">Chat summary</Label>
-                                <Textarea id="sum" rows={4} value={summary} onChange={(event) => setSummary(event.target.value)} />
-                                <span className="text-xs text-ink-muted">Always sent to the AI. Edit it if something is wrong.</span>
-                            </div>
-                            <span className="text-sm font-medium">Memory entries</span>
-                            {facts.map((fact, index) => (
-                                <div key={index} className="flex gap-2">
-                                    <span className="w-16 pt-3 font-mono text-xs text-ink-muted">MEM-{String(index + 1).padStart(3, '0')}</span>
-                                    <Textarea
-                                        rows={2}
-                                        value={fact}
-                                        onChange={(event) => setFacts(facts.map((item, otherIndex) => (otherIndex === index ? event.target.value : item)))}
-                                        className="min-h-0"
-                                    />
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label={`Remove MEM-${index + 1}`}
-                                        onClick={() => setFacts(facts.filter((_, otherIndex) => otherIndex !== index))}
-                                    >
-                                        <X />
-                                    </Button>
+                        <TabsContent value="mem" className="flex flex-col gap-5">
+                            <div className="flex items-center gap-4 rounded-[20px] bg-surface-control p-4">
+                                <div className="flex flex-1 flex-col gap-0.5">
+                                    <Label htmlFor="auto-memory">Auto summary</Label>
+                                    <span className="text-xs text-ink-muted">
+                                        The latest 20 messages stay in full. Every 20 messages after that, the oldest become a chapter.
+                                    </span>
                                 </div>
-                            ))}
-                            <Button variant="outline" onClick={() => setFacts([...facts, ''])}>
-                                Add entry
-                            </Button>
+                                <Switch
+                                    id="auto-memory"
+                                    checked={local.auto_memory}
+                                    onCheckedChange={(checked) => setLocal({ ...local, auto_memory: checked })}
+                                />
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                                <span className="text-xs text-ink-muted">
+                                    {covered > 0 ? `${covered} messages are summarized.` : 'Nothing is summarized yet.'}
+                                </span>
+                                <Button variant="outline" size="sm" onClick={summarizeNow} disabled={summarizing}>
+                                    {summarizing && <Loader2 className="animate-spin" />} Summarize now
+                                </Button>
+                            </div>
+                            {memoryNote && <p className="text-xs text-ink-soft">{memoryNote}</p>}
+
+                            <div className="flex flex-col gap-2">
+                                <Label htmlFor="story">Story so far</Label>
+                                <Textarea id="story" rows={4} value={story} onChange={(event) => setStory(event.target.value)} />
+                                <span className="text-xs text-ink-muted">
+                                    Older chapters are merged here. Always sent to the AI; edit it if something is wrong.
+                                </span>
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <span className="text-sm font-medium">Chapters ({chapters.length})</span>
+                                {chapters.length === 0 && <span className="text-xs text-ink-muted">Chapters appear after the first summary.</span>}
+                                {chapters.map((chapter, index) => (
+                                    <div key={chapter.id} className="flex flex-col gap-1.5 rounded-[16px] bg-surface-control p-3">
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-mono text-xs text-ink-muted">{chapter.range ?? 'Earlier messages'}</span>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                aria-label={`Remove ${chapter.range ?? 'chapter'}`}
+                                                onClick={() => setChapters(chapters.filter((_, otherIndex) => otherIndex !== index))}
+                                            >
+                                                <X />
+                                            </Button>
+                                        </div>
+                                        <Textarea
+                                            rows={3}
+                                            aria-label={chapter.range ?? 'Chapter'}
+                                            value={chapter.content}
+                                            onChange={(event) =>
+                                                setChapters(
+                                                    chapters.map((item, otherIndex) =>
+                                                        otherIndex === index ? { ...item, content: event.target.value } : item,
+                                                    ),
+                                                )
+                                            }
+                                            className="min-h-0"
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="flex flex-col gap-2">
+                                <span className="text-sm font-medium">Facts</span>
+                                {facts.map((fact, index) => (
+                                    <div key={index} className="flex items-start gap-2">
+                                        <span className={sourceStyle({ auto: fact.source === 'auto' })}>{fact.source}</span>
+                                        <Textarea
+                                            rows={2}
+                                            aria-label={`Fact ${index + 1}`}
+                                            value={fact.content}
+                                            onChange={(event) =>
+                                                setFacts(
+                                                    facts.map((item, otherIndex) =>
+                                                        otherIndex === index ? { content: event.target.value, source: 'user' } : item,
+                                                    ),
+                                                )
+                                            }
+                                            className="min-h-0"
+                                        />
+                                        <Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            aria-label={`Remove fact ${index + 1}`}
+                                            onClick={() => setFacts(facts.filter((_, otherIndex) => otherIndex !== index))}
+                                        >
+                                            <X />
+                                        </Button>
+                                    </div>
+                                ))}
+                                <Button variant="outline" onClick={() => setFacts([...facts, { content: '', source: 'user' }])}>
+                                    Add fact
+                                </Button>
+                            </div>
                         </TabsContent>
                         <TabsContent value="prompt" className="flex flex-col gap-3">
                             {!preview ? (

@@ -1,0 +1,313 @@
+package chat_test
+
+import (
+    "context"
+    "encoding/json"
+    "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/model"
+    "github.com/hafidluqman50/keplerai-backend/src/repository"
+    "github.com/hafidluqman50/keplerai-backend/src/service/chat"
+    "net/http"
+    "net/http/httptest"
+    "os"
+    "strings"
+    "sync"
+    "testing"
+    "time"
+
+    "github.com/cloudwego/eino-ext/components/model/openai"
+    "gorm.io/driver/postgres"
+    "gorm.io/gorm"
+)
+
+type summaryProvider struct {
+    mutex sync.Mutex
+    requests []string
+    replies []string
+    fail bool
+    delay time.Duration
+}
+
+func (provider *summaryProvider) ServeHTTP(responseWriter http.ResponseWriter, request *http.Request) {
+    var body struct {
+        Messages []struct {
+            Content string `json:"content"`
+        } `json:"messages"`
+    }
+
+    _ = json.NewDecoder(request.Body).Decode(&body)
+    provider.mutex.Lock()
+    sent := ""
+    if len(body.Messages) > 1 {
+        sent = body.Messages[1].Content
+    }
+
+    provider.requests = append(provider.requests, sent)
+    reply := `{"chapter":"Raka and Mira talked at the gate.","facts":["Raka owes Mira a ring","raka owes mira a ring"]}`
+    if strings.HasPrefix(sent, "Existing story so far") {
+        reply = `{"story":"Merged story."}`
+    }
+
+    if index := len(provider.requests) - 1; index < len(provider.replies) {
+        reply = provider.replies[index]
+    }
+
+    fail, delay := provider.fail, provider.delay
+    provider.mutex.Unlock()
+    time.Sleep(delay)
+    if fail {
+        http.Error(responseWriter, `{"error":{"message":"upstream down"}}`, http.StatusBadGateway)
+        return
+    }
+
+    raw, _ := json.Marshal(reply)
+    responseWriter.Header().Set("Content-Type", "application/json")
+    fmt.Fprintf(responseWriter, `{"id":"x","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":500,"completion_tokens":60,"total_tokens":560}}`, raw)
+}
+
+type fixedLLM struct{ replyModel chat.ReplyModel }
+
+func (source fixedLLM) Active(context.Context, int64) (chat.ReplyModel, error) {
+    return source.replyModel, nil
+}
+
+type compactionFixture struct {
+    service *chat.ChatService
+    database *gorm.DB
+    provider *summaryProvider
+    user model.User
+    chat model.Chat
+    messages []model.ChatMessage
+}
+
+func newCompactionFixture(t *testing.T, messageCount int) compactionFixture {
+    t.Helper()
+    databaseURL := os.Getenv("TEST_DATABASE_URL")
+    if databaseURL == "" {
+        t.Skip("TEST_DATABASE_URL not set")
+    }
+
+    database, err := gorm.Open(postgres.Open(databaseURL), &gorm.Config{})
+    if err != nil {
+        t.Fatalf("expected a database connection, got %v", err)
+    }
+
+    ctx := context.Background()
+    repositories := repository.NewRegistry(database)
+    stamp := time.Now().UnixNano()
+    user := model.User{Username: fmt.Sprintf("mc_%d", stamp%1_000_000_000), Email: fmt.Sprintf("mc%d@test.local", stamp), PasswordHash: "x", IsAdult: true}
+    if err := repositories.User.Create(ctx, &user); err != nil {
+        t.Fatalf("expected a test user, got %v", err)
+    }
+
+    t.Cleanup(func() { database.Exec("DELETE FROM users WHERE id = ?", user.ID) })
+    character := model.Character{CreatorID: user.ID, Name: "Mira", ContentRating: "limited", Tags: []string{}}
+    if err := database.Create(&character).Error; err != nil {
+        t.Fatalf("expected a character, got %v", err)
+    }
+
+    chatRow := model.Chat{UserID: user.ID, CharacterID: character.ID, Title: "Mira", ContextSize: 32000, MaxTokens: 600, Reasoning: "off", ReplyLength: "medium", AutoMemory: true}
+    if err := repositories.Chat.Create(ctx, &chatRow); err != nil {
+        t.Fatalf("expected a chat, got %v", err)
+    }
+
+    var messages []model.ChatMessage
+    for index := 0; index < messageCount; index++ {
+        message := model.ChatMessage{ChatID: chatRow.ID, Role: model.RoleUser, Content: fmt.Sprintf("message %d", index+1)}
+        if index%2 == 1 {
+            message.Role = model.RoleAssistant
+        }
+
+        if err := repositories.Chat.AddMessage(ctx, &message); err != nil {
+            t.Fatalf("expected a message, got %v", err)
+        }
+
+        messages = append(messages, message)
+    }
+
+    provider := &summaryProvider{}
+    server := httptest.NewServer(provider)
+    t.Cleanup(server.Close)
+    chatModel, err := openai.NewChatModel(ctx, &openai.ChatModelConfig{APIKey: "k", BaseURL: server.URL + "/v1", Model: "m"})
+    if err != nil {
+        t.Fatalf("expected a model, got %v", err)
+    }
+
+    service := &chat.ChatService{
+        Chats: repositories.Chat, Characters: repositories.Character, Personas: repositories.Persona, Scripts: repositories.Script,
+        LLM: fixedLLM{chat.ReplyModel{Model: chatModel}}, Transactions: &repository.Transactions{DB: database},
+    }
+
+    return compactionFixture{service: service, database: database, provider: provider, user: user, chat: chatRow, messages: messages}
+}
+
+func (fixture compactionFixture) entries(t *testing.T, kind string) []model.MemoryEntry {
+    t.Helper()
+    var entries []model.MemoryEntry
+    fixture.database.Where("chat_id = ? AND kind = ?", fixture.chat.ID, kind).Order("position").Find(&entries)
+    return entries
+}
+
+func (fixture compactionFixture) reload(t *testing.T) model.Chat {
+    t.Helper()
+    var row model.Chat
+    fixture.database.Where("id = ?", fixture.chat.ID).First(&row)
+    return row
+}
+
+func TestCompact_SummarizesOldestTwentyAndKeepsTwentyRaw(t *testing.T) {
+    fixture := newCompactionFixture(t, 45)
+    ctx := context.Background()
+    if due, _ := fixture.service.AfterReply(ctx, fixture.user.ID, fixture.chat.ID); !due {
+        t.Fatal("expected compaction due at 45 uncovered messages")
+    }
+
+    state, err := fixture.service.Compact(ctx, fixture.user.ID, fixture.chat.ID, false)
+    if err != nil {
+        t.Fatalf("expected a compaction, got %v", err)
+    }
+
+    chapters, facts := fixture.entries(t, model.MemoryChapter), fixture.entries(t, model.MemoryFact)
+    if len(chapters) != 1 || *chapters[0].FromMessage != fixture.messages[0].ID || *chapters[0].ToMessage != fixture.messages[19].ID {
+        t.Fatalf("expected one chapter over messages 1–20, got %+v", chapters)
+    }
+
+    if len(facts) != 1 || facts[0].Source != model.MemoryByAuto {
+        t.Fatalf("expected one deduplicated auto fact, got %+v", facts)
+    }
+
+    row := fixture.reload(t)
+    if row.CompactedUntil != fixture.messages[19].ID || row.MemoryUsage.Calls != 1 || row.MemoryUsage.Input != 500 {
+        t.Fatalf("expected compacted_until and summary usage saved, got %d %+v", row.CompactedUntil, row.MemoryUsage)
+    }
+
+    labelled := false
+    for _, entry := range state.Entries {
+        labelled = labelled || (entry.Kind == model.MemoryChapter && entry.Range == "Messages 1–20")
+    }
+
+    if state.CoveredMessages != 20 || state.MemoryDue || !labelled {
+        t.Fatalf("expected 20 covered, not due, ranges labelled, got %+v", state)
+    }
+
+    request := fixture.provider.requests[0]
+    if !strings.Contains(request, "User: message 1\n") || !strings.Contains(request, "Mira: message 20\n") || strings.Contains(request, "message 21\n") {
+        t.Fatalf("expected messages 1–20 with speaker names, got %q", request)
+    }
+
+    detail, err := fixture.service.Preview(ctx, fixture.user.ID, fixture.chat.ID)
+    if err != nil {
+        t.Fatalf("expected a preview, got %v", err)
+    }
+
+    if detail.CoveredMessages != 20 || strings.Contains(detail.Messages[1].Content, "message 1\n") || !strings.Contains(detail.Messages[0].Content, "Raka and Mira talked at the gate.") {
+        t.Fatalf("expected covered messages left out and the chapter in the system message, got %d", detail.CoveredMessages)
+    }
+}
+
+func TestCompact_ConcurrentCallsWriteOneChapter(t *testing.T) {
+    fixture := newCompactionFixture(t, 40)
+    fixture.provider.delay = 200 * time.Millisecond
+    var group sync.WaitGroup
+    for range 2 {
+        group.Add(1)
+        go func() {
+            defer group.Done()
+            _, _ = fixture.service.Compact(context.Background(), fixture.user.ID, fixture.chat.ID, false)
+        }()
+    }
+
+    group.Wait()
+    if chapters := fixture.entries(t, model.MemoryChapter); len(chapters) != 1 {
+        t.Fatalf("expected one chapter from two concurrent calls, got %d", len(chapters))
+    }
+}
+
+func TestCompact_ForceBelowThresholdAndRefuseWhenNothingToDo(t *testing.T) {
+    fixture := newCompactionFixture(t, 25)
+    ctx := context.Background()
+    if _, err := fixture.service.Compact(ctx, fixture.user.ID, fixture.chat.ID, false); err != nil {
+        t.Fatalf("expected a no-op below 40, got %v", err)
+    }
+
+    if chapters := fixture.entries(t, model.MemoryChapter); len(chapters) != 0 {
+        t.Fatalf("expected no chapter without force, got %d", len(chapters))
+    }
+
+    if _, err := fixture.service.Compact(ctx, fixture.user.ID, fixture.chat.ID, true); err != nil {
+        t.Fatalf("expected a forced compaction, got %v", err)
+    }
+
+    chapters := fixture.entries(t, model.MemoryChapter)
+    if len(chapters) != 1 || *chapters[0].ToMessage != fixture.messages[4].ID {
+        t.Fatalf("expected messages 1–5 compacted, got %+v", chapters)
+    }
+
+    if _, err := fixture.service.Compact(ctx, fixture.user.ID, fixture.chat.ID, true); err == nil {
+        t.Fatal("expected a refusal with only the latest 20 left")
+    }
+}
+
+func TestCompact_MergesOldestChaptersKeepingEditedStory(t *testing.T) {
+    fixture := newCompactionFixture(t, 40)
+    ctx := context.Background()
+    fixture.database.Model(&model.Chat{}).Where("id = ?", fixture.chat.ID).Update("memory_summary", "Edited by the user: Mira hates rain.")
+    for index := 0; index < chat.MaxChapters; index++ {
+        fixture.database.Create(&model.MemoryEntry{ChatID: fixture.chat.ID, Kind: model.MemoryChapter, Source: model.MemoryByAuto, Content: fmt.Sprintf("old chapter %d", index), Position: index})
+    }
+
+    if _, err := fixture.service.Compact(ctx, fixture.user.ID, fixture.chat.ID, false); err != nil {
+        t.Fatalf("expected a compaction, got %v", err)
+    }
+
+    if chapters := fixture.entries(t, model.MemoryChapter); len(chapters) != chat.MaxChapters+1-chat.MergeChapters {
+        t.Fatalf("expected %d chapters after merge, got %d", chat.MaxChapters+1-chat.MergeChapters, len(chapters))
+    }
+
+    merge := fixture.provider.requests[len(fixture.provider.requests)-1]
+    if !strings.Contains(merge, "Edited by the user: Mira hates rain.") || !strings.Contains(merge, "old chapter 0") || strings.Contains(merge, "old chapter 4") {
+        t.Fatalf("expected the edited story and the four oldest chapters, got %q", merge)
+    }
+
+    if row := fixture.reload(t); row.MemorySummary != "Merged story." || row.MemoryUsage.Calls != 2 {
+        t.Fatalf("expected the merged story and two summary calls, got %q %+v", row.MemorySummary, row.MemoryUsage)
+    }
+}
+
+func TestCompact_ProviderErrorChangesNothing(t *testing.T) {
+    fixture := newCompactionFixture(t, 40)
+    fixture.provider.fail = true
+    if _, err := fixture.service.Compact(context.Background(), fixture.user.ID, fixture.chat.ID, false); err == nil {
+        t.Fatal("expected the provider error")
+    }
+
+    if row := fixture.reload(t); row.CompactedUntil != 0 || len(fixture.entries(t, model.MemoryChapter)) != 0 {
+        t.Fatalf("expected nothing saved, got %d", row.CompactedUntil)
+    }
+}
+
+func TestSaveMemory_KeepsChapterRangesAndReplacesFacts(t *testing.T) {
+    fixture := newCompactionFixture(t, 40)
+    ctx := context.Background()
+    if _, err := fixture.service.Compact(ctx, fixture.user.ID, fixture.chat.ID, false); err != nil {
+        t.Fatalf("expected a compaction, got %v", err)
+    }
+
+    chapter := fixture.entries(t, model.MemoryChapter)[0]
+    state, err := fixture.service.SaveMemory(ctx, fixture.user.ID, fixture.chat.ID, chat.MemoryInput{
+        Story: "New story.", Chapters: []chat.ChapterInput{{ID: chapter.ID, Content: "Edited chapter."}, {ID: 999999, Content: "forged"}},
+        Facts: []chat.FactInput{{Content: "User fact", Source: "user"}},
+    })
+    if err != nil {
+        t.Fatalf("expected a save, got %v", err)
+    }
+
+    saved := fixture.entries(t, model.MemoryChapter)
+    if len(saved) != 1 || saved[0].Content != "Edited chapter." || *saved[0].FromMessage != *chapter.FromMessage {
+        t.Fatalf("expected the edited chapter with its range and no forged chapter, got %+v", saved)
+    }
+
+    if facts := fixture.entries(t, model.MemoryFact); len(facts) != 1 || facts[0].Content != "User fact" || state.Story != "New story." {
+        t.Fatalf("expected facts replaced and the story saved, got %+v %q", facts, state.Story)
+    }
+}
