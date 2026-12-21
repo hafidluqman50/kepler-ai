@@ -11,11 +11,15 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { api, ApiError } from '@/http/client';
-import type { Script, ScriptEntry, ScriptInput, ScriptKind, ScriptMessage, ScriptRunOutput } from '@/http/types';
+import type { LorePlacement, Script, ScriptEntry, ScriptInput, ScriptKind, ScriptMessage, ScriptRunOutput } from '@/http/types';
 import { ImageField } from '@/components/media/ImageField';
 import { scriptStarter, scriptThemes, themeGradient, themeOf } from '@/lib/scripts';
 import { estimateTokens } from '@/lib/utils';
 import { cva } from 'class-variance-authority';
+
+const placementOptionStyle = cva('h-10 rounded-full text-sm', {
+    variants: { active: { true: 'bg-primary text-on-primary', false: 'text-ink-muted hover:text-ink' } },
+});
 
 const kindOptionStyle = cva('flex items-center gap-4 rounded-[20px] border p-4 text-left', {
     variants: { active: { true: 'border-ink bg-surface-control', false: 'border-hairline-soft hover:bg-surface-plan' } },
@@ -61,6 +65,8 @@ const ScriptEditor = ({ script }: { script?: Script }) => {
     const [imageUrl, setImageUrl] = useState(script?.image_url ?? '');
     const [depth, setDepth] = useState(script?.message_depth ?? 3);
     const [isPublic, setIsPublic] = useState(script?.is_public ?? false);
+    const [placement, setPlacement] = useState<LorePlacement>(script?.lore_placement ?? 'world');
+    const [insertDepth, setInsertDepth] = useState(script?.insert_depth ?? 2);
     const [entries, setEntries] = useState<Entry[]>(() => (script?.entries ?? []).map((entry) => toEntry(entry)));
     const [code, setCode] = useState(script?.code || scriptStarter);
     const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
@@ -83,6 +89,8 @@ const ScriptEditor = ({ script }: { script?: Script }) => {
             description,
             image_url: imageUrl.trim() || null,
             message_depth: depth,
+            lore_placement: placement,
+            insert_depth: insertDepth,
             is_public: isPublic,
             code: kind === 'advanced' ? code : '',
             entries:
@@ -246,6 +254,53 @@ const ScriptEditor = ({ script }: { script?: Script }) => {
                     />
                 </div>
 
+                <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-1">
+                        <span id="l-placement" className="text-sm font-medium">
+                            Where the lore goes
+                        </span>
+                        <span className="text-sm text-ink-muted">
+                            World info sits at the top of the prompt. In the chat puts it close to the latest messages, so the model keeps it in mind in long
+                            chats.
+                        </span>
+                    </div>
+                    <div role="radiogroup" aria-labelledby="l-placement" className="grid grid-cols-2 gap-1 rounded-full bg-surface-control p-1">
+                        {(
+                            [
+                                ['world', 'World info'],
+                                ['chat', 'In the chat'],
+                            ] as const
+                        ).map(([value, label]) => (
+                            <button
+                                key={value}
+                                type="button"
+                                role="radio"
+                                aria-checked={placement === value}
+                                onClick={() => setPlacement(value)}
+                                className={placementOptionStyle({ active: placement === value })}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                    {placement === 'chat' && (
+                        <div className="flex items-center gap-4">
+                            <Label htmlFor="insert-depth" className="flex-1 font-normal text-ink-soft">
+                                Messages from the end (0 is right before the reply)
+                            </Label>
+                            <Input
+                                id="insert-depth"
+                                type="number"
+                                min={0}
+                                max={10}
+                                value={insertDepth}
+                                className="h-12 w-20 text-center text-lg"
+                                onChange={(event) => setInsertDepth(Math.min(10, Math.max(0, Number(event.target.value) || 0)))}
+                            />
+                        </div>
+                    )}
+                </div>
+
                 <div className="flex items-center gap-4 rounded-[20px] bg-surface-plan p-4">
                     <div className="flex flex-1 flex-col gap-0.5">
                         <Label htmlFor="spub">Public</Label>
@@ -260,7 +315,12 @@ const ScriptEditor = ({ script }: { script?: Script }) => {
                             <div className="flex flex-col gap-1">
                                 <h3 className="text-lg font-medium">Entries ({entries.length})</h3>
                                 <p className="text-sm text-ink-muted">
-                                    Entries are only sent to the AI when their keywords come up, which saves tokens. Higher priority goes first.
+                                    Lore is world knowledge the model reads when the story mentions it. Keywords match whole words, and an active entry can
+                                    bring in entries whose keywords it mentions. Higher priority goes first.
+                                </p>
+                                <p className="text-sm text-ink-muted">
+                                    Put the core rules, such as how the power system works, in a few short always-active entries, and details such as each
+                                    technique, clan or place behind keywords. Writing rules belong in your prompt.
                                 </p>
                             </div>
                             <span className="shrink-0 font-mono text-xs text-ink-muted">{tokens} tokens</span>

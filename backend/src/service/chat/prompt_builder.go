@@ -1,9 +1,10 @@
 package chat
 
-// Owns: prompt order, {{char}}/{{user}} replacement, lore activation, author's note, truncation.
+// Owns: prompt order, {{char}}/{{user}} replacement, lore placement, author's note, truncation.
 // Does not own: any I/O.
 
 import (
+    "github.com/hafidluqman50/keplerai-backend/src/model"
     "regexp"
     "sort"
     "strings"
@@ -47,6 +48,8 @@ type LoreEntry struct {
     Priority int
     Depth int
     Script int
+    Placement string
+    InsertDepth int
 }
 
 type ScriptReport struct {
@@ -115,6 +118,7 @@ type BuiltPrompt struct {
     TotalTokens int `json:"total_tokens"`
     DroppedMessages int `json:"dropped_messages"`
     ActiveLore []string `json:"active_lore"`
+    Lore []LoreReport `json:"lore"`
     Scripts []ScriptReport `json:"scripts"`
 }
 
@@ -136,58 +140,6 @@ func fill(text, char, user string) string {
     return userTag.ReplaceAllString(charTag.ReplaceAllString(text, char), user)
 }
 
-func activeLore(entries []LoreEntry, history []HistoryMessage, scanN int) []LoreEntry {
-    if scanN <= 0 {
-        scanN = 4
-    }
-
-    windows := map[int]string{}
-    window := func(count int) string {
-        if word, ok := windows[count]; ok {
-            return word
-        }
-
-        start := len(history) - count
-        if start < 0 {
-            start = 0
-        }
-
-        var builder strings.Builder
-        for _, message := range history[start:] {
-            builder.WriteString(strings.ToLower(message.Content))
-            builder.WriteByte('\n')
-        }
-
-        windows[count] = builder.String()
-        return windows[count]
-    }
-
-    var output []LoreEntry
-    for _, entry := range entries {
-        if entry.AlwaysActive {
-            output = append(output, entry)
-            continue
-        }
-
-        depth := entry.Depth
-        if depth <= 0 {
-            depth = scanN
-        }
-
-        text := window(depth)
-        for _, key := range entry.Keys {
-            key = strings.ToLower(strings.TrimSpace(key))
-            if key != "" && strings.Contains(text, key) {
-                output = append(output, entry)
-                break
-            }
-        }
-    }
-
-    sort.SliceStable(output, func(index, otherIndex int) bool { return output[index].Priority > output[otherIndex].Priority })
-    return output
-}
-
 var exampleSep = regexp.MustCompile(`(?mi)^\s*(END_OF_DIALOG|<START>)\s*$`)
 
 func splitExamples(text string) []string {
@@ -199,6 +151,23 @@ func splitExamples(text string) []string {
     }
 
     return output
+}
+
+func joinLore(entries []activeEntry) string {
+    if len(entries) == 0 {
+        return ""
+    }
+
+    var builder strings.Builder
+    for _, entry := range entries {
+        if builder.Len() > 0 {
+            builder.WriteString("\n\n")
+        }
+
+        builder.WriteString(entry.Title + ": " + strings.TrimSpace(entry.Content))
+    }
+
+    return builder.String() + "\n\n" + LoreCanon
 }
 
 func section(builder *strings.Builder, title, body string) {
@@ -227,22 +196,17 @@ func Build(input PromptInput) BuiltPrompt {
         promptTitle = "Custom prompt"
     }
 
-    lore := activeLore(input.Lore, input.History, input.LoreScanMessages)
-    var loreText strings.Builder
+    activation := ActivateLore(input.Lore, input.History, input.LoreScanMessages, loreBudget(input))
     var loreNames []string
     reports := append([]ScriptReport(nil), input.Scripts...)
-    for _, entry := range lore {
+    for _, entry := range activation.Kept {
         loreNames = append(loreNames, entry.Title)
         if entry.Script > 0 && entry.Script <= len(reports) {
             reports[entry.Script-1].Active = append(reports[entry.Script-1].Active, entry.Title)
         }
-
-        if loreText.Len() > 0 {
-            loreText.WriteString("\n\n")
-        }
-
-        loreText.WriteString(entry.Title + ": " + strings.TrimSpace(entry.Content))
     }
+
+    loreText := joinLore(activation.placed(model.LoreWorld))
 
     var memory strings.Builder
     memory.WriteString(strings.TrimSpace(input.MemorySummary))
@@ -261,7 +225,7 @@ func Build(input PromptInput) BuiltPrompt {
         {"personality", "Character: " + char, input.Personality},
         {"scenario", "Scenario", input.Scenario},
         {"persona", "About " + user, input.PersonaText},
-        {"lorebook", "World info", loreText.String()},
+        {"lorebook", "World info", loreText},
         {"memory", "Memory", memory.String()},
         {"example_dialogue", "Example dialogue (style reference, not part of the story)", examples},
     }
@@ -322,7 +286,25 @@ func Build(input PromptInput) BuiltPrompt {
         budget = 1 << 30
     }
 
-    fixed := EstimateTokens(system.Content) + EstimateTokens(note)
+    chatLore := map[int]string{}
+    chatLoreTokens := 0
+    for _, entry := range activation.placed(model.LoreChat) {
+        if _, ok := chatLore[entry.InsertDepth]; ok {
+            continue
+        }
+
+        var group []activeEntry
+        for _, candidate := range activation.placed(model.LoreChat) {
+            if candidate.InsertDepth == entry.InsertDepth {
+                group = append(group, candidate)
+            }
+        }
+
+        chatLore[entry.InsertDepth] = "[World info]\n" + fill(joinLore(group), char, user)
+        chatLoreTokens += EstimateTokens(chatLore[entry.InsertDepth])
+    }
+
+    fixed := EstimateTokens(system.Content) + EstimateTokens(note) + chatLoreTokens
     used := fixed
     keepFrom := len(history)
     for historyIndex := len(history) - 1; historyIndex >= 0; historyIndex-- {
@@ -348,16 +330,41 @@ func Build(input PromptInput) BuiltPrompt {
         insertAt = 0
     }
 
-    for keptIndex, message := range kept {
+    loreAt := map[int][]string{}
+    for loreDepth, content := range chatLore {
+        at := len(kept) - loreDepth
+        if at < 0 {
+            at = 0
+        }
+
+        loreAt[at] = append(loreAt[at], content)
+    }
+
+    for at := range loreAt {
+        sort.Strings(loreAt[at])
+    }
+
+    insertBefore := func(keptIndex int) {
+        for _, content := range loreAt[keptIndex] {
+            messages = append(messages, PromptMessage{Role: "system", Content: content})
+        }
+
         if note != "" && keptIndex == insertAt {
             messages = append(messages, PromptMessage{Role: "system", Content: note})
         }
+    }
 
+    for keptIndex, message := range kept {
+        insertBefore(keptIndex)
         messages = append(messages, message)
     }
 
-    if note != "" && insertAt >= len(kept) {
-        messages = append(messages, PromptMessage{Role: "system", Content: note})
+    if insertAt >= len(kept) {
+        insertBefore(len(kept))
+    } else {
+        for _, content := range loreAt[len(kept)] {
+            messages = append(messages, PromptMessage{Role: "system", Content: content})
+        }
     }
 
     if input.Continue {
@@ -367,6 +374,10 @@ func Build(input PromptInput) BuiltPrompt {
 
     historyTokens := used - fixed
     sections = append(sections, PromptSection{Name: "history", Tokens: historyTokens})
+    if chatLoreTokens > 0 {
+        sections = append(sections, PromptSection{Name: "lore_in_chat", Tokens: chatLoreTokens})
+    }
+
     if note != "" {
         sections = append(sections, PromptSection{Name: "author_note", Tokens: EstimateTokens(note)})
     }
@@ -378,6 +389,7 @@ func Build(input PromptInput) BuiltPrompt {
         TotalTokens: used,
         DroppedMessages: keepFrom,
         ActiveLore: loreNames,
+        Lore: activation.Reports,
         Scripts: reports,
     }
 }

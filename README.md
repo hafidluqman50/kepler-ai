@@ -36,7 +36,7 @@ The product surface:
 - **Explore** — browse public characters by tag and rating (Terbatas / Tanpa batas, the latter only for signed-in adults).
 - **Character page** — markdown description with images, multiple greetings, definition (when the creator shows it), and the scripts it uses.
 - **Character editor** — Janitor-style General / Definition tabs, Tavern PNG import, token counts per section, greetings pager, example dialogue.
-- **Scripts** — reusable **lorebooks** (keyword-triggered world entries with message depth and priority) and **advanced** scripts (JavaScript that reshapes the prompt from what was said), attachable to many characters.
+- **Scripts** — reusable **lorebooks** (world knowledge triggered by whole-word keywords, chained to related entries, placed in world info or close to the latest messages) and **advanced** scripts (JavaScript that reshapes the prompt from what was said), attachable to many characters.
 - **Chat** — streamed replies, regenerate, per-chat generation settings, author's note, memory, and a prompt preview that shows exactly what the model receives.
 - **Images in chat** — attach up to 4 photos; they upload only when the message is sent, and vision models (DeepSeek V4.1 Flash, Gemini) read them.
 - **Web tools** — with a Tavily key in Settings → Tools and **Web** on in a chat, the character can search the web and read pages mid-reply, with source cards in the chat.
@@ -74,7 +74,7 @@ sequenceDiagram
   U->>W: send message
   W->>A: POST /chats/:id/messages
   A->>A: load character, persona, memory, history
-  A->>A: lorebook scripts: keys in last N messages
+  A->>A: lorebook scripts: whole-word keys in last N messages, 2 recursion rounds, lore budget
   A->>S: advanced scripts, in order
   S-->>A: personality / scenario / world info
   A->>A: Build(): system + history + author's note, trimmed to context
@@ -99,7 +99,7 @@ sequenceDiagram
 
 | Kind | What it does | Limits |
 |---|---|---|
-| Lorebook | Entries enter the prompt when a key appears in the last *message depth* (1–10) messages, or always; higher priority first | 200 entries, 8,000 chars each |
+| Lorebook | Entries enter the prompt when a key appears as a whole word in the last *message depth* (1–10) messages, when an active entry mentions their key (2 rounds), or always; higher priority first. Placed in World info or *In the chat* 0–10 messages from the end, with a canon line. Lore takes at most a quarter of the context; lower-priority entries are left out first and shown in Prompt preview | 200 entries, 8,000 chars each |
 | Advanced | JavaScript reads `context.chat.last_message(s)`, may change `context.character.personality` / `.scenario`, push `context.world_info` | 20 KB code, 150 ms, no network/files/timers, capped allocations, 4 at a time |
 
 A failing script is skipped and reported in the preview; the reply still goes out. Someone else's private script shows only its name.

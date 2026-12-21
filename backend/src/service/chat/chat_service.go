@@ -622,6 +622,7 @@ func applyScripts(ctx context.Context, input *PromptInput, scripts []model.Scrip
                 input.Lore = append(input.Lore, LoreEntry{
                     Title: entry.Title, Keys: entry.Keys, Content: entry.Content, AlwaysActive: entry.AlwaysActive,
                     Priority: entry.Priority, Depth: script.MessageDepth, Script: index,
+                    Placement: script.LorePlacement, InsertDepth: script.InsertDepth,
                 })
             }
         case model.ScriptAdvanced:
@@ -640,7 +641,10 @@ func applyScripts(ctx context.Context, input *PromptInput, scripts []model.Scrip
                     title = fmt.Sprintf("%s #%d", script.Name, entryIndex+1)
                 }
 
-                input.Lore = append(input.Lore, LoreEntry{Title: title, Content: entry, AlwaysActive: true, Script: index})
+                input.Lore = append(input.Lore, LoreEntry{
+                    Title: title, Content: entry, AlwaysActive: true, Script: index,
+                    Placement: script.LorePlacement, InsertDepth: script.InsertDepth,
+                })
             }
         }
     }

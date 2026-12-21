@@ -14,6 +14,10 @@ import type { Chat, LLMProfile, MemoryEntry, Prompt, PromptPreview, ReasoningLev
 
 import { cva } from 'class-variance-authority';
 
+const loreRowStyle = cva('flex items-center gap-3 rounded-[14px] bg-surface-plan px-3 py-2 text-sm', {
+    variants: { dropped: { true: 'opacity-50', false: '' } },
+});
+
 const reasoningOptionStyle = cva('h-9 rounded-full text-sm', {
     variants: { active: { true: 'bg-primary text-on-primary', false: 'text-ink-muted hover:text-ink' } },
 });
@@ -316,7 +320,6 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
                                     </p>
                                     <p className="font-mono text-xs text-ink-soft">
                                         ~{preview.total_tokens.toLocaleString('en-US')} tokens · {preview.dropped_messages} old messages dropped
-                                        {preview.active_lore?.length ? ` · lore: ${preview.active_lore.join(', ')}` : ''}
                                     </p>
                                     <div className="flex flex-wrap gap-1.5">
                                         {preview.sections.map((section) => (
@@ -325,6 +328,24 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
                                             </span>
                                         ))}
                                     </div>
+                                    {(preview.lore ?? []).length > 0 && (
+                                        <ul className="flex flex-col gap-1.5" aria-label="Lore">
+                                            {preview.lore!.map((entry, index) => (
+                                                <li key={index} className={loreRowStyle({ dropped: Boolean(entry.dropped) })}>
+                                                    <span className="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
+                                                    <span className="max-w-[40%] truncate font-mono text-xs text-ink-muted">{entry.reason}</span>
+                                                    <span className="shrink-0 font-mono text-xs text-ink-muted">
+                                                        {entry.dropped
+                                                            ? 'left out'
+                                                            : `${entry.placement === 'chat' ? `chat · ${entry.insert_depth ?? 0}` : 'world'} · ${entry.tokens}`}
+                                                    </span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                    {(preview.lore ?? []).some((entry) => entry.dropped) && (
+                                        <p className="text-xs text-ink-muted">Left out entries did not fit the lore budget, a quarter of the context.</p>
+                                    )}
                                     {(preview.scripts ?? []).length > 0 && (
                                         <ul className="flex flex-col gap-1.5" aria-label="Scripts that ran">
                                             {preview.scripts!.map((scriptReport, index) => (

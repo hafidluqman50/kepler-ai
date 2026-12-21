@@ -14,6 +14,17 @@ export type ScriptEntry = {
     priority: number;
 };
 
+export type LorePlacement = 'world' | 'chat';
+
+export type LoreReport = {
+    title: string;
+    reason: string;
+    placement: LorePlacement;
+    insert_depth?: number;
+    tokens: number;
+    dropped?: boolean;
+};
+
 export type Script = {
     id: number;
     owner_id: number;
@@ -24,6 +35,8 @@ export type Script = {
     description: string;
     image_url: string | null;
     message_depth: number;
+    lore_placement: LorePlacement;
+    insert_depth: number;
     code?: string;
     is_public: boolean;
     entries?: ScriptEntry[];
@@ -32,7 +45,10 @@ export type Script = {
     updated_at: string;
 };
 
-export type ScriptInput = Pick<Script, 'name' | 'kind' | 'theme' | 'description' | 'image_url' | 'message_depth' | 'is_public'> & {
+export type ScriptInput = Pick<
+    Script,
+    'name' | 'kind' | 'theme' | 'description' | 'image_url' | 'message_depth' | 'lore_placement' | 'insert_depth' | 'is_public'
+> & {
     code: string;
     entries: ScriptEntry[];
 };
@@ -191,6 +207,7 @@ export type PromptPreview = {
     total_tokens: number;
     dropped_messages: number;
     active_lore: string[] | null;
+    lore: LoreReport[] | null;
     scripts: { name: string; kind: ScriptKind; active?: string[]; error?: string; logs?: string[]; duration_ms?: number }[] | null;
 };
 

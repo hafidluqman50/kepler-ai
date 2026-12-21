@@ -11,6 +11,11 @@ const (
     ScriptAdvanced = "advanced"
 )
 
+const (
+    LoreWorld = "world"
+    LoreChat = "chat"
+)
+
 type Script struct {
     ID int64 `gorm:"column:id;primaryKey" json:"id"`
     OwnerID int64 `gorm:"column:owner_id" json:"owner_id"`
@@ -20,6 +25,8 @@ type Script struct {
     Description string `gorm:"column:description" json:"description"`
     ImageURL *string `gorm:"column:image_url" json:"image_url"`
     MessageDepth int `gorm:"column:message_depth" json:"message_depth"`
+    LorePlacement string `gorm:"column:lore_placement" json:"lore_placement"`
+    InsertDepth int `gorm:"column:insert_depth" json:"insert_depth"`
     Code string `gorm:"column:code" json:"code,omitempty"`
     IsPublic bool `gorm:"column:is_public" json:"is_public"`
     CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`

@@ -158,6 +158,8 @@ const CharacterEditor = ({ character }: { character?: Character }) => {
                     description: 'Imported from a Tavern card.',
                     image_url: null,
                     message_depth: 4,
+                    lore_placement: 'world',
+                    insert_depth: 2,
                     is_public: false,
                     code: '',
                     entries: draft.importedLore.slice(0, 200).map((label) => ({ ...label, enabled: true, priority: 0 })),
@@ -424,6 +426,10 @@ const CharacterEditor = ({ character }: { character?: Character }) => {
                                 <h2 className="display text-4xl">Definition</h2>
                                 <p className="text-ink-muted">
                                     The heart of the character: how it talks, acts, and what it knows. You can use {'{{char}}'} and {'{{user}}'}.
+                                </p>
+                                <p className="text-sm text-ink-muted">
+                                    Keep here what matters in every reply. World details such as places, clans or techniques go in a lorebook script, and
+                                    writing rules go in your prompt.
                                 </p>
                             </div>
                             <Field id="pers" label="Personality" required hint={`${estimateTokens(draft.personality)} tokens · permanent`}>

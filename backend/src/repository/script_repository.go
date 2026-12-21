@@ -20,7 +20,8 @@ type ScriptFilter struct {
 }
 
 const listColumns = `scripts.id, scripts.owner_id, scripts.name, scripts.kind, scripts.theme,
-    scripts.description, scripts.image_url, scripts.message_depth, scripts.is_public,
+    scripts.description, scripts.image_url, scripts.message_depth, scripts.lore_placement,
+    scripts.insert_depth, scripts.is_public,
     scripts.created_at, scripts.updated_at, users.username AS owner_name,
     (SELECT COUNT(*) FROM script_entries e WHERE e.script_id = scripts.id) AS entry_count,
     (SELECT COUNT(*) FROM character_scripts cs WHERE cs.script_id = scripts.id) AS used_by`

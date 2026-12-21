@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
-| **Status** | Draft — waiting for owner approval |
+| **Version** | 1.4 |
+| **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
@@ -11,6 +11,9 @@
 |---|---|---|
 | 1.0 | 2026-12-21 | Initial plan: whole-word keys, recursive activation, per-script placement (world info or in chat at a depth), lore token budget, canon line in the default prompt, activation reasons in Prompt preview |
 | 1.1 | 2026-12-21 | Review fixes. Problem Statement 3: clearer wording. Definition of Done: dropped the confusing slash-key sentence (keys stay plain text); the canon line lives with the lore for every prompt, not in `DefaultGlobalPrompt`; in-chat lore carries the canon line too. Feature Description and Code Shape updated to match |
+| 1.2 | 2026-12-21 | Approved. Definition of Done and UI/UX: guidance copy in the script editor and the character editor on what goes in lore (world knowledge shown when mentioned; core rules as short always-active entries), the character definition (what matters every reply) and the prompt (writing rules). Impacted Files: `CharacterEditor.tsx` |
+| 1.3 | 2026-12-21 | Implemented. Impacted Files: the Tavern import in `CharacterEditor.tsx` sets world / 2 on the lorebook it creates. Feature Description: keys in Chinese, Japanese, Korean or Thai script match as substrings because those scripts have no spaces between words; the budget stops at the first entry that does not fit, so every lower-priority entry is left out too. Verification Plan: results recorded |
+| 1.4 | 2026-12-21 | Status: Done. Results: migration 009 applied on Neon main after owner approval, then deployed |
 
 ## Problem Statement
 
@@ -58,6 +61,10 @@ character as an empty shell. Today (`prompt_builder.go`, `activeLore`):
 - Prompt preview lists each active entry with its reason (`always`, `key:
   <key>`, `via: <entry>`), its placement, and any entry left out by the
   budget.
+- The script editor explains, with a power-system example, what belongs in lore
+  (world knowledge that appears when mentioned; core rules as short
+  always-active entries), and the character editor's Definition tab says what
+  belongs in the definition versus a lorebook and the prompt.
 - Migration 009 adds the two script columns. Nothing in `Build` does I/O.
 
 ## Feature Description
@@ -99,6 +106,7 @@ history at that depth, using the same insertion rule as the author's note
 - [MODIFY] `frontend/http/types.ts`: `Script.lore_placement`, `Script.insert_depth`, `PromptPreview.lore`.
 - [MODIFY] `frontend/components/script/ScriptEditor.tsx`: placement and depth controls (lorebook and advanced).
 - [MODIFY] `frontend/components/chat/ChatSettingsSheet.tsx`: lore list in Prompt preview.
+- [MODIFY] `frontend/components/character/CharacterEditor.tsx`: guidance line on the Definition tab.
 - [MODIFY] `README.md`, `AGENTS.md` §4 (lore activation now includes recursion, placement, budget).
 
 ## Code Shape
@@ -212,6 +220,15 @@ In the chat: 2 messages from the end   [ − ]  2  [ + ]
 Close to the latest messages, so the model keeps it in mind in long chats.
 ```
 
+Guidance in the script editor (lorebook):
+
+```
+Lore is world knowledge the model reads when the story mentions it.
+Put the core rules (how the power system works) in a few short always-active
+entries, and details (each technique, clan, place) behind keys.
+Writing rules belong in your prompt.
+```
+
 Prompt preview:
 
 ```
@@ -255,3 +272,14 @@ flowchart TD
   preview shows reasons and left-out entries.
 - Live: a chat with a lorebook set to In the chat, depth 2, after 30+
   messages; the reply uses a lore fact that only the lorebook holds.
+
+### Results (1.3)
+
+- `lore_activation_test.go` (8 tests) and every other Go test pass, live tests included.
+- Local API: with a lorebook set to In the chat, depth 2, the model request
+  has `[World info]` two messages from the end with the canon line; `nice`
+  did not fire the `ice` key; `Amaterasu` pulled `Mangekyo` (`via:`); an
+  invalid placement is refused with `script: lore placement must be world or chat`.
+- Playwright 390 / 1280: the script editor loads and saves placement and depth;
+  Prompt preview lists reasons, placement and tokens; no page errors.
+- Migration 009 applied locally, on the Neon test branch, and on Neon main after owner approval.

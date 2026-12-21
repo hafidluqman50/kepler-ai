@@ -50,7 +50,7 @@ Never violate the repository directory structure or place files in unauthorized 
 
 ## 4. Prompt Assembly Is One Pure Function
 
-- `backend/src/service/chat/prompt_builder.go` (`Build`) is the **only** place that decides prompt order, `{{char}}` / `{{user}}` replacement, lore activation (per-script message depth, priority), the author's note position, and truncation.
+- `backend/src/service/chat/prompt_builder.go` (`Build`) is the **only** place that decides prompt order, `{{char}}` / `{{user}}` replacement, lore activation and placement (whole-word keys, per-script message depth, 2 recursion rounds, priority, the 25 % lore budget, world info or in-chat depth, the canon line; the activation itself lives in `lore_activation.go` and is called only by `Build`), the author's note position, and truncation.
 - `Build` does **no I/O**. Loading data and running scripts happen before it, in `chat_service.go`.
 - Any change to prompt behaviour updates `backend/test/service/chat/` in the same change.
 - The global prompt describes format and role only. **Never add prompts meant to bypass a model provider's usage policies.** Characters under 18 are never allowed.

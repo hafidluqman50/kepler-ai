@@ -47,6 +47,8 @@ type SaveInput struct {
     Description string `json:"description"`
     ImageURL *string `json:"image_url"`
     MessageDepth int `json:"message_depth"`
+    LorePlacement string `json:"lore_placement"`
+    InsertDepth *int `json:"insert_depth"`
     Code string `json:"code"`
     IsPublic bool `json:"is_public"`
     Entries []EntryInput `json:"entries"`
@@ -102,6 +104,7 @@ func (service *ScriptService) Save(ctx context.Context, userID, id int64, input 
 
     script.Name, script.Kind, script.Theme = strings.TrimSpace(input.Name), input.Kind, input.Theme
     script.Description, script.ImageURL, script.MessageDepth, script.IsPublic = strings.TrimSpace(input.Description), input.ImageURL, input.MessageDepth, input.IsPublic
+    script.LorePlacement, script.InsertDepth = input.LorePlacement, *input.InsertDepth
     script.Code, script.Entries = "", nil
     if input.Kind == model.ScriptAdvanced {
         script.Code = input.Code
@@ -206,6 +209,23 @@ func validate(input *SaveInput) error {
 
     if input.MessageDepth < 1 || input.MessageDepth > 10 {
         return &apperr.AppError{Message: "script: message depth must be 1-10", StatusCode: http.StatusBadRequest}
+    }
+
+    if input.LorePlacement == "" {
+        input.LorePlacement = model.LoreWorld
+    }
+
+    if input.LorePlacement != model.LoreWorld && input.LorePlacement != model.LoreChat {
+        return &apperr.AppError{Message: "script: lore placement must be world or chat", StatusCode: http.StatusBadRequest}
+    }
+
+    if input.InsertDepth == nil {
+        insertDepth := 2
+        input.InsertDepth = &insertDepth
+    }
+
+    if *input.InsertDepth < 0 || *input.InsertDepth > 10 {
+        return &apperr.AppError{Message: "script: insert depth must be 0-10", StatusCode: http.StatusBadRequest}
     }
 
     if input.ImageURL != nil {
