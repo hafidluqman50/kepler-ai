@@ -24,13 +24,16 @@ const reasoningLevels: { value: ReasoningLevel; label: string }[] = [
     { value: 'high', label: 'High' },
 ];
 
-type Props = {
+type SettingsTab = 'gen' | 'mem' | 'prompt';
+
+interface ChatSettingsSheetProps {
     onClose: () => void;
     chat: Chat;
     memory: MemoryEntry[];
     onPatch: (patch: Partial<Chat>) => Promise<void>;
     onSaveMemory: (summary: string, facts: string[]) => Promise<void>;
-};
+    initialTab?: SettingsTab;
+}
 
 const sliders: { key: keyof Chat; label: string; min: number; max: number; step: number; hint: string; fmt?: (value: number) => string }[] = [
     {
@@ -68,7 +71,7 @@ const advanced: typeof sliders = [
     { key: 'frequency_penalty', label: 'Freq. penalty', min: 0, max: 2, step: 0.05, hint: '', fmt: (value) => value.toFixed(2) },
 ];
 
-const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory }: Props) => {
+const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initialTab = 'gen' }: ChatSettingsSheetProps) => {
     const [local, setLocal] = useState(chat);
     const [summary, setSummary] = useState(chat.memory_summary);
     const [facts, setFacts] = useState(memory.map((entry) => entry.content));
@@ -170,7 +173,7 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory }: Pro
                     </Button>
                 </div>
                 <Tabs
-                    defaultValue="gen"
+                    defaultValue={initialTab}
                     className="min-h-0 flex-1 px-5 pt-3"
                     onValueChange={(text) =>
                         text === 'prompt' &&
@@ -400,3 +403,4 @@ const PromptPreviewSkeleton = () => {
 };
 
 export { ChatSettingsSheet };
+export type { SettingsTab };

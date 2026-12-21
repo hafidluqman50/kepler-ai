@@ -3,16 +3,16 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, Lock, Plus, Search } from 'lucide-react';
+import { ChevronDown, Lock, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { BottomNav } from '@/components/layout/BottomNav';
-import { Avatar, CharacterArt } from '@/components/character/CharacterArt';
+import { CharacterArt } from '@/components/character/CharacterArt';
 import { ChatCard } from '@/components/chat/ChatCard';
+import { ChatRow } from '@/components/chat/ChatRow';
 import { api, ApiError } from '@/http/client';
 import type { CharacterChats, ChatSummary } from '@/http/types';
 import { compact, timeAgo } from '@/lib/time';
-import { fillNames } from '@/lib/utils';
 
 import { cva } from 'class-variance-authority';
 
@@ -191,36 +191,7 @@ const CharacterRow = ({ group }: { group: CharacterChats }) => {
             </button>
             {open && (
                 <div className="flex flex-col gap-1 border-t border-hairline-soft p-2">
-                    {chats === null ? (
-                        <CharacterChatsSkeleton />
-                    ) : (
-                        chats.map((chat) => {
-                            const user = chat.persona?.name ?? 'you';
-                            const preview = fillNames(chat.last_message, name, user)
-                                .replace(/[*_`#>]+/g, '')
-                                .replace(/\s+/g, ' ')
-                                .trim();
-                            return (
-                                <Link
-                                    key={chat.id}
-                                    href={`/chats/${chat.id}`}
-                                    className="flex items-center gap-3 rounded-[14px] px-3 py-2.5 hover:bg-surface-control"
-                                >
-                                    <Avatar name={user} src={chat.persona?.avatar_url} size={28} />
-                                    <span className="flex min-w-0 flex-1 flex-col">
-                                        <span className="truncate text-sm text-ink-soft">
-                                            {chat.last_role === 'user' && <span className="text-ink-muted">You: </span>}
-                                            {preview || 'No messages yet.'}
-                                        </span>
-                                        <span className="text-xs text-ink-muted">
-                                            {timeAgo(chat.updated_at)} · {chat.message_count} messages · as {user}
-                                        </span>
-                                    </span>
-                                    <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-muted" />
-                                </Link>
-                            );
-                        })
-                    )}
+                    {chats === null ? <CharacterChatsSkeleton /> : chats.map((chat) => <ChatRow key={chat.id} chat={chat} characterName={name} />)}
                     <Link
                         href={`/characters/${group.id}`}
                         className="flex items-center gap-2 rounded-[14px] px-3 py-2.5 text-sm text-ink-soft hover:bg-surface-control"

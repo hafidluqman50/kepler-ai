@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.4 |
+| **Version** | 1.5 |
 | **Status** | Done |
 | **Date Created** | 2026-12-20 |
 | **Last Updated** | 2026-12-21 |
@@ -14,6 +14,7 @@
 | 1.2 | 2026-12-21 | Code Shape: `ChatService.Characters` renamed `ChattedCharacters` (clashed with the `Characters` repository field); ids in signatures become UUID strings per uuid-ids-domains.md |
 | 1.3 | 2026-12-21 | Header: status Done (deployed e4abd85 after migration 005) |
 | 1.4 | 2026-12-21 | Definition of Done: two fixes found in use. (1) With thinking on, replies were cut off: providers count reasoning tokens inside `max_tokens`, so a chat at 600 tokens with medium thinking had about 250 left for the visible reply (production chat `3871f01b…`: 1,204 reasoning characters, reply cut at 1,199). The request now adds a reasoning budget on top of the chat's reply limit (low 1,024, medium 2,048, high 4,096 tokens) through `chat.ReplyTokenLimit`, which the prompt's context reservation uses too. (2) User bubbles showed raw Markdown (`*Aku melihatnya.*`); they now render through the same `Markdown` component as replies. Verification: `TestReplyTokenLimit_AddsReasoningBudget`; Playwright checks an italic user message |
+| 1.5 | 2026-12-21 | Definition of Done, Impacted Files, UI/UX: chat room menu like Janitor's. The header's settings button becomes a menu (Chat settings, Chat memory, New chat, All chats). New chat starts a chat with the same character and persona (first greeting) and opens it; All chats opens a sheet listing this character's chats with the current one marked and a New chat row. `ChatSettingsSheet` takes `initialTab` so Chat memory opens on Memory. The per-chat row from `app/chats/page.tsx` moves to `components/chat/ChatRow.tsx`, now used by both (reuse check: `ChatCard` is the large home card and does not fit a list). New: `components/chat/ChatMenu.tsx`, `components/chat/ChatListSheet.tsx`. No backend change: `GET /chats?character_id=` and `POST /chats` already exist. Verification: Playwright opens the menu at 390 and 1280 px, starts a new chat, opens All chats and switches chats |
 
 ## Problem Statement
 
@@ -81,6 +82,12 @@
   recomputed.
 - Waiting indicator: three animated dots, still under
   `prefers-reduced-motion`.
+
+### Chat menu (1.5)
+
+- The chat header has a menu: Chat settings, Chat memory, New chat, All chats.
+- New chat starts a fresh chat with the same character and persona and opens it.
+- All chats lists this character's chats (current one marked) with a New chat row.
 
 ### Fixes (1.4)
 

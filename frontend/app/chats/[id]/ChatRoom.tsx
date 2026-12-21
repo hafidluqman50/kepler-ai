@@ -3,25 +3,14 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import {
-    ArrowUp,
-    ChevronLeft,
-    ChevronRight,
-    Copy,
-    Globe,
-    Lightbulb,
-    Loader2,
-    Paperclip,
-    RotateCcw,
-    SlidersHorizontal,
-    Square,
-    StepForward,
-} from 'lucide-react';
+import { ArrowUp, ChevronLeft, ChevronRight, Copy, Globe, Lightbulb, Loader2, Paperclip, RotateCcw, Square, StepForward } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/character/CharacterArt';
 import { Markdown } from '@/components/character/Markdown';
 import { fillNames } from '@/lib/utils';
-import { ChatSettingsSheet } from '@/components/chat/ChatSettingsSheet';
+import { ChatSettingsSheet, type SettingsTab } from '@/components/chat/ChatSettingsSheet';
+import { ChatMenu } from '@/components/chat/ChatMenu';
+import { ChatListSheet } from '@/components/chat/ChatListSheet';
 import { TypingDots } from '@/components/chat/TypingDots';
 import { Thinking } from '@/components/chat/Thinking';
 import { ToolActivity } from '@/components/chat/ToolActivity';
@@ -64,7 +53,9 @@ const ChatRoom = () => {
     const [mode, setMode] = useState<'send' | 'regenerate' | 'continue' | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [needsLLM, setNeedsLLM] = useState(false);
-    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
+    const [chatListOpen, setChatListOpen] = useState(false);
+    const [starting, setStarting] = useState(false);
     const [picked, setPicked] = useState<PickedImage[]>([]);
     const [uploading, setUploading] = useState(false);
     const [liveTools, setLiveTools] = useState<ToolActivityData[]>([]);
@@ -225,6 +216,21 @@ const ChatRoom = () => {
         run('send', text, urls);
     }
 
+    async function newChat() {
+        if (!character || starting) return;
+        setStarting(true);
+        setError(null);
+        try {
+            const started = await api.startChat(character.id, 0, chat?.persona_id ?? undefined);
+            setChatListOpen(false);
+            router.push(`/chats/${started.id}`);
+        } catch (failure) {
+            setError((failure as Error).message);
+        } finally {
+            setStarting(false);
+        }
+    }
+
     async function patch(changes: Partial<Chat>) {
         if (!chat) return;
         setChat({ ...chat, ...changes });
@@ -255,14 +261,18 @@ const ChatRoom = () => {
                     <span className="text-xs text-ink-muted">{busy ? (thinking && !streaming ? 'thinking…' : 'typing…') : `As ${persona?.name ?? 'you'}`}</span>
                 </div>
                 <button
-                    onClick={() => setSettingsOpen(true)}
+                    onClick={() => setSettingsOpen('mem')}
                     className="flex h-8 items-center gap-1.5 rounded-full bg-tag-green px-3 text-xs font-medium text-accent-green"
                 >
                     {memory.length} {memory.length === 1 ? 'memory' : 'memories'}
                 </button>
-                <Button variant="ghost" size="icon" aria-label="Chat settings" onClick={() => setSettingsOpen(true)}>
-                    <SlidersHorizontal />
-                </Button>
+                <ChatMenu
+                    onSettings={() => setSettingsOpen('gen')}
+                    onMemory={() => setSettingsOpen('mem')}
+                    onNewChat={newChat}
+                    onAllChats={() => setChatListOpen(true)}
+                    starting={starting}
+                />
             </header>
 
             <div ref={list} aria-live="polite" className="no-scrollbar flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
@@ -487,9 +497,19 @@ const ChatRoom = () => {
                 </div>
             </form>
 
+            {character && chatListOpen && (
+                <ChatListSheet
+                    characterId={character.id}
+                    characterName={name}
+                    currentChatId={chatId}
+                    onClose={() => setChatListOpen(false)}
+                    onNewChat={newChat}
+                />
+            )}
             {chat && settingsOpen && (
                 <ChatSettingsSheet
-                    onClose={() => setSettingsOpen(false)}
+                    onClose={() => setSettingsOpen(null)}
+                    initialTab={settingsOpen}
                     chat={chat}
                     memory={memory}
                     onPatch={patch}
