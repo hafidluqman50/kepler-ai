@@ -52,7 +52,10 @@ type HistoryMessage struct {
 }
 
 type PromptInput struct {
-	GlobalPrompt     string
+	GlobalPrompt string
+	// PromptTitle names the user's active prompt for the preview; ignored
+	// when GlobalPrompt is empty.
+	PromptTitle      string
 	CharName         string
 	Personality      string
 	Scenario         string
@@ -84,7 +87,13 @@ type PromptSection struct {
 	Tokens int    `json:"tokens"`
 }
 
+// DefaultPromptTitle is shown in the preview when no prompt of the user is active.
+const DefaultPromptTitle = "Kepler default"
+
 type BuiltPrompt struct {
+	// PromptTitle is the system prompt in use: the user's active prompt or
+	// DefaultPromptTitle.
+	PromptTitle     string             `json:"prompt_title"`
 	Messages        []external.Message `json:"messages"`
 	Sections        []PromptSection    `json:"sections"`
 	TotalTokens     int                `json:"total_tokens"`
@@ -194,9 +203,11 @@ func Build(in PromptInput) BuiltPrompt {
 	if user == "" {
 		user = "User"
 	}
-	global := in.GlobalPrompt
+	global, promptTitle := in.GlobalPrompt, strings.TrimSpace(in.PromptTitle)
 	if strings.TrimSpace(global) == "" {
-		global = DefaultGlobalPrompt
+		global, promptTitle = DefaultGlobalPrompt, DefaultPromptTitle
+	} else if promptTitle == "" {
+		promptTitle = "Custom prompt"
 	}
 
 	lore := activeLore(in.Lore, in.History, in.LoreScanMessages)
@@ -311,6 +322,7 @@ func Build(in PromptInput) BuiltPrompt {
 	}
 
 	return BuiltPrompt{
+		PromptTitle:     promptTitle,
 		Messages:        msgs,
 		Sections:        sections,
 		TotalTokens:     used,

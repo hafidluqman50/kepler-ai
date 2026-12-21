@@ -77,7 +77,7 @@ export default function PersonasPage() {
         <h1 className="display text-5xl">Your personas</h1>
         <div className="flex gap-2">
           <Button asChild variant="ghost" size="icon" aria-label="My scripts"><Link href="/scripts"><Braces /></Link></Button>
-          <Button asChild variant="ghost" size="icon" aria-label="LLM settings"><Link href="/settings"><Settings /></Link></Button>
+          <Button asChild variant="ghost" size="icon" aria-label="Proxy and prompts"><Link href="/settings"><Settings /></Link></Button>
           <Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => { signOut(); router.replace("/"); }}><LogOut /></Button>
           <Button variant="outline" size="sm" onClick={() => setDraft({ ...blank })}><Plus /> New</Button>
         </div>

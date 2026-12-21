@@ -205,8 +205,8 @@ export function ChatRoom() {
         )}
         {needsLLM && (
           <div role="alert" className="flex flex-col gap-3 rounded-[20px] bg-surface-plan p-4">
-            <p className="text-sm text-ink-soft">No LLM connected yet. Connect your OpenAI-compatible endpoint, then send the message again.</p>
-            <Button asChild size="sm" className="self-start"><Link href="/settings">Open LLM settings</Link></Button>
+            <p className="text-sm text-ink-soft">No proxy connected yet. Add your OpenAI-compatible endpoint, then send the message again.</p>
+            <Button asChild size="sm" className="self-start"><Link href="/settings">Open proxy settings</Link></Button>
           </div>
         )}
         {error && <p role="alert" className="rounded-md bg-tag-pink px-4 py-3 text-sm text-accent-pink">{error}</p>}

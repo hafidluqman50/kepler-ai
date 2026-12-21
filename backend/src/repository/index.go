@@ -10,6 +10,7 @@ type Registry struct {
 	DB        *gorm.DB
 	User      *UserRepository
 	Persona   *PersonaRepository
+	Prompt    *PromptRepository
 	Character *CharacterRepository
 	Chat      *ChatRepository
 	LLM       *LLMProfileRepository
@@ -21,6 +22,7 @@ func NewRegistry(db *gorm.DB) *Registry {
 		DB:        db,
 		User:      &UserRepository{DB: db},
 		Persona:   &PersonaRepository{DB: db},
+		Prompt:    &PromptRepository{DB: db},
 		Character: &CharacterRepository{DB: db},
 		Chat:      &ChatRepository{DB: db},
 		LLM:       &LLMProfileRepository{DB: db},

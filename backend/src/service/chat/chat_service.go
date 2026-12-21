@@ -24,8 +24,13 @@ import (
 // LLMSource gives the client for a user's active LLM profile
 // (service/llmprofile) and that profile's custom prompt ("" = default).
 type LLMSource interface {
-	Active(ctx context.Context, userID int64) (*external.LLMClient, string, error)
-	ActivePrompt(ctx context.Context, userID int64) string
+	Active(ctx context.Context, userID int64) (*external.LLMClient, error)
+}
+
+// PromptSource gives the user's active prompt; ok is false when none is
+// active and DefaultGlobalPrompt applies. Implemented by promptsvc.
+type PromptSource interface {
+	Active(ctx context.Context, userID int64) (title, content string, ok bool, err error)
 }
 
 type ChatService struct {
@@ -34,6 +39,7 @@ type ChatService struct {
 	Personas   *repository.PersonaRepository
 	Scripts    *repository.ScriptRepository
 	LLM        LLMSource
+	Prompts    PromptSource
 }
 
 type StartInput struct {
@@ -217,7 +223,7 @@ func (s *ChatService) Preview(ctx context.Context, userID int64, chatID string) 
 	if err != nil {
 		return BuiltPrompt{}, err
 	}
-	in, err := s.promptInput(ctx, chat, s.LLM.ActivePrompt(ctx, userID))
+	in, err := s.promptInput(ctx, chat)
 	if err != nil {
 		return BuiltPrompt{}, err
 	}
@@ -291,11 +297,11 @@ const (
 )
 
 func (s *ChatService) generate(ctx context.Context, chat model.Chat, onDelta func(external.Delta) error, mode genMode) (model.ChatMessage, error) {
-	llm, customPrompt, err := s.LLM.Active(ctx, chat.UserID)
+	llm, err := s.LLM.Active(ctx, chat.UserID)
 	if err != nil {
 		return model.ChatMessage{}, err
 	}
-	in, err := s.promptInput(ctx, chat, customPrompt)
+	in, err := s.promptInput(ctx, chat)
 	if err != nil {
 		return model.ChatMessage{}, err
 	}
@@ -379,7 +385,17 @@ func joinContinuation(prev, next string) string {
 	return prev + " " + next
 }
 
-func (s *ChatService) promptInput(ctx context.Context, chat model.Chat, globalPrompt string) (PromptInput, error) {
+func (s *ChatService) promptInput(ctx context.Context, chat model.Chat) (PromptInput, error) {
+	var promptTitle, globalPrompt string
+	if s.Prompts != nil {
+		title, content, ok, err := s.Prompts.Active(ctx, chat.UserID)
+		if err != nil {
+			return PromptInput{}, fmt.Errorf("load active prompt: %w", err)
+		}
+		if ok {
+			promptTitle, globalPrompt = title, content
+		}
+	}
 	character, ok, err := s.Characters.FindWithDefinition(ctx, chat.CharacterID)
 	if err != nil {
 		return PromptInput{}, err
@@ -388,7 +404,7 @@ func (s *ChatService) promptInput(ctx context.Context, chat model.Chat, globalPr
 		return PromptInput{}, apperr.ErrNotFound
 	}
 	in := PromptInput{
-		GlobalPrompt: globalPrompt, CharName: character.PromptName(), Personality: character.Personality,
+		GlobalPrompt: globalPrompt, PromptTitle: promptTitle, CharName: character.PromptName(), Personality: character.Personality,
 		Scenario: character.Scenario, ExampleDialogue: character.ExampleDialogue,
 		MemorySummary: chat.MemorySummary, AuthorNote: chat.AuthorNote, AuthorNoteDepth: chat.AuthorNoteDepth,
 		ReplyLength: chat.ReplyLength, ContextTokens: chat.ContextSize, MaxReplyTokens: chat.MaxTokens,

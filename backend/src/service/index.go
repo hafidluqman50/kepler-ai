@@ -10,6 +10,7 @@ import (
 	"github.com/hafidluqman50/keplerai-backend/src/service/external"
 	llmprofilesvc "github.com/hafidluqman50/keplerai-backend/src/service/llmprofile"
 	personasvc "github.com/hafidluqman50/keplerai-backend/src/service/persona"
+	promptsvc "github.com/hafidluqman50/keplerai-backend/src/service/prompt"
 	scriptsvc "github.com/hafidluqman50/keplerai-backend/src/service/script"
 	uploadsvc "github.com/hafidluqman50/keplerai-backend/src/service/upload"
 )
@@ -19,6 +20,7 @@ type Registry struct {
 	Auth      *authsvc.AuthService
 	Character *charactersvc.CharacterService
 	Persona   *personasvc.PersonaService
+	Prompt    *promptsvc.PromptService
 	Chat      *chat.ChatService
 	LLM       *llmprofilesvc.LLMProfileService
 	Script    *scriptsvc.ScriptService
@@ -41,6 +43,7 @@ func NewRegistry(cfg Config) *Registry {
 	if cfg.Storage != nil { // keep the interface nil when storage is off
 		upload.Store = cfg.Storage
 	}
+	prompts := &promptsvc.PromptService{Prompts: r.Prompt}
 	llm := &llmprofilesvc.LLMProfileService{Profiles: r.LLM, Box: cfg.SecretBox, AllowPrivate: cfg.AllowPrivateLLM}
 	return &Registry{
 		Repos:     r,
@@ -49,8 +52,9 @@ func NewRegistry(cfg Config) *Registry {
 		Persona:   &personasvc.PersonaService{Personas: r.Persona},
 		Chat: &chat.ChatService{
 			Chats: r.Chat, Characters: r.Character, Personas: r.Persona, Scripts: r.Script,
-			LLM: llm,
+			LLM: llm, Prompts: prompts,
 		},
+		Prompt: prompts,
 		LLM:    llm,
 		Script: &scriptsvc.ScriptService{Scripts: r.Script},
 		Upload: upload,

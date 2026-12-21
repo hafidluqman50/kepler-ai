@@ -1,14 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/http/client";
-import type { Chat, MemoryEntry, PromptPreview, ReasoningLevel } from "@/http/types";
+import type { Chat, LLMProfile, MemoryEntry, Prompt, PromptPreview, ReasoningLevel } from "@/http/types";
 import { cn } from "@/lib/utils";
 
 const reasoningLevels: { value: ReasoningLevel; label: string }[] = [
@@ -44,6 +45,36 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
   const [facts, setFacts] = useState(memory.map((m) => m.content));
   const [preview, setPreview] = useState<PromptPreview | null>(null);
   const [saving, setSaving] = useState(false);
+  // Proxy and prompt are account-wide, so they apply at once (not on Save).
+  const [proxies, setProxies] = useState<LLMProfile[] | null>(null);
+  const [prompts, setPrompts] = useState<Prompt[] | null>(null);
+  const [accountError, setAccountError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.llmProfiles().then(setProxies).catch(() => setProxies([]));
+    api.prompts().then(setPrompts).catch(() => setPrompts([]));
+  }, []);
+
+  async function pickProxy(id: number) {
+    setAccountError(null);
+    try {
+      await api.activateLLMProfile(id);
+      setProxies(await api.llmProfiles());
+    } catch (e) {
+      setAccountError((e as Error).message);
+    }
+  }
+
+  async function pickPrompt(id: number | null) {
+    setAccountError(null);
+    try {
+      await api.setActivePrompt(id);
+      setPrompts(await api.prompts());
+      setPreview(null);
+    } catch (e) {
+      setAccountError((e as Error).message);
+    }
+  }
 
   // The parent mounts this sheet only while it is open, so local state starts
   // fresh from the chat each time it opens.
@@ -92,6 +123,23 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
           </TabsList>
           <div className="no-scrollbar -mx-5 min-h-0 overflow-y-auto px-5 pb-4">
             <TabsContent value="gen" className="flex flex-col gap-6">
+              <div className="flex flex-col gap-3 rounded-[20px] bg-surface-plan p-4">
+                <AccountPicker
+                  id="proxy" label="Proxy" manage="/settings"
+                  value={proxies?.find((p) => p.is_active)?.id ?? ""}
+                  options={(proxies ?? []).map((p) => ({ value: p.id, label: `${p.name} · ${p.model}` }))}
+                  empty={proxies === null ? "Loading…" : "No proxy yet"}
+                  onChange={(v) => v !== "" && pickProxy(Number(v))}
+                />
+                <AccountPicker
+                  id="prompt" label="Prompt" manage="/settings?tab=prompts"
+                  value={prompts?.find((p) => p.is_active)?.id ?? ""}
+                  options={[{ value: "", label: "Kepler default" }, ...(prompts ?? []).map((p) => ({ value: p.id, label: p.title }))]}
+                  onChange={(v) => pickPrompt(v === "" ? null : Number(v))}
+                />
+                <span className="text-xs text-ink-muted">Proxy and prompt apply to all your chats and change right away.</span>
+                {accountError && <span role="alert" className="text-xs text-accent-pink">{accountError}</span>}
+              </div>
               <div className="flex flex-col gap-2">
                 <span id="l-reasoning" className="text-sm font-medium">Thinking mode</span>
                 <div role="radiogroup" aria-labelledby="l-reasoning" className="grid grid-cols-4 gap-1 rounded-full bg-surface-control p-1">
@@ -143,6 +191,9 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
                 <p className="text-sm text-ink-muted">Loading…</p>
               ) : (
                 <>
+                  <p className="text-sm">
+                    <span className="text-ink-muted">Prompt: </span><span className="font-medium">{preview.prompt_title}</span>
+                  </p>
                   <p className="font-mono text-xs text-ink-soft">
                     ~{preview.total_tokens.toLocaleString("en-US")} tokens · {preview.dropped_messages} old messages dropped
                     {preview.active_lore?.length ? ` · lore: ${preview.active_lore.join(", ")}` : ""}
@@ -183,6 +234,36 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
           <Button size="md" className="w-full" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
         </div>
       </section>
+    </div>
+  );
+}
+
+function AccountPicker({ id, label, manage, value, options, empty, onChange }: {
+  id: string;
+  label: string;
+  manage: string;
+  value: number | "";
+  options: { value: number | ""; label: string }[];
+  empty?: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-[64px_1fr_auto] items-center gap-3">
+      <Label htmlFor={`pick-${id}`}>{label}</Label>
+      <label className="relative min-w-0">
+        <select
+          id={`pick-${id}`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          disabled={options.length === 0}
+          className="h-10 w-full appearance-none truncate rounded-full border border-hairline-soft bg-surface-control pr-9 pl-4 text-sm text-ink"
+        >
+          {options.length === 0 && <option value="">{empty}</option>}
+          {options.map((o) => <option key={String(o.value)} value={o.value}>{o.label}</option>)}
+        </select>
+        <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
+      </label>
+      <Link href={manage} className="text-xs text-ink-soft underline underline-offset-4">Manage</Link>
     </div>
   );
 }

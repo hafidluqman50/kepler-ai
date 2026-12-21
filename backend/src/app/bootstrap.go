@@ -14,6 +14,7 @@ import (
 	chathandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/chat"
 	llmprofilehandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/llmprofile"
 	personahandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/persona"
+	prompthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/prompt"
 	scripthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/script"
 	uploadhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/upload"
 	"github.com/hafidluqman50/keplerai-backend/src/http/routes"
@@ -96,6 +97,7 @@ func buildHandler() (*gin.Engine, func(), error) {
 	authhandler.Configure(svcs.Auth)
 	characterhandler.Configure(svcs.Character)
 	personahandler.Configure(svcs.Persona)
+	prompthandler.Configure(svcs.Prompt)
 	chathandler.Configure(svcs.Chat)
 	llmprofilehandler.Configure(svcs.LLM)
 	scripthandler.Configure(svcs.Script)

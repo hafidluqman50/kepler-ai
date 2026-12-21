@@ -154,7 +154,21 @@ export type CharacterChats = ChatCharacterRef & {
 export type MemoryEntry = { id: number; content: string };
 export type ChatDetail = { chat: Chat; messages: ChatMessage[]; memory: MemoryEntry[] };
 
+/** A user's named system prompt; the active one is used in every chat. */
+export type Prompt = {
+  id: number;
+  title: string;
+  content: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PromptInput = Pick<Prompt, "title" | "content" | "is_active">;
+
 export type PromptPreview = {
+  /** The system prompt in use: the active prompt's title or "Kepler default". */
+  prompt_title: string;
   messages: { role: string; content: string }[];
   sections: { name: string; tokens: number }[];
   total_tokens: number;
@@ -168,7 +182,6 @@ export type LLMProfile = {
   name: string;
   base_url: string;
   model: string;
-  custom_prompt: string;
   is_active: boolean;
   has_api_key: boolean;
   api_key_hint: string;
@@ -176,7 +189,7 @@ export type LLMProfile = {
 };
 
 /** api_key: omit to keep the stored key, "" to remove it. */
-export type LLMProfileInput = Pick<LLMProfile, "name" | "base_url" | "model" | "custom_prompt" | "is_active"> & { api_key?: string };
+export type LLMProfileInput = Pick<LLMProfile, "name" | "base_url" | "model" | "is_active"> & { api_key?: string };
 
 /** profile_id without api_key tests with that profile's stored key. */
 export type LLMProbe = { profile_id?: number; base_url: string; api_key?: string; model?: string };

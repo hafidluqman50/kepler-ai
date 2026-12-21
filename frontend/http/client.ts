@@ -18,6 +18,8 @@ import type {
   LLMProfileInput,
   Persona,
   PromptPreview,
+  Prompt,
+  PromptInput,
   Session,
   User,
 } from "./types";
@@ -179,6 +181,12 @@ export const api = {
 
   uploadImage: upload,
 
+  prompts: () => request<Prompt[]>("GET", "/prompts"),
+  createPrompt: (p: PromptInput) => request<Prompt>("POST", "/prompts", p),
+  updatePrompt: (id: number, p: PromptInput) => request<Prompt>("PUT", `/prompts/${id}`, p),
+  deletePrompt: (id: number) => request<null>("DELETE", `/prompts/${id}`),
+  /** null goes back to Kepler's default prompt. */
+  setActivePrompt: (id: number | null) => request<null>("PUT", "/prompts/active", { id }),
   llmProfiles: () => request<LLMProfile[]>("GET", "/llm-profiles"),
   saveLLMProfile: (input: LLMProfileInput, id?: number) =>
     id ? request<LLMProfile>("PUT", `/llm-profiles/${id}`, input) : request<LLMProfile>("POST", "/llm-profiles", input),

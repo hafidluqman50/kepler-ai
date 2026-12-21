@@ -8,6 +8,7 @@ import (
 	chathandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/chat"
 	llmprofilehandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/llmprofile"
 	personahandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/persona"
+	prompthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/prompt"
 	scripthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/script"
 	uploadhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/upload"
 	"github.com/hafidluqman50/keplerai-backend/src/http/middleware"
@@ -60,6 +61,11 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
 	user.POST("/personas", personahandler.Create)
 	user.PUT("/personas/:id", personahandler.Update)
 	user.DELETE("/personas/:id", personahandler.Delete)
+	user.GET("/prompts", prompthandler.List)
+	user.POST("/prompts", prompthandler.Create)
+	user.PUT("/prompts/active", prompthandler.SetActive)
+	user.PUT("/prompts/:id", prompthandler.Update)
+	user.DELETE("/prompts/:id", prompthandler.Delete)
 
 	user.GET("/llm-profiles", llmprofilehandler.List)
 	user.POST("/llm-profiles", llmprofilehandler.Create)

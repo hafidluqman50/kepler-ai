@@ -195,6 +195,7 @@ Production: **https://kepler-ai-app.vercel.app** (web) and
 | GET/POST/PUT/DELETE | `/api/v1/scripts[/mine \| /:id]`, POST `/scripts/run` | user |
 | GET/POST/PUT/DELETE | `/api/v1/personas[/:id]` | user |
 | POST | `/api/v1/uploads` (multipart `file`, `kind`) | user |
+| GET/POST/PUT/DELETE | `/api/v1/prompts[/:id]`, PUT `/prompts/active` `{id\|null}` (named system prompts, one active per user) | user |
 | GET/POST/PUT/DELETE | `/api/v1/llm-profiles[/:id]`, POST `/:id/activate`, `/test`, `/models` | user |
 | GET/POST | `/api/v1/chats?character_id=&q=&limit=&offset=` (summaries), GET `/chats/:id` | user |
 | GET | `/api/v1/chats/characters?q=&sort=latest\|most\|name` (characters you chat with) | user |

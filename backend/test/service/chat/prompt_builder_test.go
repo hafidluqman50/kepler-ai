@@ -164,3 +164,22 @@ func TestContinueAddsInstructionAfterHistory(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptTitle(t *testing.T) {
+	base := chat.PromptInput{CharName: "Ava", UserName: "Luqman"}
+	if got := chat.Build(base).PromptTitle; got != chat.DefaultPromptTitle {
+		t.Errorf("no prompt: title %q, want %q", got, chat.DefaultPromptTitle)
+	}
+	base.PromptTitle = "Ignored"
+	if got := chat.Build(base).PromptTitle; got != chat.DefaultPromptTitle {
+		t.Errorf("title without content must fall back: %q", got)
+	}
+	base.GlobalPrompt, base.PromptTitle = "Narrate like a storyteller.", "Uchiha combat"
+	built := chat.Build(base)
+	if built.PromptTitle != "Uchiha combat" {
+		t.Errorf("title %q", built.PromptTitle)
+	}
+	if !strings.HasPrefix(built.Messages[0].Content, "Narrate like a storyteller.") {
+		t.Errorf("the active prompt must open the system message: %q", built.Messages[0].Content[:40])
+	}
+}

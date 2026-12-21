@@ -54,10 +54,9 @@ type SaveInput struct {
 	Name    string
 	BaseURL string
 	// APIKey: nil keeps the stored key, "" removes it, anything else replaces it.
-	APIKey       *string
-	Model        string
-	CustomPrompt string
-	IsActive     bool
+	APIKey   *string
+	Model    string
+	IsActive bool
 }
 
 func (s *LLMProfileService) Save(ctx context.Context, userID, id int64, in SaveInput) (View, error) {
@@ -72,9 +71,6 @@ func (s *LLMProfileService) Save(ctx context.Context, userID, id int64, in SaveI
 	modelName := strings.TrimSpace(in.Model)
 	if modelName == "" || len(modelName) > 200 {
 		return View{}, apperr.Invalidf("model must be 1-200 characters")
-	}
-	if utf8.RuneCountInString(in.CustomPrompt) > 20000 {
-		return View{}, apperr.Invalidf("custom prompt must be at most 20000 characters")
 	}
 
 	p := model.LLMProfile{UserID: userID}
@@ -115,7 +111,7 @@ func (s *LLMProfileService) Save(ctx context.Context, userID, id int64, in SaveI
 			p.APIKeyEnc, p.APIKeyHint = sealed, hint(key)
 		}
 	}
-	p.Name, p.BaseURL, p.Model, p.CustomPrompt = name, base, modelName, strings.TrimSpace(in.CustomPrompt)
+	p.Name, p.BaseURL, p.Model = name, base, modelName
 	// Keeping an already-active profile active when the form sends false would
 	// leave the user with none; only Activate or Delete move the flag away.
 	p.IsActive = p.IsActive || in.IsActive
@@ -148,24 +144,15 @@ func (s *LLMProfileService) Delete(ctx context.Context, userID, id int64) error 
 var ErrNotConfigured = errors.New("llm not configured")
 
 // Active returns a client for the user's active profile and its custom prompt.
-func (s *LLMProfileService) Active(ctx context.Context, userID int64) (*external.LLMClient, string, error) {
+func (s *LLMProfileService) Active(ctx context.Context, userID int64) (*external.LLMClient, error) {
 	p, ok, err := s.Profiles.FindActive(ctx, userID)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	if !ok {
-		return nil, "", ErrNotConfigured
+		return nil, ErrNotConfigured
 	}
-	c, err := s.client(p.BaseURL, p.APIKeyEnc, "", p.Model)
-	return c, p.CustomPrompt, err
-}
-
-// ActivePrompt is the custom prompt of the active profile, "" when none.
-func (s *LLMProfileService) ActivePrompt(ctx context.Context, userID int64) string {
-	if p, ok, err := s.Profiles.FindActive(ctx, userID); err == nil && ok {
-		return p.CustomPrompt
-	}
-	return ""
+	return s.client(p.BaseURL, p.APIKeyEnc, "", p.Model)
 }
 
 // ProbeInput describes a connection to try. When ProfileID is set and APIKey

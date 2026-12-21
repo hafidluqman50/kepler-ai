@@ -1,30 +1,29 @@
 "use client";
 
-// Settings → LLM: each user brings their own OpenAI-compatible endpoint.
-// The API key is sent once and stored encrypted; the backend only ever
-// returns a hint (sk-…a1b2), never the key.
+// Settings: Proxy (each user brings their own OpenAI-compatible endpoint;
+// the API key is sent once and stored encrypted, the backend only returns a
+// hint like sk-…a1b2) and Prompts (named system prompts, one active).
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, KeyRound, Loader2, Plus, RefreshCw, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { BottomNav } from "@/components/layout/BottomNav";
+import { PromptsPanel } from "@/components/settings/PromptsPanel";
 import { api, ApiError } from "@/http/client";
 import type { LLMProbe, LLMProfile, LLMProfileInput } from "@/http/types";
-import { cn, estimateTokens } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 type Draft = {
   id?: number;
   name: string;
   base_url: string;
   model: string;
-  custom_prompt: string;
   is_active: boolean;
   /** what is stored on the server, for the hint */
   has_api_key: boolean;
@@ -35,7 +34,7 @@ type Draft = {
 };
 
 const blank: Draft = {
-  name: "New profile", base_url: "", model: "", custom_prompt: "", is_active: false,
+  name: "New proxy", base_url: "", model: "", is_active: false,
   has_api_key: false, api_key_hint: "", keyMode: "set", newKey: "",
 };
 
@@ -60,6 +59,14 @@ function host(url: string) {
 
 type Note = { tone: "ok" | "error" | "info"; text: string } | null;
 
+type Tab = "proxy" | "prompts";
+
+/** The tab from ?tab=, read on the client (no Suspense boundary needed). */
+function tabFromURL(): Tab {
+  return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "prompts" ? "prompts" : "proxy";
+}
+const noSubscribe = () => () => {};
+
 export default function SettingsPage() {
   const router = useRouter();
   const [list, setList] = useState<LLMProfile[]>([]);
@@ -67,6 +74,13 @@ export default function SettingsPage() {
   const [models, setModels] = useState<string[]>([]);
   const [busy, setBusy] = useState<"save" | "test" | "models" | null>(null);
   const [note, setNote] = useState<Note>(null);
+  const urlTab = useSyncExternalStore(noSubscribe, tabFromURL, () => "proxy" as Tab);
+  const [picked, setPicked] = useState<Tab | null>(null);
+  const tab = picked ?? urlTab;
+  function pickTab(t: Tab) {
+    setPicked(t);
+    history.replaceState(null, "", t === "prompts" ? "/settings?tab=prompts" : "/settings");
+  }
 
   function load(selectId?: number) {
     api
@@ -136,8 +150,7 @@ export default function SettingsPage() {
     setBusy("save");
     setNote(null);
     const input: LLMProfileInput = {
-      name: draft.name, base_url: draft.base_url, model: draft.model,
-      custom_prompt: draft.custom_prompt, is_active: draft.is_active,
+      name: draft.name, base_url: draft.base_url, model: draft.model, is_active: draft.is_active,
     };
     if (draft.keyMode === "set" && draft.newKey.trim()) input.api_key = draft.newKey;
     if (draft.keyMode === "clear") input.api_key = "";
@@ -168,19 +181,27 @@ export default function SettingsPage() {
       <header className="flex items-center gap-2">
         <Button asChild variant="ghost" size="icon" aria-label="Back to profile"><Link href="/personas"><ChevronLeft /></Link></Button>
         <h1 className="display flex-1 text-5xl">Settings</h1>
-        <Button variant="outline" size="sm" onClick={() => select({ ...blank })}><Plus /> New</Button>
+        {tab === "proxy" && <Button variant="outline" size="sm" onClick={() => select({ ...blank })}><Plus /> New</Button>}
       </header>
 
+      <div role="tablist" aria-label="Settings sections" className="flex gap-1 self-start rounded-full bg-surface-control p-1">
+        {([["proxy", "Proxy"], ["prompts", "Prompts"]] as const).map(([v, l]) => (
+          <button key={v} role="tab" aria-selected={tab === v} onClick={() => pickTab(v)}
+            className={cn("h-9 rounded-full px-4 text-sm font-medium", tab === v ? "bg-primary text-on-primary" : "text-ink-muted")}>{l}</button>
+        ))}
+      </div>
+
+      {tab === "prompts" ? <PromptsPanel /> : <>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-medium">LLM connection</h2>
+        <h2 className="text-lg font-medium">Proxy</h2>
         <p className="text-ink-soft">
           Kepler does not provide a model. Connect your own OpenAI-compatible endpoint: OpenRouter, DeepSeek, a proxy
-          such as Command Code, or a local server. The active profile is used for every chat.
+          such as Command Code, or a local server. The active proxy is used for every chat.
         </p>
       </section>
 
       {list.length > 0 && (
-        <div role="radiogroup" aria-label="LLM profiles" className="flex flex-col gap-1">
+        <div role="radiogroup" aria-label="Proxies" className="flex flex-col gap-1">
           {list.map((p) => {
             const on = draft?.id === p.id;
             return (
@@ -202,10 +223,10 @@ export default function SettingsPage() {
 
       {draft && (
         <section className="flex flex-col gap-5 rounded-[24px] bg-surface-plan p-5">
-          <h2 className="text-sm font-medium text-ink-muted">{draft.id ? "Edit profile" : "New profile"}</h2>
+          <h2 className="text-sm font-medium text-ink-muted">{draft.id ? "Edit proxy" : "New proxy"}</h2>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="ln">Profile name</Label>
+            <Label htmlFor="ln">Proxy name</Label>
             <Input id="ln" value={draft.name} maxLength={60} onChange={(e) => set("name", e.target.value)} />
           </div>
 
@@ -270,20 +291,15 @@ export default function SettingsPage() {
             )}
           </div>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="lp">Custom prompt <span className="font-normal text-ink-muted">(optional)</span></Label>
-              <span className="font-mono text-xs text-ink-muted">{estimateTokens(draft.custom_prompt)} tokens</span>
-            </div>
-            <Textarea id="lp" rows={5} value={draft.custom_prompt} onChange={(e) => set("custom_prompt", e.target.value)}
-              placeholder="Leave empty to use Kepler's default prompt: stay in character, actions in *italics*, never write for {{user}}." />
-            <span className="text-xs text-ink-muted">Replaces the top of the system prompt. Supports {"{{char}}"} and {"{{user}}"}.</span>
-          </div>
+          <p className="text-xs text-ink-muted">
+            The system prompt is no longer part of a proxy. Pick or write one in the{" "}
+            <button type="button" className="underline underline-offset-4" onClick={() => pickTab("prompts")}>Prompts</button> tab.
+          </p>
 
           <div className="flex items-center gap-4">
             <div className="flex flex-1 flex-col">
-              <Label htmlFor="la">Make this the active profile</Label>
-              <span className="text-xs text-ink-muted">Your first profile is active automatically.</span>
+              <Label htmlFor="la">Make this the active proxy</Label>
+              <span className="text-xs text-ink-muted">Your first proxy is active automatically.</span>
             </div>
             <Switch id="la" checked={draft.is_active} disabled={list.find((p) => p.id === draft.id)?.is_active}
               onCheckedChange={(v) => set("is_active", v)} />
@@ -306,6 +322,7 @@ export default function SettingsPage() {
           </Button>
         </div>
       </div>
+      </>}
       <BottomNav />
     </main>
   );

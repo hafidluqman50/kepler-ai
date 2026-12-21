@@ -24,12 +24,11 @@ func profileID(c *gin.Context) (int64, bool) {
 
 // saveRequest: omit api_key to keep the stored one, send "" to remove it.
 type saveRequest struct {
-	Name         string  `json:"name"`
-	BaseURL      string  `json:"base_url"`
-	APIKey       *string `json:"api_key"`
-	Model        string  `json:"model"`
-	CustomPrompt string  `json:"custom_prompt"`
-	IsActive     bool    `json:"is_active"`
+	Name     string  `json:"name"`
+	BaseURL  string  `json:"base_url"`
+	APIKey   *string `json:"api_key"`
+	Model    string  `json:"model"`
+	IsActive bool    `json:"is_active"`
 }
 
 func List(c *gin.Context) {
@@ -49,7 +48,7 @@ func save(c *gin.Context, id int64) {
 	}
 	p, err := svc.Save(c.Request.Context(), middleware.UserID(c), id, llmprofilesvc.SaveInput{
 		Name: req.Name, BaseURL: req.BaseURL, APIKey: req.APIKey, Model: req.Model,
-		CustomPrompt: req.CustomPrompt, IsActive: req.IsActive,
+		IsActive: req.IsActive,
 	})
 	if err != nil {
 		response.FromError(c, "llm_profiles.save", err)
