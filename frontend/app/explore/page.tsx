@@ -1,42 +1,101 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Loader2, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { CharacterArt } from "@/components/character/CharacterArt";
 import { ChatCard } from "@/components/chat/ChatCard";
 import { api, token } from "@/http/client";
-import type { Character, ChatSummary } from "@/http/types";
+import type { Character, ChatSummary, TagCount } from "@/http/types";
 import { cn } from "@/lib/utils";
 
-const genres = ["All", "Adventure", "Mystery", "Slice of life", "Fantasy", "Romance", "Comedy"];
+const PAGE = 24;
+const MAX_TAGS = 10;
+
+type Filter = { q: string; tags: string[] };
+
+function parseFilter(search: string): Filter {
+  const p = new URLSearchParams(search);
+  const tags = (p.get("tags") ?? "").split(",").map((t) => t.trim()).filter(Boolean).slice(0, MAX_TAGS);
+  return { q: p.get("q") ?? "", tags };
+}
+
+function filterURL(f: Filter) {
+  const p = new URLSearchParams();
+  if (f.q.trim()) p.set("q", f.q.trim());
+  if (f.tags.length) p.set("tags", f.tags.join(","));
+  const qs = p.toString();
+  return qs ? `/explore?${qs}` : "/explore";
+}
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const noSubscribe = () => () => {};
 
 export default function ExplorePage() {
-  const [q, setQ] = useState("");
-  const [genre, setGenre] = useState("All");
+  // The URL is the starting filter; edits replace it so searches can be shared.
+  const search = useSyncExternalStore(noSubscribe, () => window.location.search, () => "");
+  const fromURL = useMemo(() => parseFilter(search), [search]);
+  const [edited, setEdited] = useState<Filter | null>(null);
+  const filter = edited ?? fromURL;
+
   const [items, setItems] = useState<Character[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tags, setTags] = useState<TagCount[]>([]);
   const [recent, setRecent] = useState<ChatSummary[]>([]);
 
   useEffect(() => {
     if (token.get()) api.chats({ limit: 6 }).then(setRecent).catch(() => setRecent([]));
+    api.publicTags().then(setTags).catch(() => setTags([]));
   }, []);
 
+  const key = `${filter.q.trim()}|${filter.tags.join(",")}`;
   useEffect(() => {
     const t = setTimeout(() => {
       api
-        .characters({ q, tag: genre === "All" ? undefined : genre })
+        .characters({ q: filter.q.trim(), tags: filter.tags, limit: PAGE })
         .then((list) => {
           setItems(list);
+          setHasMore(list.length === PAGE);
           setError(null);
         })
         .catch((e: Error) => setError(e.message));
     }, 250);
     return () => clearTimeout(t);
-  }, [q, genre]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  function update(next: Filter) {
+    setEdited(next);
+    history.replaceState(null, "", filterURL(next));
+  }
+
+  function toggleTag(tag: string) {
+    const on = filter.tags.some((t) => same(t, tag));
+    if (!on && filter.tags.length >= MAX_TAGS) return;
+    update({ ...filter, tags: on ? filter.tags.filter((t) => !same(t, tag)) : [...filter.tags, tag] });
+  }
+
+  async function loadMore() {
+    if (!items) return;
+    setLoadingMore(true);
+    try {
+      const more = await api.characters({ q: filter.q.trim(), tags: filter.tags, limit: PAGE, offset: items.length });
+      setItems([...items, ...more]);
+      setHasMore(more.length === PAGE);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const otherTags = tags.filter((t) => !filter.tags.some((s) => same(s, t.tag)));
+  const filtering = filter.q.trim() !== "" || filter.tags.length > 0;
 
   return (
     <main className="mx-auto max-w-5xl px-4 pb-28">
@@ -54,31 +113,56 @@ export default function ExplorePage() {
           <Search aria-hidden className="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-muted" />
           <input
             type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search characters or creators"
+            value={filter.q}
+            onChange={(e) => update({ ...filter, q: e.target.value })}
+            onKeyDown={(e) => {
+              // "#tag" + Enter turns the text into a tag filter.
+              const v = filter.q.trim();
+              if (e.key === "Enter" && v.startsWith("#") && v.length > 1) {
+                e.preventDefault();
+                const tag = v.slice(1).trim();
+                const known = tags.find((t) => same(t.tag, tag))?.tag ?? tag;
+                if (!filter.tags.some((t) => same(t, known)) && filter.tags.length < MAX_TAGS) {
+                  update({ q: "", tags: [...filter.tags, known] });
+                } else update({ ...filter, q: "" });
+              }
+            }}
+            placeholder="Search characters, #tags or @creator"
             className="h-12 w-full rounded-full border border-hairline-soft bg-surface-control pr-4 pl-11 text-base outline-none placeholder:text-ink-muted/70 focus-visible:border-ink-soft"
           />
         </label>
-        <div role="tablist" aria-label="Genre" className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4">
-          {genres.map((g) => (
+        <div role="group" aria-label="Filter by tag" className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4">
+          {filter.tags.map((t) => (
             <button
-              key={g}
-              role="tab"
-              aria-selected={genre === g}
-              onClick={() => setGenre(g)}
-              className={cn(
-                "h-10 shrink-0 rounded-full px-4 text-sm font-medium",
-                genre === g ? "bg-primary text-on-primary" : "text-ink-muted hover:text-ink",
-              )}
+              key={t}
+              onClick={() => toggleTag(t)}
+              aria-pressed
+              aria-label={`Remove tag ${t}`}
+              className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary pr-2.5 pl-4 text-sm font-medium text-on-primary"
             >
-              {g}
+              {t} <X className="size-3.5" aria-hidden />
+            </button>
+          ))}
+          {filtering && (
+            <button onClick={() => update({ q: "", tags: [] })} className="h-9 shrink-0 rounded-full px-3 text-sm text-ink-soft underline-offset-4 hover:underline">
+              Clear
+            </button>
+          )}
+          {otherTags.map((t) => (
+            <button
+              key={t.tag}
+              onClick={() => toggleTag(t.tag)}
+              aria-pressed={false}
+              disabled={filter.tags.length >= MAX_TAGS}
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-hairline-soft px-3.5 text-sm text-ink-soft hover:bg-surface-control disabled:opacity-40"
+            >
+              {t.tag} <span className="font-mono text-xs text-ink-muted">{t.count}</span>
             </button>
           ))}
         </div>
       </header>
 
-      {recent.length > 0 && !q && (
+      {recent.length > 0 && !filtering && (
         <section aria-labelledby="my-chats" className="mb-6 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h2 id="my-chats" className="text-sm font-medium text-ink-muted">My chats</h2>
@@ -91,17 +175,32 @@ export default function ExplorePage() {
       )}
 
       {error && (
-        <p role="alert" className="rounded-xl bg-surface-plan p-4 text-sm text-ink-soft">
-          Couldn&apos;t load characters: {error}
+        <p role="alert" className="mb-4 rounded-xl bg-surface-plan p-4 text-sm text-ink-soft">
+          Couldn’t load characters: {error}
         </p>
       )}
+      {items === null && !error && (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-busy>
+          {[0, 1, 2, 3].map((i) => <li key={i} className="aspect-[4/5] animate-pulse rounded-[20px] bg-surface-plan" />)}
+        </ul>
+      )}
       {items && items.length === 0 && !error && (
-        <div className="flex flex-col items-center gap-4 rounded-[24px] bg-surface-plan px-6 py-14 text-center">
-          <p className="display text-3xl">No characters here yet.</p>
-          <Button asChild>
-            <Link href="/characters/new">Create the first one</Link>
-          </Button>
-        </div>
+        filtering ? (
+          <div className="flex flex-col items-center gap-3 rounded-[24px] bg-surface-plan px-6 py-12 text-center">
+            <p className="display text-3xl">Nothing matches.</p>
+            <p className="max-w-sm text-sm text-ink-muted">
+              No characters for
+              {filter.q.trim() && <> “{filter.q.trim()}”</>}
+              {filter.tags.length > 0 && <> tagged {filter.tags.join(" + ")}</>}.
+            </p>
+            <Button variant="outline" onClick={() => update({ q: "", tags: [] })}>Clear search</Button>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-4 rounded-[24px] bg-surface-plan px-6 py-14 text-center">
+            <p className="display text-3xl">No characters here yet.</p>
+            <Button asChild><Link href="/characters/new">Create the first one</Link></Button>
+          </div>
+        )
       )}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {(items ?? []).map((c) => (
@@ -109,14 +208,28 @@ export default function ExplorePage() {
             <Link href={`/characters/${c.id}`} className="group flex flex-col gap-2">
               <CharacterArt name={c.name} src={c.avatar_url} className="aspect-[4/5] w-full rounded-[20px] transition-transform group-hover:scale-[1.02]" />
               <div className="flex flex-col gap-1 px-1">
-                <span className="text-base font-medium leading-6">{c.name}</span>
+                <span className="text-base font-medium leading-6">{c.chat_name || c.name}</span>
                 <span className="line-clamp-2 text-sm text-ink-muted">{c.tagline}</span>
-                {c.tags[0] && <Badge className="mt-1 self-start">{c.tags[0]}</Badge>}
+                {c.creator_name && <span className="truncate text-xs text-ink-muted">@{c.creator_name}</span>}
+                {c.tags.length > 0 && (
+                  <span className="mt-1 flex flex-wrap gap-1">
+                    {c.tags.slice(0, 2).map((t) => (
+                      <Badge key={t} className={cn(filter.tags.some((s) => same(s, t)) && "bg-primary text-on-primary")}>{t}</Badge>
+                    ))}
+                  </span>
+                )}
               </div>
             </Link>
           </li>
         ))}
       </ul>
+      {hasMore && items && (
+        <div className="mt-8 flex justify-center">
+          <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore && <Loader2 className="animate-spin" />} Load more
+          </Button>
+        </div>
+      )}
       <BottomNav />
     </main>
   );

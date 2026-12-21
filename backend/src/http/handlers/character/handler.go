@@ -29,12 +29,23 @@ func ListPublic(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.Query("limit"))
 	offset, _ := strconv.Atoi(c.Query("offset"))
 	list, err := svc.ListPublic(c.Request.Context(), repository.CharacterFilter{
-		Query: c.Query("q"), Tag: c.Query("tag"), Limit: limit, Offset: offset,
+		Query: c.Query("q"), Tags: append(c.QueryArray("tags"), c.QueryArray("tag")...), Limit: limit, Offset: offset,
 		// Every account confirms 18+ at sign-up, so signed-in viewers may see limitless characters.
 		IncludeLimitless: middleware.UserID(c) != 0 && c.Query("rating") != "limited",
 	})
 	if err != nil {
 		response.FromError(c, "characters.list", err)
+		return
+	}
+	response.OK(c, "ok", list)
+}
+
+// Tags: GET /public/tags?limit= — most used tags of visible public characters.
+func Tags(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	list, err := svc.PublicTags(c.Request.Context(), middleware.UserID(c) != 0, limit)
+	if err != nil {
+		response.FromError(c, "characters.tags", err)
 		return
 	}
 	response.OK(c, "ok", list)

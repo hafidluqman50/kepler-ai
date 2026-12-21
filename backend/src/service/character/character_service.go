@@ -41,8 +41,46 @@ type SaveInput struct {
 	ScriptIDs []int64 `json:"script_ids"`
 }
 
+// MaxFilterTags caps how many tags one search may require.
+const MaxFilterTags = 10
+
+// ParseTags splits comma-separated tag lists, trims them, drops empties and
+// case-insensitive duplicates, and keeps at most MaxFilterTags.
+func ParseTags(raw ...string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, r := range raw {
+		for _, t := range strings.Split(r, ",") {
+			t = strings.Join(strings.Fields(t), " ")
+			k := strings.ToLower(t)
+			if t == "" || seen[k] || len(out) >= MaxFilterTags {
+				continue
+			}
+			seen[k] = true
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// NormalizeQuery trims a search, collapses whitespace and caps it at 100 runes.
+func NormalizeQuery(q string) string {
+	q = strings.Join(strings.Fields(q), " ")
+	if r := []rune(q); len(r) > 100 {
+		q = string(r[:100])
+	}
+	return q
+}
+
 func (s *CharacterService) ListPublic(ctx context.Context, f repository.CharacterFilter) ([]model.Character, error) {
+	f.Query = NormalizeQuery(f.Query)
+	f.Tags = ParseTags(f.Tags...)
 	return s.Characters.ListPublic(ctx, f)
+}
+
+// PublicTags lists the most used tags among characters the viewer may see.
+func (s *CharacterService) PublicTags(ctx context.Context, includeLimitless bool, limit int) ([]repository.TagCount, error) {
+	return s.Characters.PublicTags(ctx, includeLimitless, limit)
 }
 
 func (s *CharacterService) ListMine(ctx context.Context, userID int64) ([]model.Character, error) {

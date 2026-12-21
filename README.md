@@ -190,7 +190,7 @@ Production: **https://kepler-ai-app.vercel.app** (web) and
 |---|---|---|
 | POST | `/api/v1/auth/register`, `/auth/login` | – |
 | GET | `/api/v1/me` | user |
-| GET | `/api/v1/public/characters[/:id]`, `/public/scripts[/:id]` | optional |
+| GET | `/api/v1/public/characters?q=&tags=a,b&limit=&offset=` (q: name, chat name, bio, tag or `@creator`; every tag must match), `/public/characters/:id`, `/public/tags?limit=`, `/public/scripts[/:id]` | optional |
 | GET/POST/PUT/DELETE | `/api/v1/characters[/mine \| /:id]` | user |
 | GET/POST/PUT/DELETE | `/api/v1/scripts[/mine \| /:id]`, POST `/scripts/run` | user |
 | GET/POST/PUT/DELETE | `/api/v1/personas[/:id]` | user |

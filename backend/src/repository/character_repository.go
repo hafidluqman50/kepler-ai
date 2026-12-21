@@ -13,8 +13,11 @@ type CharacterRepository struct {
 }
 
 type CharacterFilter struct {
-	Query  string
-	Tag    string
+	// Query matches name, chat name, tagline, any tag or the creator's
+	// username; "@name" matches the creator only.
+	Query string
+	// Tags keeps characters that carry every tag (case-insensitive).
+	Tags   []string
 	Limit  int
 	Offset int
 	// IncludeLimitless is false for signed-out viewers, who only see "limited" characters.
@@ -22,23 +25,61 @@ type CharacterFilter struct {
 }
 
 func (r *CharacterRepository) ListPublic(ctx context.Context, f CharacterFilter) ([]model.Character, error) {
-	q := r.DB.WithContext(ctx).Where("is_public")
-	if f.Query != "" {
-		like := "%" + strings.ToLower(f.Query) + "%"
-		q = q.Where("LOWER(name) LIKE ? OR LOWER(tagline) LIKE ?", like, like)
+	q := r.DB.WithContext(ctx).Model(&model.Character{}).
+		Select("characters.*, users.username AS creator_name").
+		Joins("JOIN users ON users.id = characters.creator_id").
+		Where("characters.is_public")
+	if query := strings.TrimSpace(f.Query); strings.HasPrefix(query, "@") && len(query) > 1 {
+		q = q.Where("users.username ILIKE ?", likePattern(strings.TrimPrefix(query, "@")))
+	} else if query != "" {
+		like := likePattern(query)
+		q = q.Where(`characters.name ILIKE ? OR characters.chat_name ILIKE ? OR characters.tagline ILIKE ?
+			OR users.username ILIKE ? OR EXISTS (SELECT 1 FROM unnest(characters.tags) t WHERE t ILIKE ?)`,
+			like, like, like, like, like)
 	}
-	if f.Tag != "" {
-		q = q.Where("? = ANY(tags)", f.Tag)
+	for _, tag := range f.Tags {
+		q = q.Where("EXISTS (SELECT 1 FROM unnest(characters.tags) t WHERE LOWER(t) = LOWER(?))", tag)
 	}
 	if !f.IncludeLimitless {
-		q = q.Where("content_rating = ?", "limited")
+		q = q.Where("characters.content_rating = ?", "limited")
 	}
 	if f.Limit <= 0 || f.Limit > 50 {
 		f.Limit = 24
 	}
+	if f.Offset < 0 {
+		f.Offset = 0
+	}
 	var characters []model.Character
-	err := q.Order("updated_at DESC").Limit(f.Limit).Offset(f.Offset).Find(&characters).Error
+	err := q.Order("characters.updated_at DESC, characters.id").Limit(f.Limit).Offset(f.Offset).Find(&characters).Error
 	return characters, err
+}
+
+// TagCount is one tag and how many visible public characters carry it.
+type TagCount struct {
+	Tag   string `json:"tag"`
+	Count int    `json:"count"`
+}
+
+// PublicTags lists the tags of public characters the viewer may see, most
+// used first. Tags are grouped case-insensitively and shown in their most
+// common spelling. limit is clamped to 1–100 (default 30).
+func (r *CharacterRepository) PublicTags(ctx context.Context, includeLimitless bool, limit int) ([]TagCount, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 30
+	}
+	rating := ""
+	if !includeLimitless {
+		rating = "AND c.content_rating = 'limited'"
+	}
+	sql := `SELECT mode() WITHIN GROUP (ORDER BY t) AS tag, COUNT(DISTINCT c.id) AS count
+	FROM characters c, unnest(c.tags) t
+	WHERE c.is_public ` + rating + `
+	GROUP BY LOWER(t)
+	ORDER BY count DESC, LOWER(t) ASC
+	LIMIT ?`
+	var out []TagCount
+	err := r.DB.WithContext(ctx).Raw(sql, limit).Scan(&out).Error
+	return out, err
 }
 
 func (r *CharacterRepository) ListByCreator(ctx context.Context, creatorID int64) ([]model.Character, error) {

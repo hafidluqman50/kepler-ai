@@ -7,8 +7,10 @@ import (
 )
 
 type Character struct {
-	ID                string         `gorm:"column:id;primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
-	CreatorID         int64          `gorm:"column:creator_id" json:"creator_id"`
+	ID        string `gorm:"column:id;primaryKey;type:uuid;default:gen_random_uuid()" json:"id"`
+	CreatorID int64  `gorm:"column:creator_id" json:"creator_id"`
+	// CreatorName is the creator's username, filled by list queries (read-only).
+	CreatorName       string         `gorm:"->;column:creator_name" json:"creator_name,omitempty"`
 	Name              string         `gorm:"column:name" json:"name"`
 	ChatName          string         `gorm:"column:chat_name" json:"chat_name"`
 	Tagline           string         `gorm:"column:tagline" json:"tagline"`

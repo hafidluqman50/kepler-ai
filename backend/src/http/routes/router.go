@@ -37,6 +37,7 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
 
 	public := api.Group("/public", middleware.OptionalUser(jwtConfig))
 	public.GET("/characters", characterhandler.ListPublic)
+	public.GET("/tags", characterhandler.Tags)
 	public.GET("/characters/:id", characterhandler.Get)
 	public.GET("/scripts", scripthandler.ListPublic)
 	public.GET("/scripts/:id", scripthandler.Get)

@@ -2,6 +2,7 @@
 
 import type {
   Character,
+  TagCount,
   CharacterInput,
   Chat,
   ChatSummary,
@@ -154,10 +155,10 @@ export const api = {
   login: (email: string, password: string) => request<Session>("POST", "/auth/login", { email, password }),
   me: () => request<User>("GET", "/me"),
 
-  characters: (params: { q?: string; tag?: string } = {}) => {
-    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]).toString();
-    return request<Character[]>("GET", `/public/characters${qs ? `?${qs}` : ""}`);
-  },
+  /** Server search: q matches name, chat name, bio, tags or the creator ("@name" = creator only); every tag must match. */
+  characters: (f: { q?: string; tags?: string[]; limit?: number; offset?: number } = {}) =>
+    request<Character[]>("GET", `/public/characters${query({ q: f.q, tags: f.tags?.join(","), limit: f.limit, offset: f.offset })}`),
+  publicTags: (limit = 40) => request<TagCount[]>("GET", `/public/tags?limit=${limit}`),
   character: (id: string) => request<Character>("GET", `/public/characters/${id}`),
   myCharacters: () => request<Character[]>("GET", "/characters/mine"),
   createCharacter: (input: CharacterInput) => request<Character>("POST", "/characters", input),

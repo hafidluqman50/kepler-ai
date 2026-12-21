@@ -52,10 +52,14 @@ export type ScriptRunOutput = {
   error?: string; duration_ms: number;
 };
 
+export type TagCount = { tag: string; count: number };
+
 export type Character = {
   /** UUID */
   id: string;
   creator_id: number;
+  /** Creator's username; set by list endpoints. */
+  creator_name?: string;
   name: string;
   chat_name: string;
   content_rating: "limited" | "limitless";
