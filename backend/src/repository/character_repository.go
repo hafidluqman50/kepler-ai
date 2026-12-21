@@ -49,7 +49,7 @@ func (r *CharacterRepository) ListPublic(ctx context.Context, f CharacterFilter)
 	if f.Offset < 0 {
 		f.Offset = 0
 	}
-	var characters []model.Character
+	characters := []model.Character{}
 	err := q.Order("characters.updated_at DESC, characters.id").Limit(f.Limit).Offset(f.Offset).Find(&characters).Error
 	return characters, err
 }
@@ -77,7 +77,7 @@ func (r *CharacterRepository) PublicTags(ctx context.Context, includeLimitless b
 	GROUP BY LOWER(t)
 	ORDER BY count DESC, LOWER(t) ASC
 	LIMIT ?`
-	var out []TagCount
+	out := []TagCount{} // [] rather than null when nothing is visible
 	err := r.DB.WithContext(ctx).Raw(sql, limit).Scan(&out).Error
 	return out, err
 }

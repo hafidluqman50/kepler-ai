@@ -50,7 +50,7 @@ export default function ExplorePage() {
 
   useEffect(() => {
     if (token.get()) api.chats({ limit: 6 }).then(setRecent).catch(() => setRecent([]));
-    api.publicTags().then(setTags).catch(() => setTags([]));
+    api.publicTags().then((t) => setTags(t ?? [])).catch(() => setTags([]));
   }, []);
 
   const key = `${filter.q.trim()}|${filter.tags.join(",")}`;
@@ -58,7 +58,8 @@ export default function ExplorePage() {
     const t = setTimeout(() => {
       api
         .characters({ q: filter.q.trim(), tags: filter.tags, limit: PAGE })
-        .then((list) => {
+        .then((res) => {
+          const list = res ?? [];
           setItems(list);
           setHasMore(list.length === PAGE);
           setError(null);
@@ -84,7 +85,7 @@ export default function ExplorePage() {
     if (!items) return;
     setLoadingMore(true);
     try {
-      const more = await api.characters({ q: filter.q.trim(), tags: filter.tags, limit: PAGE, offset: items.length });
+      const more = (await api.characters({ q: filter.q.trim(), tags: filter.tags, limit: PAGE, offset: items.length })) ?? [];
       setItems([...items, ...more]);
       setHasMore(more.length === PAGE);
     } catch (e) {
