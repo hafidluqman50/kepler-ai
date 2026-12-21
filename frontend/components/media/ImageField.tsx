@@ -18,9 +18,9 @@ export async function uploadImage(file: Blob, kind: UploadKind): Promise<string>
   try {
     return (await api.uploadImage(ready, kind)).url;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 503) throw new Error("Unggah gambar belum aktif di server ini. Tempel URL gambar saja.");
-    if (e instanceof ApiError && e.status === 401) throw new Error("Masuk dulu untuk mengunggah gambar.");
-    throw new Error(`Gagal mengunggah: ${(e as Error).message}`);
+    if (e instanceof ApiError && e.status === 503) throw new Error("Image uploads are not enabled on this server. Paste an image URL instead.");
+    if (e instanceof ApiError && e.status === 401) throw new Error("Sign in to upload images.");
+    throw new Error(`Upload failed: ${(e as Error).message}`);
   }
 }
 
@@ -66,15 +66,15 @@ export function ImageField({ id, label, kind, value, onChange, shape = "square" 
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" disabled={busy} aria-describedby={`${id}-label`} onClick={() => fileRef.current?.click()}>
-            {busy ? "Mengunggah…" : value ? "Ganti" : "Unggah gambar"}
+            {busy ? "Uploading…" : value ? "Replace" : "Upload image"}
           </Button>
-          {!pasting && <Button type="button" variant="ghost" size="sm" onClick={() => setPasting(true)}>Tempel URL</Button>}
-          {value && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Hapus ${label.toLowerCase()}`} onClick={() => onChange("")}><X /></Button>}
+          {!pasting && <Button type="button" variant="ghost" size="sm" onClick={() => setPasting(true)}>Paste URL</Button>}
+          {value && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${label.toLowerCase()}`} onClick={() => onChange("")}><X /></Button>}
         </div>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => e.target.files?.[0] && pick(e.target.files[0])} />
       </div>
       {pasting && <Input id={id} inputMode="url" value={value} onChange={(e) => onChange(e.target.value)} placeholder="https://…" autoFocus />}
-      <span className="text-xs text-ink-muted">PNG, JPG, WebP atau GIF. Diperkecil otomatis sebelum diunggah.</span>
+      <span className="text-xs text-ink-muted">PNG, JPG, WebP or GIF. Resized automatically before upload.</span>
       {error && <span role="alert" className="text-xs text-accent-pink">{error}</span>}
     </div>
   );

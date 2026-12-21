@@ -12,10 +12,10 @@ import type { Chat, MemoryEntry, PromptPreview, ReasoningLevel } from "@/http/ty
 import { cn } from "@/lib/utils";
 
 const reasoningLevels: { value: ReasoningLevel; label: string }[] = [
-  { value: "off", label: "Mati" },
-  { value: "low", label: "Rendah" },
-  { value: "medium", label: "Sedang" },
-  { value: "high", label: "Tinggi" },
+  { value: "off", label: "Off" },
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
 ];
 
 type Props = {
@@ -27,9 +27,9 @@ type Props = {
 };
 
 const sliders: { key: keyof Chat; label: string; min: number; max: number; step: number; hint: string; fmt?: (v: number) => string }[] = [
-  { key: "temperature", label: "Temperatur", min: 0, max: 2, step: 0.05, hint: "Rendah = lebih fokus, tinggi = lebih kreatif.", fmt: (v) => v.toFixed(2) },
-  { key: "max_tokens", label: "Maks. token balasan", min: 0, max: 4000, step: 50, hint: "0 membiarkan model menentukan panjangnya.", fmt: (v) => (v === 0 ? "Auto" : v.toLocaleString("id-ID")) },
-  { key: "context_size", label: "Panjang konteks", min: 4000, max: 128000, step: 4000, hint: "Riwayat yang dibaca AI. Pesan paling lama dibuang lebih dulu.", fmt: (v) => v.toLocaleString("id-ID") },
+  { key: "temperature", label: "Temperature", min: 0, max: 2, step: 0.05, hint: "Lower is more focused, higher is more creative.", fmt: (v) => v.toFixed(2) },
+  { key: "max_tokens", label: "Max reply tokens", min: 0, max: 4000, step: 50, hint: "0 lets the model decide the length.", fmt: (v) => (v === 0 ? "Auto" : v.toLocaleString("en-US")) },
+  { key: "context_size", label: "Context length", min: 4000, max: 128000, step: 4000, hint: "How much history the AI reads. The oldest messages are dropped first.", fmt: (v) => v.toLocaleString("en-US") },
 ];
 const advanced: typeof sliders = [
   { key: "top_p", label: "Top P", min: 0, max: 1, step: 0.01, hint: "", fmt: (v) => v.toFixed(2) },
@@ -78,22 +78,22 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
 
   return (
     <div className="fixed inset-0 z-40">
-      <button aria-label="Tutup pengaturan" onClick={onClose} className="absolute inset-0 bg-black/60" />
-      <section role="dialog" aria-modal="true" aria-label="Pengaturan chat" className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[88dvh] max-w-2xl flex-col rounded-t-[24px] border-t border-hairline-strong bg-surface-plan">
+      <button aria-label="Close settings" onClick={onClose} className="absolute inset-0 bg-black/60" />
+      <section role="dialog" aria-modal="true" aria-label="Chat settings" className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[88dvh] max-w-2xl flex-col rounded-t-[24px] border-t border-hairline-strong bg-surface-plan">
         <div className="flex items-center gap-2 px-5 pt-4">
-          <h2 className="flex-1 text-lg font-medium">Pengaturan chat</h2>
-          <Button variant="ghost" size="icon-sm" aria-label="Tutup" onClick={onClose}><X /></Button>
+          <h2 className="flex-1 text-lg font-medium">Chat settings</h2>
+          <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}><X /></Button>
         </div>
         <Tabs defaultValue="gen" className="min-h-0 flex-1 px-5 pt-3" onValueChange={(t) => t === "prompt" && api.promptPreview(chat.id).then(setPreview).catch(() => setPreview(null))}>
           <TabsList>
-            <TabsTrigger value="gen">Generasi</TabsTrigger>
-            <TabsTrigger value="mem">Memori</TabsTrigger>
-            <TabsTrigger value="prompt">Pratinjau prompt</TabsTrigger>
+            <TabsTrigger value="gen">Generation</TabsTrigger>
+            <TabsTrigger value="mem">Memory</TabsTrigger>
+            <TabsTrigger value="prompt">Prompt preview</TabsTrigger>
           </TabsList>
           <div className="no-scrollbar -mx-5 min-h-0 overflow-y-auto px-5 pb-4">
             <TabsContent value="gen" className="flex flex-col gap-6">
               <div className="flex flex-col gap-2">
-                <span id="l-reasoning" className="text-sm font-medium">Mode berpikir</span>
+                <span id="l-reasoning" className="text-sm font-medium">Thinking mode</span>
                 <div role="radiogroup" aria-labelledby="l-reasoning" className="grid grid-cols-4 gap-1 rounded-full bg-surface-control p-1">
                   {reasoningLevels.map((l) => (
                     <button
@@ -109,42 +109,42 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
                   ))}
                 </div>
                 <p className="text-xs text-ink-muted">
-                  Model penalar (DeepSeek R1, o-series, Claude, Gemini, Qwen3) berpikir dulu sebelum menjawab, dan prosesnya tampil di atas balasan. Model yang tidak mendukungnya bisa menolak permintaan; matikan bila muncul error.
+                  Reasoning models (DeepSeek R1, o-series, Claude, Gemini, Qwen3) think before they answer, and their thinking shows above the reply. Models that don’t support it may reject the request; turn it off if you see an error.
                 </p>
               </div>
               {sliders.map((s) => row(s))}
               <div className="flex flex-col gap-2">
-                <Label htmlFor="an">Catatan penulis</Label>
-                <Textarea id="an" rows={3} value={local.author_note} onChange={(e) => setLocal({ ...local, author_note: e.target.value })} placeholder="Disisipkan dekat akhir prompt, misalnya: jaga balasan tetap hangat." />
+                <Label htmlFor="an">Author’s note</Label>
+                <Textarea id="an" rows={3} value={local.author_note} onChange={(e) => setLocal({ ...local, author_note: e.target.value })} placeholder="Inserted near the end of the prompt, e.g. keep replies warm." />
               </div>
               <details className="rounded-[20px] bg-surface-control p-4">
-                <summary className="cursor-pointer text-sm font-medium">Lanjutan</summary>
+                <summary className="cursor-pointer text-sm font-medium">Advanced</summary>
                 <div className="mt-4 flex flex-col gap-3">{advanced.map((s) => row(s, true))}</div>
               </details>
             </TabsContent>
             <TabsContent value="mem" className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="sum">Ringkasan chat</Label>
+                <Label htmlFor="sum">Chat summary</Label>
                 <Textarea id="sum" rows={4} value={summary} onChange={(e) => setSummary(e.target.value)} />
-                <span className="text-xs text-ink-muted">Selalu dikirim ke AI. Edit kalau ada yang keliru.</span>
+                <span className="text-xs text-ink-muted">Always sent to the AI. Edit it if something is wrong.</span>
               </div>
-              <span className="text-sm font-medium">Entri memori</span>
+              <span className="text-sm font-medium">Memory entries</span>
               {facts.map((f, i) => (
                 <div key={i} className="flex gap-2">
                   <span className="w-16 pt-3 font-mono text-xs text-ink-muted">MEM-{String(i + 1).padStart(3, "0")}</span>
                   <Textarea rows={2} value={f} onChange={(e) => setFacts(facts.map((x, j) => (j === i ? e.target.value : x)))} className="min-h-0" />
-                  <Button variant="ghost" size="icon-sm" aria-label={`Hapus MEM-${i + 1}`} onClick={() => setFacts(facts.filter((_, j) => j !== i))}><X /></Button>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Remove MEM-${i + 1}`} onClick={() => setFacts(facts.filter((_, j) => j !== i))}><X /></Button>
                 </div>
               ))}
-              <Button variant="outline" onClick={() => setFacts([...facts, ""])}>Tambah entri</Button>
+              <Button variant="outline" onClick={() => setFacts([...facts, ""])}>Add entry</Button>
             </TabsContent>
             <TabsContent value="prompt" className="flex flex-col gap-3">
               {!preview ? (
-                <p className="text-sm text-ink-muted">Memuat…</p>
+                <p className="text-sm text-ink-muted">Loading…</p>
               ) : (
                 <>
                   <p className="font-mono text-xs text-ink-soft">
-                    ~{preview.total_tokens.toLocaleString("id-ID")} token · {preview.dropped_messages} pesan lama dibuang
+                    ~{preview.total_tokens.toLocaleString("en-US")} tokens · {preview.dropped_messages} old messages dropped
                     {preview.active_lore?.length ? ` · lore: ${preview.active_lore.join(", ")}` : ""}
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -153,13 +153,13 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
                     ))}
                   </div>
                   {(preview.scripts ?? []).length > 0 && (
-                    <ul className="flex flex-col gap-1.5" aria-label="Script yang berjalan">
+                    <ul className="flex flex-col gap-1.5" aria-label="Scripts that ran">
                       {preview.scripts!.map((sc, i) => (
                         <li key={i} className="flex flex-col gap-1 rounded-xl bg-surface-control px-3 py-2 text-xs">
                           <span className="flex items-center gap-2">
                             <span className={sc.error ? "size-1.5 rounded-full bg-accent-pink" : "size-1.5 rounded-full bg-accent-green"} aria-hidden />
                             <span className="flex-1 font-medium text-ink">{sc.name}</span>
-                            <span className="font-mono text-ink-muted">{sc.kind === "advanced" ? `${sc.duration_ms ?? 0} ms` : `${sc.active?.length ?? 0} entri aktif`}</span>
+                            <span className="font-mono text-ink-muted">{sc.kind === "advanced" ? `${sc.duration_ms ?? 0} ms` : `${sc.active?.length ?? 0} active`}</span>
                           </span>
                           {sc.error && <span className="text-accent-pink">{sc.error}</span>}
                           {sc.active && sc.active.length > 0 && <span className="text-ink-muted">{sc.active.join(", ")}</span>}
@@ -180,7 +180,7 @@ export function ChatSettingsSheet({ onClose, chat, memory, onPatch, onSaveMemory
           </div>
         </Tabs>
         <div className="border-t border-hairline-soft p-4">
-          <Button size="md" className="w-full" onClick={save} disabled={saving}>{saving ? "Menyimpan…" : "Simpan"}</Button>
+          <Button size="md" className="w-full" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
         </div>
       </section>
     </div>

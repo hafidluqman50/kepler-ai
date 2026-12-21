@@ -12,7 +12,7 @@ function plain(text: string) {
 /** A "continue this chat" card: character, when, last line, persona. */
 export function ChatCard({ chat, className }: { chat: ChatSummary; className?: string }) {
   const name = chat.character.chat_name || chat.character.name;
-  const user = chat.persona?.name ?? "kamu";
+  const user = chat.persona?.name ?? "you";
   const preview = plain(fillNames(chat.last_message, name, user));
   return (
     <Link
@@ -27,12 +27,12 @@ export function ChatCard({ chat, className }: { chat: ChatSummary; className?: s
         </span>
       </span>
       <span className="line-clamp-2 min-h-[2.75em] text-sm leading-snug text-ink-soft">
-        {chat.last_role === "user" && <span className="text-ink-muted">Kamu: </span>}
-        {preview || "Belum ada pesan."}
+        {chat.last_role === "user" && <span className="text-ink-muted">You: </span>}
+        {preview || "No messages yet."}
       </span>
       <span className="flex items-center gap-1.5 self-start rounded-full border border-hairline-soft px-2 py-0.5 text-xs text-ink-muted">
         <Avatar name={user} src={chat.persona?.avatar_url} size={16} />
-        sebagai {user}
+        as {user}
       </span>
     </Link>
   );

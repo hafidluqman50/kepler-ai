@@ -58,9 +58,9 @@ export function ScriptPicker({ attached, onChange, imported, onDropImported }: {
             <span className="truncate font-medium">{s.name}</span>
             <span className="truncate font-mono text-xs text-ink-muted">{scriptMeta({ ...s, used_by: 0 })}</span>
           </div>
-          <Button variant="ghost" size="icon-sm" aria-label={`Naikkan ${s.name}`} onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={`Turunkan ${s.name}`} onClick={() => move(i, 1)} disabled={i === attached.length - 1}><ArrowDown /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={`Lepas ${s.name}`} onClick={() => onChange(attached.filter((x) => x.id !== s.id))}><X /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={`Move ${s.name} up`} onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={`Move ${s.name} down`} onClick={() => move(i, 1)} disabled={i === attached.length - 1}><ArrowDown /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label={`Detach ${s.name}`} onClick={() => onChange(attached.filter((x) => x.id !== s.id))}><X /></Button>
         </div>
       ))}
 
@@ -68,10 +68,10 @@ export function ScriptPicker({ attached, onChange, imported, onDropImported }: {
         <div className="flex items-center gap-3 rounded-[20px] border border-dashed border-hairline-strong p-3">
           <ScriptTile script={{ kind: "lorebook", theme: "purple", image_url: null }} />
           <div className="flex flex-1 flex-col">
-            <span className="font-medium">Lorebook dari kartu Tavern</span>
-            <span className="text-xs text-ink-muted">{imported} entri · dibuat sebagai script privat saat karakter disimpan</span>
+            <span className="font-medium">Lorebook from the Tavern card</span>
+            <span className="text-xs text-ink-muted">{imported} {imported === 1 ? "entry" : "entries"} · saved as a private script when you save the character</span>
           </div>
-          <Button variant="ghost" size="icon-sm" aria-label="Buang lorebook impor" onClick={onDropImported}><X /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Discard imported lorebook" onClick={onDropImported}><X /></Button>
         </div>
       )}
 
@@ -79,23 +79,23 @@ export function ScriptPicker({ attached, onChange, imported, onDropImported }: {
         <div className="flex flex-col gap-3 rounded-[24px] border border-hairline-soft p-4">
           <div className="flex items-center gap-2">
             <div role="tablist" aria-label="Sumber script" className="flex flex-1 gap-1">
-              {([["mine", "Milikku"], ["public", "Publik"]] as const).map(([v, l]) => (
+              {([["mine", "Mine"], ["public", "Public"]] as const).map(([v, l]) => (
                 <button key={v} role="tab" aria-selected={tab === v} onClick={() => setTab(v)}
                   className={cn("h-9 rounded-full px-4 text-sm font-medium", tab === v ? "bg-primary text-on-primary" : "text-ink-muted")}>{l}</button>
               ))}
             </div>
-            {tab === "mine" && <Button variant="ghost" size="icon-sm" aria-label="Muat ulang" onClick={() => { setMine(null); loadMine(); }}><RefreshCw /></Button>}
-            <Button variant="ghost" size="icon-sm" aria-label="Tutup" onClick={() => setOpen(false)}><X /></Button>
+            {tab === "mine" && <Button variant="ghost" size="icon-sm" aria-label="Reload" onClick={() => { setMine(null); loadMine(); }}><RefreshCw /></Button>}
+            <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => setOpen(false)}><X /></Button>
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
-            <Input aria-label="Cari script" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari script" className="h-10 pl-11" />
+            <Input aria-label="Search scripts" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search scripts" className="h-10 pl-11" />
           </div>
           <div className="flex max-h-80 flex-col gap-1 overflow-y-auto">
             {source === undefined || source === null ? (
-              <span className="p-3 text-sm text-ink-muted">Memuat…</span>
+              <span className="p-3 text-sm text-ink-muted">Loading…</span>
             ) : source.length === 0 ? (
-              <span className="p-3 text-sm text-ink-muted">{tab === "mine" ? "Belum ada script. Buat dulu, lalu muat ulang daftar ini." : "Tidak ada script publik yang cocok."}</span>
+              <span className="p-3 text-sm text-ink-muted">{tab === "mine" ? "No scripts yet. Create one, then reload this list." : "No public scripts match."}</span>
             ) : source.map((s) => {
               const on = ids.has(s.id);
               return (
@@ -106,17 +106,17 @@ export function ScriptPicker({ attached, onChange, imported, onDropImported }: {
                     <span className="truncate text-sm font-medium">{s.name}</span>
                     <span className="truncate font-mono text-xs text-ink-muted">{scriptMeta(s)}{s.owner_name && tab === "public" ? ` · @${s.owner_name}` : ""}</span>
                   </span>
-                  <span className="text-xs text-ink-muted">{on ? "Terpasang" : "Tambah"}</span>
+                  <span className="text-xs text-ink-muted">{on ? "Attached" : "Add"}</span>
                 </button>
               );
             })}
           </div>
           <Button asChild variant="outline" size="sm" className="self-start">
-            <Link href="/scripts/new" target="_blank"><ExternalLink /> Buat script baru</Link>
+            <Link href="/scripts/new" target="_blank"><ExternalLink /> New script</Link>
           </Button>
         </div>
       ) : (
-        <Button variant="outline" size="md" onClick={openPicker} disabled={attached.length >= 20}><Plus /> Tambah script</Button>
+        <Button variant="outline" size="md" onClick={openPicker} disabled={attached.length >= 20}><Plus /> Add script</Button>
       )}
     </div>
   );

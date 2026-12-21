@@ -58,31 +58,31 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       <header className="flex h-20 items-center justify-between">
         <Wordmark />
         <Button asChild variant="ghost" size="sm">
-          <Link href={signUp ? "/login" : "/register"}>{signUp ? "Sudah punya akun? Masuk" : "Daftar"}</Link>
+          <Link href={signUp ? "/login" : "/register"}>{signUp ? "Have an account? Sign in" : "Sign up"}</Link>
         </Button>
       </header>
 
       <div className="flex flex-1 flex-col gap-8 pt-6 pb-10">
         <div className="flex flex-col gap-3">
-          <h1 className="display text-5xl">{signUp ? "Buat akun" : "Selamat datang kembali"}</h1>
-          <p className="text-ink-soft">{signUp ? "Satu akun untuk semua karakter dan memorimu." : "Masuk untuk melanjutkan cerita yang tertunda."}</p>
+          <h1 className="display text-5xl">{signUp ? "Create your account" : "Welcome back"}</h1>
+          <p className="text-ink-soft">{signUp ? "One account for all your characters and memories." : "Sign in to pick up where your story left off."}</p>
         </div>
 
         <form onSubmit={submit} className="flex flex-col gap-5">
           {signUp && (
             <div className="flex flex-col gap-2">
-              <Label htmlFor="username">Nama pengguna</Label>
+              <Label htmlFor="username">Username</Label>
               <Input id="username" name="username" autoComplete="username" required minLength={3} maxLength={32} placeholder="luqman" />
             </div>
           )}
           <div className="flex flex-col gap-2">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" autoComplete="email" required placeholder="kamu@email.com" />
+            <Input id="email" name="email" type="email" autoComplete="email" required placeholder="you@example.com" />
           </div>
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between">
-              <Label htmlFor="password">Kata sandi</Label>
-              {!signUp && <Link href="#" className="text-sm text-ink-muted hover:text-ink">Lupa kata sandi?</Link>}
+              <Label htmlFor="password">Password</Label>
+              {!signUp && <Link href="#" className="text-sm text-ink-muted hover:text-ink">Forgot password?</Link>}
             </div>
             <div className="relative">
               <Input
@@ -92,13 +92,13 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                 autoComplete={signUp ? "new-password" : "current-password"}
                 required
                 minLength={8}
-                placeholder="Minimal 8 karakter"
+                placeholder="At least 8 characters"
                 className="pr-12"
               />
               <button
                 type="button"
                 onClick={() => setShow(!show)}
-                aria-label={show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                aria-label={show ? "Hide password" : "Show password"}
                 className="absolute inset-y-0 right-0 grid w-12 place-items-center text-ink-muted hover:text-ink"
               >
                 {show ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
@@ -108,7 +108,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {signUp && (
             <label className="flex items-start gap-3 text-sm leading-6 text-ink-soft">
               <input name="adult" type="checkbox" required className="mt-1 size-4 accent-[var(--primary)]" />
-              Saya berusia 18 tahun ke atas dan setuju dengan Ketentuan serta Kebijakan Privasi.
+              I am 18 or older and agree to the Terms and Privacy Policy.
             </label>
           )}
           {error && (
@@ -117,7 +117,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             </p>
           )}
           <Button type="submit" size="md" disabled={busy} className="mt-2">
-            {busy ? "Memproses…" : signUp ? "Buat akun" : "Masuk"}
+            {busy ? "Working…" : signUp ? "Create account" : "Sign in"}
           </Button>
         </form>
       </div>

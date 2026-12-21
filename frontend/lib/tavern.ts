@@ -76,7 +76,7 @@ export async function readTavernCard(file: File): Promise<TavernCard | null> {
     lore: entries
       .filter((e) => str(e.content).trim())
       .map((e, i) => ({
-        title: str(e.name) || str(e.comment) || `Entri ${i + 1}`,
+        title: str(e.name) || str(e.comment) || `Entry ${i + 1}`,
         keys: list(e.keys),
         content: str(e.content),
         always_active: e.constant === true,

@@ -35,7 +35,7 @@ type Draft = {
 };
 
 const blank: Draft = {
-  name: "Profil baru", base_url: "", model: "", custom_prompt: "", is_active: false,
+  name: "New profile", base_url: "", model: "", custom_prompt: "", is_active: false,
   has_api_key: false, api_key_hint: "", keyMode: "set", newKey: "",
 };
 
@@ -43,7 +43,7 @@ const presets = [
   { label: "OpenRouter", url: "https://openrouter.ai/api/v1" },
   { label: "DeepSeek", url: "https://api.deepseek.com/v1" },
   { label: "OpenAI", url: "https://api.openai.com/v1" },
-  { label: "Ollama lokal", url: "http://localhost:11434/v1" },
+  { label: "Local Ollama", url: "http://localhost:11434/v1" },
 ];
 
 function fromProfile(p: LLMProfile): Draft {
@@ -109,7 +109,7 @@ export default function SettingsPage() {
     try {
       const ids = await api.llmModels(probe(draft));
       setModels(ids);
-      setNote(ids.length ? { tone: "info", text: `${ids.length} model tersedia` } : { tone: "info", text: "Provider tidak mengembalikan daftar model. Ketik nama model manual." });
+      setNote(ids.length ? { tone: "info", text: `${ids.length} ${ids.length === 1 ? "model" : "models"} available` } : { tone: "info", text: "The provider did not return a model list. Type the model name yourself." });
     } catch (e) {
       setNote({ tone: "error", text: (e as Error).message });
     } finally {
@@ -123,7 +123,7 @@ export default function SettingsPage() {
     setNote(null);
     try {
       const r = await api.testLLM(probe(draft));
-      setNote({ tone: "ok", text: `Terhubung · ${r.latency_ms} ms${r.reply ? ` · balasan: “${r.reply}”` : ""}` });
+      setNote({ tone: "ok", text: `Connected · ${r.latency_ms} ms${r.reply ? ` · reply: “${r.reply}”` : ""}` });
     } catch (e) {
       setNote({ tone: "error", text: (e as Error).message });
     } finally {
@@ -144,7 +144,7 @@ export default function SettingsPage() {
     try {
       const saved = await api.saveLLMProfile(input, draft.id);
       load(saved.id);
-      setNote({ tone: "ok", text: "Tersimpan" });
+      setNote({ tone: "ok", text: "Saved" });
     } catch (e) {
       setNote({ tone: "error", text: (e as Error).message });
     } finally {
@@ -166,21 +166,21 @@ export default function SettingsPage() {
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 pt-5 pb-48">
       <header className="flex items-center gap-2">
-        <Button asChild variant="ghost" size="icon" aria-label="Kembali ke profil"><Link href="/personas"><ChevronLeft /></Link></Button>
-        <h1 className="display flex-1 text-5xl">Pengaturan</h1>
-        <Button variant="outline" size="sm" onClick={() => select({ ...blank })}><Plus /> Baru</Button>
+        <Button asChild variant="ghost" size="icon" aria-label="Back to profile"><Link href="/personas"><ChevronLeft /></Link></Button>
+        <h1 className="display flex-1 text-5xl">Settings</h1>
+        <Button variant="outline" size="sm" onClick={() => select({ ...blank })}><Plus /> New</Button>
       </header>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-medium">Koneksi LLM</h2>
+        <h2 className="text-lg font-medium">LLM connection</h2>
         <p className="text-ink-soft">
-          Kepler tidak menyediakan model. Hubungkan endpoint OpenAI-compatible milikmu: OpenRouter, DeepSeek, proxy
-          seperti Command Code, atau server lokal. Profil yang aktif dipakai untuk semua chat.
+          Kepler does not provide a model. Connect your own OpenAI-compatible endpoint: OpenRouter, DeepSeek, a proxy
+          such as Command Code, or a local server. The active profile is used for every chat.
         </p>
       </section>
 
       {list.length > 0 && (
-        <div role="radiogroup" aria-label="Profil LLM" className="flex flex-col gap-1">
+        <div role="radiogroup" aria-label="LLM profiles" className="flex flex-col gap-1">
           {list.map((p) => {
             const on = draft?.id === p.id;
             return (
@@ -190,9 +190,9 @@ export default function SettingsPage() {
                   <span className={cn("truncate font-mono text-xs", on ? "text-on-primary/70" : "text-ink-muted")}>{p.model} · {host(p.base_url)}</span>
                 </button>
                 {p.is_active ? (
-                  <Badge variant="green">Aktif</Badge>
+                  <Badge variant="green">Active</Badge>
                 ) : (
-                  <Button variant={on ? "secondary" : "ghost"} size="sm" onClick={() => activate(p.id)}>Aktifkan</Button>
+                  <Button variant={on ? "secondary" : "ghost"} size="sm" onClick={() => activate(p.id)}>Activate</Button>
                 )}
               </div>
             );
@@ -202,10 +202,10 @@ export default function SettingsPage() {
 
       {draft && (
         <section className="flex flex-col gap-5 rounded-[24px] bg-surface-plan p-5">
-          <h2 className="text-sm font-medium text-ink-muted">{draft.id ? "Edit profil" : "Profil baru"}</h2>
+          <h2 className="text-sm font-medium text-ink-muted">{draft.id ? "Edit profile" : "New profile"}</h2>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="ln">Nama profil</Label>
+            <Label htmlFor="ln">Profile name</Label>
             <Input id="ln" value={draft.name} maxLength={60} onChange={(e) => set("name", e.target.value)} />
           </div>
 
@@ -221,7 +221,7 @@ export default function SettingsPage() {
                 </button>
               ))}
             </div>
-            <span className="text-xs text-ink-muted">Bagian sebelum <code className="font-mono">/chat/completions</code>. Kalau kamu menempel URL lengkap, akan dirapikan otomatis. Alamat lokal hanya bisa dipakai saat server berjalan di mode development.</span>
+            <span className="text-xs text-ink-muted">The part before <code className="font-mono">/chat/completions</code>. A full URL is trimmed automatically. Local addresses only work when the server runs in development mode.</span>
           </div>
 
           <div className="flex flex-col gap-2">
@@ -230,29 +230,29 @@ export default function SettingsPage() {
               <div className="flex h-12 items-center gap-3 rounded-[12px] bg-surface-control px-4">
                 <KeyRound className="size-4 text-ink-muted" aria-hidden />
                 <span className="flex-1 font-mono text-sm">{draft.api_key_hint}</span>
-                <Button variant="ghost" size="sm" onClick={() => set("keyMode", "set")}>Ganti</Button>
-                <Button variant="ghost" size="sm" onClick={() => setDraft({ ...draft, keyMode: "clear", newKey: "" })}>Hapus</Button>
+                <Button variant="ghost" size="sm" onClick={() => set("keyMode", "set")}>Replace</Button>
+                <Button variant="ghost" size="sm" onClick={() => setDraft({ ...draft, keyMode: "clear", newKey: "" })}>Remove</Button>
               </div>
             ) : (
               <>
                 <Input id="lk" type="password" autoComplete="off" spellCheck={false} className="font-mono text-sm"
-                  placeholder={draft.keyMode === "clear" ? "Key akan dihapus saat disimpan" : "sk-…"}
+                  placeholder={draft.keyMode === "clear" ? "The key is removed when you save" : "sk-…"}
                   value={draft.newKey} onChange={(e) => setDraft({ ...draft, keyMode: "set", newKey: e.target.value })} />
                 {draft.has_api_key && (
                   <button type="button" className="self-start text-xs text-ink-soft underline underline-offset-4" onClick={() => setDraft({ ...draft, keyMode: "keep", newKey: "" })}>
-                    Batal, tetap pakai {draft.api_key_hint}
+                    Cancel, keep {draft.api_key_hint}
                   </button>
                 )}
               </>
             )}
-            <span className="text-xs text-ink-muted">Disimpan terenkripsi di server dan tidak pernah ditampilkan lagi. Kosongkan untuk endpoint tanpa key.</span>
+            <span className="text-xs text-ink-muted">Stored encrypted on the server and never shown again. Leave empty for endpoints without a key.</span>
           </div>
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="lm">Model</Label>
               <Button variant="ghost" size="sm" onClick={fetchModels} disabled={busy !== null || !draft.base_url}>
-                {busy === "models" ? <Loader2 className="animate-spin" /> : <RefreshCw />} Ambil daftar model
+                {busy === "models" ? <Loader2 className="animate-spin" /> : <RefreshCw />} Fetch models
               </Button>
             </div>
             <Input id="lm" list="llm-models" autoComplete="off" spellCheck={false} placeholder="deepseek-chat"
@@ -272,25 +272,25 @@ export default function SettingsPage() {
 
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <Label htmlFor="lp">Custom prompt <span className="font-normal text-ink-muted">(opsional)</span></Label>
-              <span className="font-mono text-xs text-ink-muted">{estimateTokens(draft.custom_prompt)} token</span>
+              <Label htmlFor="lp">Custom prompt <span className="font-normal text-ink-muted">(optional)</span></Label>
+              <span className="font-mono text-xs text-ink-muted">{estimateTokens(draft.custom_prompt)} tokens</span>
             </div>
             <Textarea id="lp" rows={5} value={draft.custom_prompt} onChange={(e) => set("custom_prompt", e.target.value)}
-              placeholder="Kosongkan untuk memakai prompt bawaan Kepler: tetap dalam karakter, aksi dalam *miring*, jangan menulis untuk {{user}}." />
-            <span className="text-xs text-ink-muted">Menggantikan bagian paling atas system prompt. Mendukung {"{{char}}"} dan {"{{user}}"}.</span>
+              placeholder="Leave empty to use Kepler's default prompt: stay in character, actions in *italics*, never write for {{user}}." />
+            <span className="text-xs text-ink-muted">Replaces the top of the system prompt. Supports {"{{char}}"} and {"{{user}}"}.</span>
           </div>
 
           <div className="flex items-center gap-4">
             <div className="flex flex-1 flex-col">
-              <Label htmlFor="la">Jadikan profil aktif</Label>
-              <span className="text-xs text-ink-muted">Profil pertama otomatis aktif.</span>
+              <Label htmlFor="la">Make this the active profile</Label>
+              <span className="text-xs text-ink-muted">Your first profile is active automatically.</span>
             </div>
             <Switch id="la" checked={draft.is_active} disabled={list.find((p) => p.id === draft.id)?.is_active}
               onCheckedChange={(v) => set("is_active", v)} />
           </div>
 
           <Button variant="outline" size="md" onClick={test} disabled={busy !== null || !draft.base_url || !draft.model}>
-            {busy === "test" ? <Loader2 className="animate-spin" /> : <Zap />} Tes koneksi
+            {busy === "test" ? <Loader2 className="animate-spin" /> : <Zap />} Test connection
           </Button>
           {note && <NoteLine note={note} />}
         </section>
@@ -300,9 +300,9 @@ export default function SettingsPage() {
 
       <div className="fixed inset-x-0 bottom-16 z-20 border-t border-hairline-soft bg-canvas/90 p-4 backdrop-blur-md md:bottom-0">
         <div className="mx-auto flex max-w-2xl gap-2">
-          <Button variant="secondary" size="md" onClick={remove} disabled={busy !== null}>Hapus</Button>
+          <Button variant="secondary" size="md" onClick={remove} disabled={busy !== null}>Remove</Button>
           <Button size="md" className="flex-1" onClick={save} disabled={busy !== null || !draft}>
-            {busy === "save" && <Loader2 className="animate-spin" />} Simpan
+            {busy === "save" && <Loader2 className="animate-spin" />} Save
           </Button>
         </div>
       </div>

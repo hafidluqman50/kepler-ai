@@ -16,9 +16,9 @@ import { api, ApiError } from "@/http/client";
 import type { Character, Chat, ChatMessage, MemoryEntry, Persona, ReplyLength } from "@/http/types";
 
 const lengths: { value: ReplyLength; label: string }[] = [
-  { value: "short", label: "Singkat" },
-  { value: "medium", label: "Sedang" },
-  { value: "long", label: "Panjang" },
+  { value: "short", label: "Short" },
+  { value: "medium", label: "Medium" },
+  { value: "long", label: "Long" },
 ];
 
 export function ChatRoom() {
@@ -54,7 +54,7 @@ export function ChatRoom() {
       })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 401) router.push("/login");
-        else if (e instanceof ApiError && (e.status === 400 || e.status === 404)) setError("Chat tidak ditemukan.");
+        else if (e instanceof ApiError && (e.status === 400 || e.status === 404)) setError("Chat not found.");
         else setError(e.message);
       });
   }, [chatId, router]);
@@ -138,7 +138,7 @@ export function ChatRoom() {
   }
 
   const name = character?.chat_name || character?.name || chat?.title || "";
-  const show = (t: string) => fillNames(t, name, persona?.name ?? "kamu");
+  const show = (t: string) => fillNames(t, name, persona?.name ?? "you");
   const lengthIdx = Math.max(0, lengths.findIndex((l) => l.value === chat?.reply_length));
   const thinkOn = !!chat && chat.reasoning !== "off";
   const busy = streaming !== null;
@@ -146,16 +146,16 @@ export function ChatRoom() {
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-hairline-soft px-2">
-        <Button asChild variant="ghost" size="icon" aria-label="Kembali"><Link href={character ? `/characters/${character.id}` : "/chats"}><ChevronLeft /></Link></Button>
+        <Button asChild variant="ghost" size="icon" aria-label="Back"><Link href={character ? `/characters/${character.id}` : "/chats"}><ChevronLeft /></Link></Button>
         <Avatar name={name || "?"} src={character?.avatar_url} size={32} />
         <div className="flex min-w-0 flex-1 flex-col">
           <h1 className="truncate text-[15px] font-medium leading-5">{name}</h1>
-          <span className="text-xs text-ink-muted">{busy ? (thinking && !streaming ? "sedang berpikir…" : "sedang menulis…") : `Sebagai ${persona?.name ?? "kamu"}`}</span>
+          <span className="text-xs text-ink-muted">{busy ? (thinking && !streaming ? "thinking…" : "typing…") : `As ${persona?.name ?? "you"}`}</span>
         </div>
         <button onClick={() => setSettingsOpen(true)} className="flex h-8 items-center gap-1.5 rounded-full bg-tag-green px-3 text-xs font-medium text-accent-green">
-          {memory.length} memori
+          {memory.length} {memory.length === 1 ? "memory" : "memories"}
         </button>
-        <Button variant="ghost" size="icon" aria-label="Pengaturan chat" onClick={() => setSettingsOpen(true)}><SlidersHorizontal /></Button>
+        <Button variant="ghost" size="icon" aria-label="Chat settings" onClick={() => setSettingsOpen(true)}><SlidersHorizontal /></Button>
       </header>
 
       <div ref={list} aria-live="polite" className="no-scrollbar flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
@@ -178,17 +178,17 @@ export function ChatRoom() {
               {live && !streaming && !thinking && <TypingDots />}
               {newest && !busy && (
                 <div className="-ml-2 flex flex-wrap items-center gap-1">
-                  <Button variant="ghost" size="icon-sm" aria-label="Buat versi lain" onClick={() => run("regenerate")}><RotateCcw /></Button>
-                  <Button variant="ghost" size="icon-sm" aria-label="Salin" onClick={() => navigator.clipboard?.writeText(show(m.content))}><Copy /></Button>
-                  <span className="flex items-center" aria-label={`Versi ${at} dari ${swipes}`}>
-                    <Button variant="ghost" size="icon-sm" aria-label="Versi sebelumnya" disabled={at <= 1} onClick={() => swipe(m, -1)}><ChevronLeft /></Button>
+                  <Button variant="ghost" size="icon-sm" aria-label="Write another version" onClick={() => run("regenerate")}><RotateCcw /></Button>
+                  <Button variant="ghost" size="icon-sm" aria-label="Copy" onClick={() => navigator.clipboard?.writeText(show(m.content))}><Copy /></Button>
+                  <span className="flex items-center" aria-label={`Version ${at} of ${swipes}`}>
+                    <Button variant="ghost" size="icon-sm" aria-label="Previous version" disabled={at <= 1} onClick={() => swipe(m, -1)}><ChevronLeft /></Button>
                     <span className="min-w-9 text-center font-mono text-xs text-ink-muted">{at}/{swipes}</span>
-                    <Button variant="ghost" size="icon-sm" aria-label={at >= swipes ? "Buat versi baru" : "Versi berikutnya"} onClick={() => swipe(m, 1)}><ChevronRight /></Button>
+                    <Button variant="ghost" size="icon-sm" aria-label={at >= swipes ? "Write a new version" : "Next version"} onClick={() => swipe(m, 1)}><ChevronRight /></Button>
                   </span>
                   {m.truncated && (
                     <>
-                      <span className="ml-1 rounded-full bg-tag-pink px-2 py-0.5 text-xs text-accent-pink">Terpotong</span>
-                      <Button variant="secondary" size="sm" className="ml-1 h-8" onClick={() => run("continue")}><StepForward /> Lanjutkan</Button>
+                      <span className="ml-1 rounded-full bg-tag-pink px-2 py-0.5 text-xs text-accent-pink">Cut off</span>
+                      <Button variant="secondary" size="sm" className="ml-1 h-8" onClick={() => run("continue")}><StepForward /> Continue</Button>
                     </>
                   )}
                 </div>
@@ -205,8 +205,8 @@ export function ChatRoom() {
         )}
         {needsLLM && (
           <div role="alert" className="flex flex-col gap-3 rounded-[20px] bg-surface-plan p-4">
-            <p className="text-sm text-ink-soft">Belum ada koneksi LLM. Hubungkan endpoint OpenAI-compatible milikmu dulu, lalu kirim ulang pesannya.</p>
-            <Button asChild size="sm" className="self-start"><Link href="/settings">Buka Pengaturan LLM</Link></Button>
+            <p className="text-sm text-ink-soft">No LLM connected yet. Connect your OpenAI-compatible endpoint, then send the message again.</p>
+            <Button asChild size="sm" className="self-start"><Link href="/settings">Open LLM settings</Link></Button>
           </div>
         )}
         {error && <p role="alert" className="rounded-md bg-tag-pink px-4 py-3 text-sm text-accent-pink">{error}</p>}
@@ -214,7 +214,7 @@ export function ChatRoom() {
 
       <form onSubmit={submit} className="shrink-0 border-t border-hairline-soft p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="flex flex-col gap-2 rounded-[20px] border border-hairline-soft bg-surface-control p-2">
-          <label className="sr-only" htmlFor="composer">Pesan untuk {name}</label>
+          <label className="sr-only" htmlFor="composer">Message to {name}</label>
           <textarea
             id="composer"
             rows={1}
@@ -226,7 +226,7 @@ export function ChatRoom() {
                 submit();
               }
             }}
-            placeholder={`Balas ${name}…`}
+            placeholder={`Reply to ${name}…`}
             className="max-h-40 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base outline-none placeholder:text-ink-muted/70"
           />
           <div className="flex min-w-0 items-center gap-1">
@@ -237,26 +237,26 @@ export function ChatRoom() {
                 onChange={(e) => patch({ persona_id: Number(e.target.value) })}
                 className="h-9 w-full max-w-40 appearance-none truncate rounded-full border border-hairline-soft bg-canvas pr-3 pl-3 text-sm text-ink-soft"
               >
-                {personas.map((p) => <option key={p.id} value={p.id}>Sebagai {p.name}</option>)}
+                {personas.map((p) => <option key={p.id} value={p.id}>As {p.name}</option>)}
               </select>
             </label>
             <button
               type="button"
               onClick={() => patch({ reasoning: thinkOn ? "off" : "medium" })}
               aria-pressed={thinkOn}
-              title="Minta model berpikir dulu sebelum menjawab. Tingkatnya diatur di pengaturan chat."
+              title="Ask the model to think before it answers. Set the level in chat settings."
               className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm", thinkOn ? "bg-tag-green text-accent-green" : "text-ink-muted hover:bg-surface-raised")}
             >
-              <Lightbulb className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Berpikir</span>
+              <Lightbulb className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Think</span>
             </button>
-            <button type="button" onClick={() => patch({ reply_length: lengths[(lengthIdx + 1) % 3].value })} className="h-9 shrink-0 rounded-full px-2.5 text-sm text-ink-muted hover:bg-surface-raised" aria-label={`Panjang balasan: ${lengths[lengthIdx].label}`}>
+            <button type="button" onClick={() => patch({ reply_length: lengths[(lengthIdx + 1) % 3].value })} className="h-9 shrink-0 rounded-full px-2.5 text-sm text-ink-muted hover:bg-surface-raised" aria-label={`Reply length: ${lengths[lengthIdx].label}`}>
               {lengths[lengthIdx].label}
             </button>
             <span className="min-w-0 flex-1" />
             {streaming !== null ? (
-              <Button type="button" size="icon" variant="secondary" className="shrink-0" aria-label="Hentikan" onClick={() => abort.current?.abort()}><Square /></Button>
+              <Button type="button" size="icon" variant="secondary" className="shrink-0" aria-label="Stop" onClick={() => abort.current?.abort()}><Square /></Button>
             ) : (
-              <Button type="submit" size="icon" className="shrink-0" aria-label="Kirim" disabled={!draft.trim()}><ArrowUp /></Button>
+              <Button type="submit" size="icon" className="shrink-0" aria-label="Send" disabled={!draft.trim()}><ArrowUp /></Button>
             )}
           </div>
         </div>

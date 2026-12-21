@@ -6,16 +6,16 @@ import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 
 const description =
-  "Chat dan roleplay dengan karakter AI buatan komunitas: memori yang bisa kamu atur, lorebook dan script untuk dunia ceritamu, dan model LLM pilihanmu sendiri.";
+  "Chat and roleplay with community-made AI characters: memory you control, lorebooks and scripts for your worlds, and any LLM you choose.";
 
 export const metadata: Metadata = {
   // Absolute URLs for the og:image / twitter:image file conventions.
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://kepler-ai-app.vercel.app"),
-  title: { default: "Kepler — karakter AI yang ingat ceritamu", template: "%s · Kepler" },
+  title: { default: "Kepler — AI characters that remember your story", template: "%s · Kepler" },
   description,
   applicationName: "Kepler",
-  openGraph: { type: "website", siteName: "Kepler", locale: "id_ID", title: "Kepler — karakter AI yang ingat ceritamu", description },
-  twitter: { card: "summary_large_image", title: "Kepler — karakter AI yang ingat ceritamu", description },
+  openGraph: { type: "website", siteName: "Kepler", locale: "en_US", title: "Kepler — AI characters that remember your story", description },
+  twitter: { card: "summary_large_image", title: "Kepler — AI characters that remember your story", description },
 };
 
 export const viewport: Viewport = {
@@ -26,7 +26,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="id">
+    <html lang="en">
       <body className="min-h-dvh bg-canvas text-ink antialiased">{children}</body>
     </html>
   );

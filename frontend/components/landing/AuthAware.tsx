@@ -14,18 +14,18 @@ export function HeaderActions() {
   if (s.status === "user") {
     return (
       <div className="ml-auto flex items-center gap-2">
-        <Button asChild variant="ghost" className="hidden sm:inline-flex"><Link href="/chats">Chat saya</Link></Button>
-        <Link href="/explore" className="flex items-center gap-2 rounded-full bg-surface-control py-1 pr-4 pl-1 text-sm font-medium hover:bg-surface" aria-label={`Buka Kepler sebagai @${s.user.username}`}>
+        <Button asChild variant="ghost" className="hidden sm:inline-flex"><Link href="/chats">My chats</Link></Button>
+        <Link href="/explore" className="flex items-center gap-2 rounded-full bg-surface-control py-1 pr-4 pl-1 text-sm font-medium hover:bg-surface" aria-label={`Open Kepler as @${s.user.username}`}>
           <Avatar name={s.user.username} size={32} />
-          Buka Kepler
+          Open Kepler
         </Link>
       </div>
     );
   }
   return (
     <div className={`ml-auto flex items-center gap-2 ${s.status === "loading" ? "invisible" : ""}`}>
-      <Button asChild variant="ghost" className="hidden sm:inline-flex"><Link href="/login">Masuk</Link></Button>
-      <Button asChild><Link href="/register">Mulai gratis</Link></Button>
+      <Button asChild variant="ghost" className="hidden sm:inline-flex"><Link href="/login">Sign in</Link></Button>
+      <Button asChild><Link href="/register">Start free</Link></Button>
     </div>
   );
 }
@@ -35,11 +35,11 @@ export function PrimaryCTA({ size = "md" }: { size?: "md" | "lg" }) {
   return (
     <div className="flex flex-wrap gap-3">
       {s.status === "user" ? (
-        <Button asChild size={size}><Link href="/chats">Lanjutkan cerita <ArrowRight aria-hidden /></Link></Button>
+        <Button asChild size={size}><Link href="/chats">Continue your story <ArrowRight aria-hidden /></Link></Button>
       ) : (
-        <Button asChild size={size}><Link href="/register">Mulai gratis <ArrowRight aria-hidden /></Link></Button>
+        <Button asChild size={size}><Link href="/register">Start free <ArrowRight aria-hidden /></Link></Button>
       )}
-      <Button asChild size={size} variant="outline"><Link href="/explore">Jelajahi karakter</Link></Button>
+      <Button asChild size={size} variant="outline"><Link href="/explore">Explore characters</Link></Button>
     </div>
   );
 }

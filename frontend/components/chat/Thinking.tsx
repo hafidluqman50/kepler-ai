@@ -21,7 +21,7 @@ export function Thinking({ text, live = false }: { text: string; live?: boolean 
         className="flex items-center gap-2 px-3.5 py-2.5 text-left text-sm text-ink-muted"
       >
         <Lightbulb aria-hidden className={cn("size-4", live && "text-accent-green")} />
-        <span className="flex-1">{live ? "Sedang berpikir…" : "Proses berpikir"}</span>
+        <span className="flex-1">{live ? "Thinking…" : "Thought process"}</span>
         {!live && <ChevronDown aria-hidden className={cn("size-4 transition-transform", open && "rotate-180")} />}
       </button>
       {shown && (

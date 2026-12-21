@@ -17,9 +17,9 @@ import { cn } from "@/lib/utils";
 
 type Sort = "latest" | "most" | "name";
 const sorts: { value: Sort; label: string }[] = [
-  { value: "latest", label: "Terbaru" },
-  { value: "most", label: "Paling sering" },
-  { value: "name", label: "Nama A–Z" },
+  { value: "latest", label: "Latest" },
+  { value: "most", label: "Most chats" },
+  { value: "name", label: "Name A–Z" },
 ];
 
 export default function ChatsPage() {
@@ -32,7 +32,7 @@ export default function ChatsPage() {
 
   const onError = (e: unknown) => {
     if (e instanceof ApiError && e.status === 401) router.push("/login");
-    else setError(e instanceof Error ? e.message : "Gagal memuat chat");
+    else setError(e instanceof Error ? e.message : "Could not load chats");
   };
 
   useEffect(() => {
@@ -54,10 +54,10 @@ export default function ChatsPage() {
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 pt-5 pb-28">
       <header className="flex flex-col gap-1">
-        <h1 className="display text-5xl">Chat saya</h1>
+        <h1 className="display text-5xl">My chats</h1>
         {groups && !empty && (
           <p className="text-sm text-ink-muted">
-            {compact(groups.length)} karakter · {compact(totalChats)} percakapan
+            {compact(groups.length)} {groups.length === 1 ? "character" : "characters"} · {compact(totalChats)} {totalChats === 1 ? "conversation" : "conversations"}
           </p>
         )}
       </header>
@@ -66,15 +66,15 @@ export default function ChatsPage() {
 
       {empty ? (
         <div className="flex flex-col items-center gap-4 rounded-[24px] bg-surface-plan px-6 py-14 text-center">
-          <p className="display text-3xl">Belum ada percakapan.</p>
-          <p className="max-w-sm text-sm text-ink-muted">Pilih karakter dan mulai chat. Semua ceritamu akan terkumpul di sini.</p>
-          <Button asChild><Link href="/explore">Cari karakter</Link></Button>
+          <p className="display text-3xl">No conversations yet.</p>
+          <p className="max-w-sm text-sm text-ink-muted">Pick a character and start chatting. All your stories end up here.</p>
+          <Button asChild><Link href="/explore">Find characters</Link></Button>
         </div>
       ) : (
         <>
           {!q && (
             <section aria-labelledby="continue" className="flex flex-col gap-3">
-              <h2 id="continue" className="text-sm font-medium text-ink-muted">Lanjutkan</h2>
+              <h2 id="continue" className="text-sm font-medium text-ink-muted">Continue</h2>
               <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
                 {recent === null
                   ? [0, 1, 2].map((i) => <div key={i} className="h-40 w-72 shrink-0 animate-pulse rounded-[20px] bg-surface-plan md:w-auto" />)
@@ -85,21 +85,21 @@ export default function ChatsPage() {
 
           <section aria-labelledby="all" className="flex flex-col gap-3">
             <div className="flex flex-col gap-3 md:flex-row md:items-center">
-              <h2 id="all" className="flex-1 text-sm font-medium text-ink-muted">Semua karakter</h2>
+              <h2 id="all" className="flex-1 text-sm font-medium text-ink-muted">All characters</h2>
               <div className="flex gap-2">
                 <label className="relative block flex-1 md:w-64 md:flex-none">
-                  <span className="sr-only">Cari karakter</span>
+                  <span className="sr-only">Search characters</span>
                   <Search aria-hidden className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted" />
                   <input
                     type="search"
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
-                    placeholder="Cari karakter…"
+                    placeholder="Search characters…"
                     className="h-10 w-full rounded-full border border-hairline-soft bg-surface-control pr-4 pl-10 text-sm outline-none placeholder:text-ink-muted/70 focus-visible:border-ink-soft"
                   />
                 </label>
                 <label className="relative">
-                  <span className="sr-only">Urutkan</span>
+                  <span className="sr-only">Sort</span>
                   <select
                     value={sort}
                     onChange={(e) => setSort(e.target.value as Sort)}
@@ -115,7 +115,7 @@ export default function ChatsPage() {
             {groups === null ? (
               <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-[20px] bg-surface-plan" />)}</div>
             ) : groups.length === 0 ? (
-              <p className="rounded-[20px] bg-surface-plan px-5 py-8 text-center text-sm text-ink-muted">Tidak ada karakter yang cocok dengan “{q}”.</p>
+              <p className="rounded-[20px] bg-surface-plan px-5 py-8 text-center text-sm text-ink-muted">No characters match “{q}”.</p>
             ) : (
               <ul className="flex flex-col gap-2">
                 {groups.map((g) => <CharacterRow key={g.id} group={g} />)}
@@ -146,10 +146,10 @@ function CharacterRow({ group }: { group: CharacterChats }) {
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-2">
             <span className="truncate font-medium">{name}</span>
-            {!group.is_public && <Badge variant="pink"><Lock className="size-3" aria-hidden /> Privat</Badge>}
+            {!group.is_public && <Badge variant="pink"><Lock className="size-3" aria-hidden /> Private</Badge>}
           </span>
           <span className="text-sm text-ink-muted">
-            {group.chat_count} chat · {compact(group.message_count)} pesan · {timeAgo(group.last_chat_at)}
+            {group.chat_count} {group.chat_count === 1 ? "chat" : "chats"} · {compact(group.message_count)} messages · {timeAgo(group.last_chat_at)}
           </span>
         </span>
         <ChevronDown aria-hidden className={cn("size-5 shrink-0 text-ink-muted transition-transform", open && "rotate-180")} />
@@ -160,17 +160,17 @@ function CharacterRow({ group }: { group: CharacterChats }) {
             <div className="h-14 animate-pulse rounded-[14px] bg-surface-control" />
           ) : (
             chats.map((c) => {
-              const user = c.persona?.name ?? "kamu";
+              const user = c.persona?.name ?? "you";
               const preview = fillNames(c.last_message, name, user).replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
               return (
                 <Link key={c.id} href={`/chats/${c.id}`} className="flex items-center gap-3 rounded-[14px] px-3 py-2.5 hover:bg-surface-control">
                   <Avatar name={user} src={c.persona?.avatar_url} size={28} />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm text-ink-soft">
-                      {c.last_role === "user" && <span className="text-ink-muted">Kamu: </span>}
-                      {preview || "Belum ada pesan."}
+                      {c.last_role === "user" && <span className="text-ink-muted">You: </span>}
+                      {preview || "No messages yet."}
                     </span>
-                    <span className="text-xs text-ink-muted">{timeAgo(c.updated_at)} · {c.message_count} pesan · sebagai {user}</span>
+                    <span className="text-xs text-ink-muted">{timeAgo(c.updated_at)} · {c.message_count} messages · as {user}</span>
                   </span>
                   <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-muted" />
                 </Link>
@@ -178,7 +178,7 @@ function CharacterRow({ group }: { group: CharacterChats }) {
             })
           )}
           <Link href={`/characters/${group.id}`} className="flex items-center gap-2 rounded-[14px] px-3 py-2.5 text-sm text-ink-soft hover:bg-surface-control">
-            <Plus aria-hidden className="size-4" /> Chat baru dengan {name}
+            <Plus aria-hidden className="size-4" /> New chat with {name}
           </Link>
         </div>
       )}

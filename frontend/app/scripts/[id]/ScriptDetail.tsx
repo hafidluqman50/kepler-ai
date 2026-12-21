@@ -30,7 +30,7 @@ export function ScriptDetail() {
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 pt-5 pb-24">
-      <Button asChild variant="ghost" className="self-start"><Link href="/scripts"><ChevronLeft /> Script</Link></Button>
+      <Button asChild variant="ghost" className="self-start"><Link href="/scripts"><ChevronLeft /> Scripts</Link></Button>
       <header className="flex items-center gap-4">
         <ScriptTile script={script} className="size-16 rounded-[16px]" />
         <div className="flex flex-col gap-1">
@@ -39,14 +39,14 @@ export function ScriptDetail() {
         </div>
       </header>
       {script.description && <p className="text-ink-soft">{script.description}</p>}
-      <p className="rounded-[20px] bg-surface-plan p-4 text-sm text-ink-soft">Untuk memakainya, buka editor karaktermu, lalu pilih script ini di bagian Definisi → Script.</p>
+      <p className="rounded-[20px] bg-surface-plan p-4 text-sm text-ink-soft">To use it, open your character’s editor and pick this script under Definition → Scripts.</p>
       {script.kind === "lorebook" ? (
         <div className="flex flex-col gap-2">
           {(script.entries ?? []).map((e, i) => (
             <details key={e.id ?? i} className="rounded-[20px] bg-surface-plan p-5">
               <summary className="flex cursor-pointer list-none items-center gap-2 font-medium">
                 <span className="flex-1">{e.title}</span>
-                {e.always_active && <Badge variant="ivory">Selalu aktif</Badge>}
+                {e.always_active && <Badge variant="ivory">Always on</Badge>}
               </summary>
               <div className="mt-3 flex flex-wrap gap-1">{e.keys.map((k) => <span key={k} className="rounded-[6px] border border-hairline-soft px-1.5 font-mono text-xs text-ink-muted">{k}</span>)}</div>
               <p className="mt-3 whitespace-pre-line text-sm text-ink-soft">{e.content}</p>

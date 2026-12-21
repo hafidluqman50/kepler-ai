@@ -12,11 +12,11 @@ import { api, token } from "@/http/client";
 import type { Character, ChatSummary } from "@/http/types";
 import { cn } from "@/lib/utils";
 
-const genres = ["Semua", "Petualangan", "Misteri", "Slice of life", "Fantasi", "Belajar", "Komedi"];
+const genres = ["All", "Adventure", "Mystery", "Slice of life", "Fantasy", "Romance", "Comedy"];
 
 export default function ExplorePage() {
   const [q, setQ] = useState("");
-  const [genre, setGenre] = useState("Semua");
+  const [genre, setGenre] = useState("All");
   const [items, setItems] = useState<Character[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<ChatSummary[]>([]);
@@ -28,7 +28,7 @@ export default function ExplorePage() {
   useEffect(() => {
     const t = setTimeout(() => {
       api
-        .characters({ q, tag: genre === "Semua" ? undefined : genre })
+        .characters({ q, tag: genre === "All" ? undefined : genre })
         .then((list) => {
           setItems(list);
           setError(null);
@@ -42,21 +42,21 @@ export default function ExplorePage() {
     <main className="mx-auto max-w-5xl px-4 pb-28">
       <header className="flex flex-col gap-4 pt-5 pb-4">
         <div className="flex items-center justify-between">
-          <h1 className="display text-5xl">Jelajahi</h1>
+          <h1 className="display text-5xl">Explore</h1>
           <Button asChild variant="create" size="sm">
             <Link href="/characters/new">
-              <Plus aria-hidden /> Buat
+              <Plus aria-hidden /> Create
             </Link>
           </Button>
         </div>
         <label className="relative block">
-          <span className="sr-only">Cari karakter</span>
+          <span className="sr-only">Search characters</span>
           <Search aria-hidden className="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-muted" />
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Cari karakter atau kreator"
+            placeholder="Search characters or creators"
             className="h-12 w-full rounded-full border border-hairline-soft bg-surface-control pr-4 pl-11 text-base outline-none placeholder:text-ink-muted/70 focus-visible:border-ink-soft"
           />
         </label>
@@ -81,8 +81,8 @@ export default function ExplorePage() {
       {recent.length > 0 && !q && (
         <section aria-labelledby="my-chats" className="mb-6 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <h2 id="my-chats" className="text-sm font-medium text-ink-muted">Chat saya</h2>
-            <Link href="/chats" className="text-sm text-ink-soft underline-offset-4 hover:underline">Lihat semua</Link>
+            <h2 id="my-chats" className="text-sm font-medium text-ink-muted">My chats</h2>
+            <Link href="/chats" className="text-sm text-ink-soft underline-offset-4 hover:underline">See all</Link>
           </div>
           <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4">
             {recent.map((c) => <ChatCard key={c.id} chat={c} className="w-72 shrink-0 snap-start" />)}
@@ -97,9 +97,9 @@ export default function ExplorePage() {
       )}
       {items && items.length === 0 && !error && (
         <div className="flex flex-col items-center gap-4 rounded-[24px] bg-surface-plan px-6 py-14 text-center">
-          <p className="display text-3xl">Belum ada karakter di sini.</p>
+          <p className="display text-3xl">No characters here yet.</p>
           <Button asChild>
-            <Link href="/characters/new">Buat yang pertama</Link>
+            <Link href="/characters/new">Create the first one</Link>
           </Button>
         </div>
       )}

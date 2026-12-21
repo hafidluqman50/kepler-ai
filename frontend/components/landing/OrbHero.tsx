@@ -121,7 +121,7 @@ export function OrbHero({ className }: { className?: string }) {
   }, []);
 
   return (
-    <div ref={box} role="img" aria-label="Orb partikel 3D yang bergerak mengikuti kursor" className={`group relative ${className ?? ""}`}>
+    <div ref={box} role="img" aria-label="A 3D particle orb that follows the cursor" className={`group relative ${className ?? ""}`}>
       <canvas ref={canvas} className="block size-full group-data-[fallback=true]:hidden" />
       <div
         aria-hidden

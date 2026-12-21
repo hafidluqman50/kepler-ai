@@ -19,7 +19,7 @@ import type { Persona } from "@/http/types";
 import { cn, estimateTokens } from "@/lib/utils";
 
 type Draft = Omit<Persona, "id"> & { id?: number };
-const blank: Draft = { name: "Persona baru", description: "", avatar_url: null, is_default: false };
+const blank: Draft = { name: "New persona", description: "", avatar_url: null, is_default: false };
 
 /** True on the onboarding visit right after sign-up (/personas?welcome=1). */
 function isWelcome() {
@@ -56,7 +56,7 @@ export default function PersonasPage() {
         { name: draft.name, description: draft.description, avatar_url: draft.avatar_url, is_default: draft.is_default },
         draft.id,
       );
-      setStatus("Tersimpan");
+      setStatus("Saved");
       // First run after sign-up: the persona is done, go to the home feed.
       if (isWelcome()) return router.push("/explore");
       load(saved.id);
@@ -74,23 +74,23 @@ export default function PersonasPage() {
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 pt-5 pb-48">
       <header className="flex items-center justify-between">
-        <h1 className="display text-5xl">Persona kamu</h1>
+        <h1 className="display text-5xl">Your personas</h1>
         <div className="flex gap-2">
-          <Button asChild variant="ghost" size="icon" aria-label="Script saya"><Link href="/scripts"><Braces /></Link></Button>
-          <Button asChild variant="ghost" size="icon" aria-label="Pengaturan LLM"><Link href="/settings"><Settings /></Link></Button>
-          <Button variant="ghost" size="icon" aria-label="Keluar" onClick={() => { signOut(); router.replace("/"); }}><LogOut /></Button>
-          <Button variant="outline" size="sm" onClick={() => setDraft({ ...blank })}><Plus /> Baru</Button>
+          <Button asChild variant="ghost" size="icon" aria-label="My scripts"><Link href="/scripts"><Braces /></Link></Button>
+          <Button asChild variant="ghost" size="icon" aria-label="LLM settings"><Link href="/settings"><Settings /></Link></Button>
+          <Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => { signOut(); router.replace("/"); }}><LogOut /></Button>
+          <Button variant="outline" size="sm" onClick={() => setDraft({ ...blank })}><Plus /> New</Button>
         </div>
       </header>
       {welcome && (
         <div className="flex items-center gap-3 rounded-[20px] bg-surface-plan p-4">
-          <p className="flex-1 text-sm text-ink-soft">Akunmu sudah jadi. Atur personamu dulu, atau lewati dan atur nanti dari Profil.</p>
-          <Button asChild variant="ghost" size="sm"><Link href="/explore">Lewati</Link></Button>
+          <p className="flex-1 text-sm text-ink-soft">Your account is ready. Set up your persona now, or skip and do it later from Profile.</p>
+          <Button asChild variant="ghost" size="sm"><Link href="/explore">Skip</Link></Button>
         </div>
       )}
-      <p className="text-ink-soft">Persona adalah dirimu di dalam cerita. Karakter membaca deskripsi ini untuk tahu siapa yang mereka ajak bicara.</p>
+      <p className="text-ink-soft">A persona is who you are in the story. Characters read this description to know who they are talking to.</p>
 
-      <div role="radiogroup" aria-label="Pilih persona" className="flex flex-col gap-1">
+      <div role="radiogroup" aria-label="Choose a persona" className="flex flex-col gap-1">
         {list.map((p) => {
           const on = draft?.id === p.id;
           return (
@@ -99,7 +99,7 @@ export default function PersonasPage() {
               <Avatar name={p.name} src={p.avatar_url} size={40} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-medium">{p.name}</span>
-                <span className={cn("truncate text-sm", on ? "text-on-primary/70" : "text-ink-muted")}>{p.description || "Belum ada deskripsi"}</span>
+                <span className={cn("truncate text-sm", on ? "text-on-primary/70" : "text-ink-muted")}>{p.description || "No description yet"}</span>
               </span>
               {p.is_default && <Badge variant={on ? "default" : "outline"}>Default</Badge>}
             </button>
@@ -110,25 +110,25 @@ export default function PersonasPage() {
       {draft && (
         <section className="flex flex-col gap-5 rounded-[24px] bg-surface-plan p-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-ink-muted">{draft.id ? "Edit persona" : "Persona baru"}</h2>
-            <span className="font-mono text-xs text-ink-muted">{estimateTokens(draft.name + draft.description)} token</span>
+            <h2 className="text-sm font-medium text-ink-muted">{draft.id ? "Edit persona" : "New persona"}</h2>
+            <span className="font-mono text-xs text-ink-muted">{estimateTokens(draft.name + draft.description)} tokens</span>
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="pn">Nama</Label>
+            <Label htmlFor="pn">Name</Label>
             <Input id="pn" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} maxLength={60} />
           </div>
           <ImageField id="pa" label="Avatar" kind="persona" shape="round" value={draft.avatar_url ?? ""}
             onChange={(v) => setDraft({ ...draft, avatar_url: v || null })} />
           <div className="flex flex-col gap-2">
-            <Label htmlFor="pd">Tentang kamu</Label>
+            <Label htmlFor="pd">About you</Label>
             <Textarea id="pd" rows={6} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-              placeholder="Penampilan, sifat, latar belakang, dan hal yang perlu diketahui karakter." />
-            <span className="text-xs text-ink-muted">Ditulis ke prompt sebagai bagian “About {draft.name || "kamu"}”. Nama ini menggantikan {"{{user}}"}.</span>
+              placeholder="Looks, personality, background, and anything characters should know." />
+            <span className="text-xs text-ink-muted">Added to the prompt as “About {draft.name || "you"}”. This name replaces {"{{user}}"}.</span>
           </div>
           <div className="flex items-center gap-4">
             <div className="flex flex-1 flex-col">
-              <Label htmlFor="def">Jadikan default</Label>
-              <span className="text-xs text-ink-muted">Dipakai otomatis saat memulai chat baru.</span>
+              <Label htmlFor="def">Make default</Label>
+              <span className="text-xs text-ink-muted">Used automatically when you start a new chat.</span>
             </div>
             <Switch id="def" checked={draft.is_default} onCheckedChange={(v) => setDraft({ ...draft, is_default: v })} />
           </div>
@@ -138,8 +138,8 @@ export default function PersonasPage() {
 
       <div className="fixed inset-x-0 bottom-16 z-20 border-t border-hairline-soft bg-canvas/90 p-4 backdrop-blur-md md:bottom-0">
         <div className="mx-auto flex max-w-2xl gap-2">
-          <Button variant="secondary" size="md" onClick={remove}>Hapus</Button>
-          <Button size="md" className="flex-1" onClick={save}>Simpan</Button>
+          <Button variant="secondary" size="md" onClick={remove}>Delete</Button>
+          <Button size="md" className="flex-1" onClick={save}>Save</Button>
         </div>
       </div>
       <BottomNav />

@@ -19,8 +19,8 @@ export function ScriptTile({ script, className }: { script: Pick<Script, "kind" 
 }
 
 export function scriptMeta(s: Script) {
-  const parts = [s.kind === "advanced" ? "Advanced" : `Lorebook · ${s.entry_count} entri`, `depth ${s.message_depth}`];
-  if (s.used_by) parts.push(`dipakai ${s.used_by} karakter`);
+  const parts = [s.kind === "advanced" ? "Advanced" : `Lorebook · ${s.entry_count} ${s.entry_count === 1 ? "entry" : "entries"}`, `depth ${s.message_depth}`];
+  if (s.used_by) parts.push(`used by ${s.used_by} ${s.used_by === 1 ? "character" : "characters"}`);
   return parts.join(" · ");
 }
 
@@ -31,7 +31,7 @@ export function ScriptCard({ script }: { script: Script }) {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center gap-2">
           <span className="truncate font-medium">{script.name}</span>
-          {!script.is_public && <span className="rounded-[6px] border border-hairline-soft px-1.5 text-[11px] text-ink-muted">Privat</span>}
+          {!script.is_public && <span className="rounded-[6px] border border-hairline-soft px-1.5 text-[11px] text-ink-muted">Private</span>}
         </span>
         <span className="truncate text-sm text-ink-muted">{script.description || scriptMeta(script)}</span>
         {script.description && <span className="truncate font-mono text-xs text-ink-muted">{scriptMeta(script)}{script.owner_name ? ` · @${script.owner_name}` : ""}</span>}
