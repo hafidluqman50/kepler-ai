@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| **Version** | 1.5 |
+| **Version** | 1.6 |
 | **Status** | Approved |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
 | Version | Date | Change |
 |---|---|---|
+| 1.6 | 2026-12-21 | Verification Plan: migration 008 applied to the Neon test branch, then to `main` with the owner's approval (22 messages kept, columns defaulted); code pushed and deployed |
 | 1.5 | 2026-12-21 | Code Shape and Impacted Files corrected to match the implementation. `Build` keeps its own `PromptMessage {Role, Content, Images}` instead of `[]*schema.Message`, so the prompt preview JSON stays the same and `Build` stays free of Eino; `chat.SchemaMessages` converts it before the graph. `Toolbox.Run` returns a `ToolOutcome` only (a failed call is a failed card, never an error), and `ChatService.Reply` takes `SendInput` and `ReplyEvents`. The image check is the pure `chat.OwnImages(media, userID, urls)` behind a consumer interface `chat.MediaSource` (implemented by `external.ObjectStorage`). Development only: `TAVILY_BASE_URL` (honoured when `APP_ENV=development`) points the Tavily client at a local stand-in for end-to-end runs. UI/UX: saved tool cards sit above the reply text (positions inside the text are not stored); the Web pill links to Settings → Tools while no key is saved. Verification Plan: `TestOwnImages_*`, `TestChatMessage_SwipeKeepsItsToolCards`, `TestTavilyClient_ExtractReportsFailedPage` and the live `web_search_service_live_test.go` added; live Command Code test still pending (UNVERIFIED 1, 2) |
 | 1.4 | 2026-12-21 | Header: status Draft → Approved (owner approved v1.3, implementation starts) |
 | 1.3 | 2026-12-21 | Owner's confirmation: one LLM is the agent, no multi-agent. Definition of Done (Reply loop) states it: the character is the only agent, there is no supervisor, router or sub-agent like PulsarFi's Quasar, Nova and Comet; only PulsarFi's `compose.Graph` pattern is reused |
