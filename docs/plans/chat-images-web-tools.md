@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Status** | Draft |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
 | Version | Date | Change |
 |---|---|---|
+| 1.2 | 2026-12-21 | Owner's correction: a photo is uploaded if and only if the message is submitted. Definition of Done (Images), Feature Description (Images), UI/UX (composer) and Impacted Files (`ChatRoom.tsx`, `ImageAttachments.tsx`) changed: picked files stay in the browser as local previews (`URL.createObjectURL`), removing one or leaving the chat uploads nothing, and Send resizes and uploads them first, then sends the message with the returned URLs; a failed upload sends nothing and keeps the draft and the picked photos. Verification Plan: Playwright asserts no `/uploads` request before Send and none after removing a photo |
 | 1.1 | 2026-12-21 | Review against AGENTS.md and the coding-style skills. Impacted Files: added `AGENTS.md` §7.1 (SSE events now `reasoning`, `delta`, `tool`, `done`, `error`) and a reuse check for `Images`. Code Shape: the compiled graph is per-process state, so `replyGraph` gets a tier note and a `sync.Once`; the live test is named as a file (`reply_graph_live_test.go`) instead of a test name. Verification Plan: the live test file named the same way |
 | 1.0 | 2026-12-21 | Initial draft: image attachments in chat, Tavily `web_search` / `read_page` tools, a reply loop built as an Eino `compose.Graph`, and characters that ask back |
 
@@ -43,8 +44,12 @@ Go.
 ## Definition of Done
 
 - **Images:** the composer has an attach button. Up to 4 images per message,
-  uploaded through the existing `/uploads` endpoint with a new `chat` kind,
-  shown as thumbnails before sending and inside the user's bubble after. The
+  shown as local thumbnails before sending and inside the user's bubble after.
+  **A photo is uploaded if and only if its message is submitted:** picking a
+  photo, removing it, or leaving the chat sends nothing to the server. Send
+  uploads the photos through the existing `/uploads` endpoint with a new
+  `chat` kind, then sends the message with their URLs. If any upload fails,
+  nothing is sent and the draft and photos stay in the composer. The
   model receives them as `image_url` parts. Only the 3 most recent user
   messages that carry images send them; older ones send the text
   `[image]` so long chats stay cheap. A model that refuses images surfaces
@@ -141,8 +146,13 @@ reply.
 
 ### Images
 
-`/uploads` accepts kind `chat` (same 4 MB and dimension limits; the browser
-resizes to 1568 px first). The send endpoints take `images: [url]`; each URL
+Picked files stay in the browser as `Blob`s with `URL.createObjectURL`
+previews (revoked on remove, on send and on unmount). On Send the composer
+resizes each to 1,568 px (`prepareImage`), uploads them in order to
+`/uploads` with kind `chat` (same 4 MB and dimension limits), and only then
+calls the send endpoint with the returned URLs. The Send button shows a
+spinner during the upload; a failed upload shows the error and keeps
+everything so the user can retry. The send endpoints take `images: [url]`; each URL
 must be a public URL of this storage under `u/<userID>/chat/`, so a user can
 only attach their own uploads. The URL is sent to the model as is.
 
@@ -179,10 +189,10 @@ only attach their own uploads. The URL is sent to the model as is.
 - [MODIFY] `backend/test/service/chat/prompt_builder_test.go`, [NEW] `backend/test/service/chat/reply_graph_test.go` (fake `ToolCallingChatModel`, fake tools), [NEW] `backend/test/service/external/tavily_client_test.go` (`httptest`), [NEW] `backend/test/service/websearch/web_search_service_test.go`, [MODIFY] `backend/test/service/external/llm_client_test.go` (stream tests move to `reply_graph_test.go`), [NEW] `backend/test/model/tool_activity_test.go`.
 
 **Frontend**
-- [MODIFY] `frontend/app/chats/[id]/ChatRoom.tsx`: attach button and thumbnails, Web pill, tool cards in the streaming and saved reply.
+- [MODIFY] `frontend/app/chats/[id]/ChatRoom.tsx`: attach button, picked photos held as local blobs until Send, upload-then-send on submit, Web pill, tool cards in the streaming and saved reply.
 - [NEW] `frontend/components/chat/ToolActivity.tsx`: one card per tool call, collapsible sources, `ToolActivitySkeleton` while running.
   - Reuse check: `Thinking.tsx` is the closest (collapsible, live state), but it renders one text block; a tool card has a title, a status and a list of links. It follows `Thinking.tsx`'s layout and tokens.
-- [NEW] `frontend/components/chat/ImageAttachments.tsx`: thumbnails in the composer and in bubbles, with remove buttons in the composer.
+- [NEW] `frontend/components/chat/ImageAttachments.tsx`: thumbnails in the composer (local object URLs, remove buttons) and in bubbles (uploaded URLs).
   - Reuse check: `components/media/ImageField.tsx` handles one avatar or cover with a URL fallback; the composer needs several small images in a row.
 - [NEW] `frontend/components/settings/WebSearchPanel.tsx`: the Tavily key form.
   - Reuse check: `PromptsPanel.tsx` is a list editor; the proxy form in `settings/page.tsx` is the closest shape (key field with hint, Test button) and is followed.
@@ -418,7 +428,7 @@ SSE: reasoning, delta, tool, done, error
 
 ## UI/UX Changes (Lo-Fi)
 
-Composer at 390 px, with one image attached and Web on:
+Composer at 390 px, with one picked image (not uploaded yet) and Web on:
 
 ```
 ┌────────────────────────────────────┐
@@ -500,7 +510,7 @@ flowchart TD
   approval.
 - Frontend: `tsc`, `eslint`, `prettier --check`, `next build`; Playwright at
   390 px and 1280 px against the fake LLM extended with `tool_calls` and an
-  image request check: attach and remove images, Web pill on/off, a reply with
+  image request check: attach and remove images with no `/uploads` request until Send, a failed upload that sends nothing and keeps the draft, Web pill on/off, a reply with
   two tool rounds, the cards after reload and after a swipe, Settings → Tools
   save/test/remove.
 - Grep gates: no `LLMClient.Stream`, no `external.Delta`; no `<a href`; no
