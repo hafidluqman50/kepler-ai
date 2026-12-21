@@ -1,8 +1,8 @@
-# Memory Compaction
+# Memory Compaction and Token Usage
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Status** | Draft — waiting for owner approval |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
@@ -11,6 +11,7 @@
 |---|---|---|
 | 1.0 | 2026-12-21 | Initial plan: auto summary every 20 messages into chapters, chapters merged into a story so far, auto facts, all layers editable and used in the prompt; context size cap raised to 1,000,000 with a warning |
 | 1.1 | 2026-12-21 | Review fixes. Feature Description: compaction reads each message's selected swipe, replaces images with `[image]`, and drops reasoning and tool cards; the `done` handler in `client.ts` passes `memory_due` to the room |
+| 1.2 | 2026-12-21 | Scope: token usage added (title, Problem Statement 5–6, Definition of Done "Token usage", Feature Description, Impacted Files, Code Shape, UI/UX, Verification). Context size: DeepSeek V4 supports 1M, so the warning wording no longer implies 1M is unusual. Migration 010 also adds `chat_messages.usage` and `chats.memory_usage` |
 
 ## Problem Statement
 
@@ -24,8 +25,11 @@
    money and time.
 3. **Chat memory is manual.** `chats.memory_summary` and `memory_entries`
    (facts) exist and enter the prompt, but only the user writes them.
-4. The context size setting stops at 200,000; the owner wants to allow up to
-   1,000,000 for models that support it.
+4. The context size setting stops at 200,000; DeepSeek V4 (Pro and Flash)
+   supports 1,000,000, and the owner wants to use it.
+5. A chat shows nothing about tokens: how full the context is, what one reply
+   cost in input and output, or what the chat has used in total.
+6. The only token numbers anywhere are Prompt preview estimates.
 
 ## Definition of Done
 
@@ -65,9 +69,27 @@
   bypass of provider policies. Summaries are stored per chat and never shared
   with other users or chats.
 - **Context size.** The setting accepts 2,000–1,000,000 tokens. Above 128,000
-  the settings sheet shows: "Every reply resends up to this many tokens. Make
-  sure your model supports it; large contexts cost more and are followed less
-  closely." Default stays 32,000.
+  the settings sheet shows: "Every reply resends up to this many tokens. Check
+  that your model supports it; long prompts cost more and their middle is
+  followed less closely." Default stays 32,000. With Auto summary on, a chat
+  rarely needs more; turning it off sends raw history up to this size.
+- **Token usage.**
+  - Every model call records `{input, cached, output, reasoning, estimated}`
+    from the provider's usage (`stream_options.include_usage`, mapped by Eino
+    to `ResponseMeta.Usage`). Tool rounds in one reply are summed; the
+    context fill uses the **last** round's input. A provider that sends no
+    usage gets Kepler's estimate, marked `estimated: true` and shown with `≈`.
+  - Usage is stored on the assistant message and on each swipe, so totals
+    count every swipe that was generated. Compaction calls add to
+    `chats.memory_usage`.
+  - Chat room: a thin bar under the header shows the last prompt against the
+    chat's context size, for example `41.2k / 1M · 4%`; it turns to the warning
+    colour from 80 %. Tapping it opens a sheet with: Context (last prompt,
+    context size, percent), Last reply (input, cached, output, reasoning), and
+    This chat (total input, total output, summary calls). Before the first
+    reply the bar shows the Prompt preview estimate with `≈`.
+  - The `done` event's message carries `usage`; the chat detail carries
+    `totals`.
 - Prompt preview shows the memory layers' tokens (`memory_story`,
   `memory_chapters`, `memory_facts`) and how many messages are covered.
 
@@ -101,6 +123,11 @@ Facts:
 Message numbers are positions in the chat (1-based), computed from message
 order, so they stay readable for the user.
 
+Usage is read in `reply_graph.go`'s model node: the last streamed chunk with
+`ResponseMeta.Usage` gives that round's numbers; `ReplyResult.Usage` sums the
+rounds and keeps the last round's input as `Context`. Totals are summed in Go
+from the loaded messages' swipes plus `chats.memory_usage`; no extra query.
+
 ## Impacted Files
 
 - [NEW] `docs/plans/memory-compaction.md`: this plan.
@@ -109,11 +136,15 @@ order, so they stay readable for the user.
     (`user` | `auto`, default `user`), `from_message` and `to_message`
     (BIGINT, message ids, null for facts), `position` (INT, ordering).
   - `chats`: `auto_memory` (BOOLEAN, default true), `compacted_until`
-    (BIGINT, message id, default 0).
+    (BIGINT, message id, default 0), `memory_usage` (JSONB, default `{}`).
+  - `chat_messages`: `usage` (JSONB, default `{}`); swipes keep their own
+    `usage` inside the existing `swipes` JSONB.
   - Reuse check: chapters go in the existing `memory_entries` table (same
     owner, same cascade, same per-chat listing) instead of a new table; the
     story so far reuses `chats.memory_summary`.
-- [MODIFY] `backend/src/model/chat.go`: `MemoryEntry.Kind`, `Source`, `FromMessage`, `ToMessage`, `Position`; `Chat.AutoMemory`, `Chat.CompactedUntil`; constants.
+- [MODIFY] `backend/src/model/chat.go`: `MemoryEntry.Kind`, `Source`, `FromMessage`, `ToMessage`, `Position`; `Chat.AutoMemory`, `Chat.CompactedUntil`, `Chat.MemoryUsage`; `ChatMessage.Usage`, `Swipe.Usage`; type `TokenUsage` with a JSONB valuer; constants.
+  - Reuse check for `TokenUsage`: `schema.TokenUsage` (Eino) has the numbers but no `estimated` flag and no JSONB valuer, and the model package must not import Eino.
+- [MODIFY] `backend/src/service/chat/reply_graph.go`: read `ResponseMeta.Usage` per round; `ReplyResult.Usage`; estimate when absent.
 - [MODIFY] `backend/src/repository/chat_repository.go`: `Memories` ordered by kind and position; `DeleteMemoriesOfKind`; `LockChat` (`SELECT … FOR UPDATE`); `UpdateCompaction`.
 - [NEW] `backend/src/service/chat/memory_compactor.go`: due check, compaction, merge, JSON parsing.
   - Reuse check: `chat_service.go` already holds replies and settings; the
@@ -126,7 +157,10 @@ order, so they stay readable for the user.
 - [MODIFY] `backend/test/service/chat/prompt_builder_test.go`; [NEW] `backend/test/service/chat/memory_compactor_test.go` (fake model); [NEW] `backend/test/service/chat/memory_compactor_live_test.go` (database).
 - [MODIFY] `frontend/http/types.ts`, `frontend/http/client.ts`: layers, `compactMemory`, `memory_due`.
 - [MODIFY] `frontend/components/chat/ChatSettingsSheet.tsx`: Memory tab with the three layers, Auto summary switch, Summarize now; context warning above 128,000.
-- [MODIFY] `frontend/app/chats/[id]/ChatRoom.tsx`: on `memory_due`, call compact in the background and refresh the memory pill.
+- [MODIFY] `frontend/app/chats/[id]/ChatRoom.tsx`: on `memory_due`, call compact in the background and refresh the memory pill; render the usage bar.
+- [NEW] `frontend/components/chat/ContextUsage.tsx`: the bar and its sheet.
+  - Reuse check: the header pills (`memory`) are buttons without a meter; the
+    bar needs its own component so the room stays a layout.
 - [MODIFY] `README.md`, `AGENTS.md` §4 (history after `compacted_until`), `.env.example` unchanged.
 
 ## Code Shape
@@ -214,6 +248,22 @@ The model call runs outside the transaction; the save re-checks
 `compacted_until` under the lock and discards a result that another request
 already covered.
 
+Usage
+
+```go
+type TokenUsage struct {                    // DB (chat_messages.usage, swipes, chats.memory_usage)
+    Input int `json:"input"`
+    Cached int `json:"cached"`
+    Output int `json:"output"`
+    Reasoning int `json:"reasoning"`
+    Context int `json:"context"`           // last round's input: the context fill
+    Estimated bool `json:"estimated,omitempty"`
+}
+func (usage TokenUsage) Add(other TokenUsage) TokenUsage
+type ChatTotals struct { Input, Output, Reasoning, MemoryCalls int; Estimated bool } // per-request, in ChatDetail
+func Totals(messages []model.ChatMessage, memoryUsage model.TokenUsage) ChatTotals
+```
+
 ### Deleted
 
 `SaveMemory(…, summary string, facts []string)` signature.
@@ -255,6 +305,22 @@ Facts
 
 Generation tab, context size above 128,000: the warning line under the field.
 
+Chat room, under the header:
+
+```
+Mira · As Raka                         0 memories  ≡
+▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░  41.2k / 1M · 4%
+```
+
+Tap → sheet:
+
+```
+Context        41,203 of 1,000,000 tokens (4%)
+Last reply     input 41,203 (cached 38,912) · output 412 · reasoning 1,020
+This chat      input 1.24M · output 18.3k · 3 summary calls
+≈ marks numbers estimated by Kepler when the provider sent none.
+```
+
 ## Flowchart
 
 ```mermaid
@@ -286,4 +352,10 @@ flowchart TD
   and on main **after the owner approves**.
 - Playwright 390 / 1280: a 45-message local chat compacts after a reply;
   Memory tab shows the chapter; edits save; Summarize now; context warning.
-- Live: one compaction with the owner's Command Code profile in production.
+- `reply_graph_test.go`: the fake provider sends a usage chunk → the reply
+  carries it; two tool rounds sum input and keep the last as context; no usage
+  chunk → estimated.
+- `chat` totals test: swipes and memory usage are counted.
+- Playwright: the bar fills from a reply's usage and opens the sheet at 390 px.
+- Live: one compaction and one reply's usage with the owner's Command Code
+  profile in production (does Command Code send usage? If not, `≈` shows).
