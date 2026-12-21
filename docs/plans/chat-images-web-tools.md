@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| **Version** | 1.6 |
-| **Status** | Approved |
+| **Version** | 1.7 |
+| **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
 | Version | Date | Change |
 |---|---|---|
+| 1.7 | 2026-12-21 | Header: status Done. Code Shape (UNVERIFIED 1) resolved in production: through Command Code's `/chat/completions`, the owner's chat `a2e7f1c1…` ran two `web_search` calls (both done, cards saved on message 27) and every reply with medium thinking finished untruncated. UNVERIFIED 2 (image URLs) still waits for the owner's first photo |
 | 1.6 | 2026-12-21 | Verification Plan: migration 008 applied to the Neon test branch, then to `main` with the owner's approval (22 messages kept, columns defaulted); code pushed and deployed |
 | 1.5 | 2026-12-21 | Code Shape and Impacted Files corrected to match the implementation. `Build` keeps its own `PromptMessage {Role, Content, Images}` instead of `[]*schema.Message`, so the prompt preview JSON stays the same and `Build` stays free of Eino; `chat.SchemaMessages` converts it before the graph. `Toolbox.Run` returns a `ToolOutcome` only (a failed call is a failed card, never an error), and `ChatService.Reply` takes `SendInput` and `ReplyEvents`. The image check is the pure `chat.OwnImages(media, userID, urls)` behind a consumer interface `chat.MediaSource` (implemented by `external.ObjectStorage`). Development only: `TAVILY_BASE_URL` (honoured when `APP_ENV=development`) points the Tavily client at a local stand-in for end-to-end runs. UI/UX: saved tool cards sit above the reply text (positions inside the text are not stored); the Web pill links to Settings → Tools while no key is saved. Verification Plan: `TestOwnImages_*`, `TestChatMessage_SwipeKeepsItsToolCards`, `TestTavilyClient_ExtractReportsFailedPage` and the live `web_search_service_live_test.go` added; live Command Code test still pending (UNVERIFIED 1, 2) |
 | 1.4 | 2026-12-21 | Header: status Draft → Approved (owner approved v1.3, implementation starts) |
