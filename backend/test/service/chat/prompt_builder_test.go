@@ -262,3 +262,17 @@ func TestBuild_CountsImageTokens(t *testing.T) {
         t.Fatalf("expected %d tokens with one image, got %d", plain+chat.ImageTokens, got)
     }
 }
+
+func TestRedactDefinition_HidesOnlyFilledFields(t *testing.T) {
+    input := baseInput()
+    input.ExampleDialogue = ""
+    chat.RedactDefinition(&input)
+    if input.Personality != chat.HiddenDefinition || input.Scenario != chat.HiddenDefinition || input.ExampleDialogue != "" {
+        t.Fatalf("expected filled fields hidden and empty ones kept, got %q %q %q", input.Personality, input.Scenario, input.ExampleDialogue)
+    }
+
+    built := chat.Build(input)
+    if strings.Contains(built.Messages[0].Content, "barista") {
+        t.Fatalf("expected the personality out of the preview, got %q", built.Messages[0].Content)
+    }
+}

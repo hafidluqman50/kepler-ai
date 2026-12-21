@@ -313,19 +313,13 @@ const CharacterEditor = ({ character }: { character?: Character }) => {
                             </Group>
 
                             <Field id="name" label="Title" required>
-                                <Input id="name" value={draft.name} maxLength={80} onChange={(event) => set('name', event.target.value)} placeholder="Ava" />
+                                <Input id="name" value={draft.name} maxLength={80} onChange={(event) => set('name', event.target.value)} />
                             </Field>
                             <Field id="chatname" label="Chat name" hint="Optional. Shown in chats instead of the title, and used as {{char}} in the prompt.">
                                 <Input id="chatname" value={draft.chat_name} maxLength={80} onChange={(event) => set('chat_name', event.target.value)} />
                             </Field>
                             <Field id="bio" label="Short bio" required hint="One line on the character card.">
-                                <Input
-                                    id="bio"
-                                    value={draft.tagline}
-                                    maxLength={160}
-                                    onChange={(event) => set('tagline', event.target.value)}
-                                    placeholder="Your cold but loyal fiancée"
-                                />
+                                <Input id="bio" value={draft.tagline} maxLength={160} onChange={(event) => set('tagline', event.target.value)} />
                             </Field>
                             <MarkdownField label="Page description" value={draft.description_md} onChange={(value) => set('description_md', value)} />
 

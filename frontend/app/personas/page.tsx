@@ -60,13 +60,9 @@ export default function PersonasPage() {
     async function save() {
         if (!draft) return;
         try {
-            const saved = await api.savePersona(
-                { name: draft.name, description: draft.description, avatar_url: draft.avatar_url, is_default: draft.is_default },
-                draft.id,
-            );
+            await api.savePersona({ name: draft.name, description: draft.description, avatar_url: draft.avatar_url, is_default: draft.is_default }, draft.id);
             setStatus('Saved');
-            if (isWelcome()) return router.push('/explore');
-            load(saved.id);
+            router.push('/explore');
         } catch (error) {
             setStatus(error instanceof Error ? error.message : 'Could not save');
         }

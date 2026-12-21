@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/character/CharacterArt';
@@ -11,6 +13,10 @@ const headerActionsStyle = cva('ml-auto flex items-center gap-2', { variants: { 
 
 const HeaderActions = () => {
     const session = useSession();
+    const router = useRouter();
+    useEffect(() => {
+        if (session.status === 'user') router.replace('/explore');
+    }, [session.status, router]);
     if (session.status === 'user') {
         return (
             <div className="ml-auto flex items-center gap-2">

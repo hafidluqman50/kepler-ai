@@ -86,6 +86,17 @@ type PromptInput struct {
     Scripts []ScriptReport
     Continue bool
     ToolsOffered bool
+    ShowDefinition bool
+}
+
+const HiddenDefinition = "[Hidden by the creator]"
+
+func RedactDefinition(input *PromptInput) {
+    for _, field := range []*string{&input.Personality, &input.Scenario, &input.ExampleDialogue} {
+        if strings.TrimSpace(*field) != "" {
+            *field = HiddenDefinition
+        }
+    }
 }
 
 const ContinueInstruction = "Your previous reply was cut off. Continue it exactly where it stopped, in the same language and style. Do not repeat what is already written and do not start over."

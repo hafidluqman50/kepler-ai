@@ -297,6 +297,10 @@ func (service *ChatService) Preview(ctx context.Context, userID int64, chatID st
         return BuiltPrompt{}, err
     }
 
+    if !input.ShowDefinition {
+        RedactDefinition(&input)
+    }
+
     return Build(input), nil
 }
 
@@ -568,6 +572,7 @@ func (service *ChatService) promptInput(ctx context.Context, chat model.Chat) (P
         Scenario: character.Scenario, ExampleDialogue: character.ExampleDialogue,
         MemorySummary: chat.MemorySummary, AuthorNote: chat.AuthorNote, AuthorNoteDepth: chat.AuthorNoteDepth,
         ReplyLength: chat.ReplyLength, ContextTokens: chat.ContextSize, MaxReplyTokens: ReplyTokenLimit(chat),
+        ShowDefinition: character.DefinitionVisible || character.CreatorID == chat.UserID,
     }
 
     if chat.PersonaID != nil {

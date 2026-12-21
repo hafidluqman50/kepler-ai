@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,6 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PromptsPanel } from '@/components/settings/PromptsPanel';
+import { ProxyPanel } from '@/components/settings/ProxyPanel';
 import { api } from '@/http/client';
 import type { Chat, LLMProfile, MemoryEntry, Prompt, PromptPreview, ReasoningLevel } from '@/http/types';
 
@@ -24,7 +25,7 @@ const reasoningLevels: { value: ReasoningLevel; label: string }[] = [
     { value: 'high', label: 'High' },
 ];
 
-type SettingsTab = 'gen' | 'mem' | 'prompt';
+type SettingsTab = 'gen' | 'mem' | 'prompt' | 'proxy' | 'prompts';
 
 interface ChatSettingsSheetProps {
     onClose: () => void;
@@ -80,15 +81,28 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
     const [proxies, setProxies] = useState<LLMProfile[] | null>(null);
     const [prompts, setPrompts] = useState<Prompt[] | null>(null);
     const [accountError, setAccountError] = useState<string | null>(null);
+    const [tab, setTab] = useState<SettingsTab>(initialTab);
 
-    useEffect(() => {
+    function loadAccounts() {
         api.llmProfiles()
             .then(setProxies)
             .catch(() => setProxies([]));
         api.prompts()
             .then(setPrompts)
             .catch(() => setPrompts([]));
-    }, []);
+    }
+
+    useEffect(loadAccounts, []);
+
+    function pickTab(nextTab: SettingsTab) {
+        setTab(nextTab);
+        requestAnimationFrame(() => document.getElementById(`settings-tab-${nextTab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+        if (nextTab === 'gen') loadAccounts();
+        if (nextTab === 'prompt')
+            api.promptPreview(chat.id)
+                .then(setPreview)
+                .catch(() => setPreview(null));
+    }
 
     async function pickProxy(id: number) {
         setAccountError(null);
@@ -172,29 +186,33 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
                         <X />
                     </Button>
                 </div>
-                <Tabs
-                    defaultValue={initialTab}
-                    className="min-h-0 flex-1 px-5 pt-3"
-                    onValueChange={(text) =>
-                        text === 'prompt' &&
-                        api
-                            .promptPreview(chat.id)
-                            .then(setPreview)
-                            .catch(() => setPreview(null))
-                    }
-                >
-                    <TabsList>
-                        <TabsTrigger value="gen">Generation</TabsTrigger>
-                        <TabsTrigger value="mem">Memory</TabsTrigger>
-                        <TabsTrigger value="prompt">Prompt preview</TabsTrigger>
-                    </TabsList>
+                <Tabs value={tab} className="min-h-0 flex-1 px-5 pt-3" onValueChange={(value) => pickTab(value as SettingsTab)}>
+                    <div className="no-scrollbar -mx-5 shrink-0 overflow-x-auto px-5">
+                        <TabsList>
+                            <TabsTrigger id="settings-tab-gen" value="gen">
+                                Generation
+                            </TabsTrigger>
+                            <TabsTrigger id="settings-tab-mem" value="mem">
+                                Memory
+                            </TabsTrigger>
+                            <TabsTrigger id="settings-tab-prompt" value="prompt">
+                                Prompt preview
+                            </TabsTrigger>
+                            <TabsTrigger id="settings-tab-proxy" value="proxy">
+                                Proxy
+                            </TabsTrigger>
+                            <TabsTrigger id="settings-tab-prompts" value="prompts">
+                                Prompts
+                            </TabsTrigger>
+                        </TabsList>
+                    </div>
                     <div className="no-scrollbar -mx-5 min-h-0 overflow-y-auto px-5 pb-4">
                         <TabsContent value="gen" className="flex flex-col gap-6">
                             <div className="flex flex-col gap-3 rounded-[20px] bg-surface-plan p-4">
                                 <AccountPicker
                                     id="proxy"
                                     label="Proxy"
-                                    manage="/settings"
+                                    onManage={() => pickTab('proxy')}
                                     value={proxies?.find((profile) => profile.is_active)?.id ?? ''}
                                     options={(proxies ?? []).map((profile) => ({ value: profile.id, label: `${profile.name} · ${profile.model}` }))}
                                     empty={proxies === null ? 'Loading…' : 'No proxy yet'}
@@ -203,7 +221,7 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
                                 <AccountPicker
                                     id="prompt"
                                     label="Prompt"
-                                    manage="/settings?tab=prompts"
+                                    onManage={() => pickTab('prompts')}
                                     value={prompts?.find((prompt) => prompt.is_active)?.id ?? ''}
                                     options={[
                                         { value: '', label: 'Kepler default' },
@@ -348,13 +366,21 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
                                 </>
                             )}
                         </TabsContent>
+                        <TabsContent value="proxy">
+                            <ProxyPanel onOpenPrompts={() => pickTab('prompts')} onChange={() => setPreview(null)} />
+                        </TabsContent>
+                        <TabsContent value="prompts">
+                            <PromptsPanel />
+                        </TabsContent>
                     </div>
                 </Tabs>
-                <div className="border-t border-hairline-soft p-4">
-                    <Button size="md" className="w-full" onClick={save} disabled={saving}>
-                        {saving ? 'Saving…' : 'Save'}
-                    </Button>
-                </div>
+                {tab !== 'proxy' && tab !== 'prompts' && (
+                    <div className="border-t border-hairline-soft p-4">
+                        <Button size="md" className="w-full" onClick={save} disabled={saving}>
+                            {saving ? 'Saving…' : 'Save'}
+                        </Button>
+                    </div>
+                )}
             </section>
         </div>
     );
@@ -363,14 +389,14 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, initi
 interface AccountPickerProps {
     id: string;
     label: string;
-    manage: string;
+    onManage: () => void;
     value: number | '';
     options: { value: number | ''; label: string }[];
     empty?: string;
     onChange: (nextValue: string) => void;
 }
 
-const AccountPicker = ({ id, label, manage, value, options, empty, onChange }: AccountPickerProps) => {
+const AccountPicker = ({ id, label, onManage, value, options, empty, onChange }: AccountPickerProps) => {
     return (
         <div className="grid grid-cols-[64px_1fr_auto] items-center gap-3">
             <Label htmlFor={`pick-${id}`}>{label}</Label>
@@ -391,9 +417,9 @@ const AccountPicker = ({ id, label, manage, value, options, empty, onChange }: A
                 </select>
                 <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-ink-muted" />
             </label>
-            <Link href={manage} className="text-xs text-ink-soft underline underline-offset-4">
+            <button type="button" onClick={onManage} className="text-xs text-ink-soft underline underline-offset-4">
                 Manage
-            </Link>
+            </button>
         </div>
     );
 };
