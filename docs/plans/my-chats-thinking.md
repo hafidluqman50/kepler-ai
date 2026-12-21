@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.2 |
-| **Status** | In progress |
+| **Version** | 1.3 |
+| **Status** | Done |
 | **Date Created** | 2026-12-20 |
 | **Last Updated** | 2026-12-21 |
 
@@ -12,6 +12,7 @@
 | 1.0 | 2026-12-20 | Initial plan: My Chats page with continue cards and per-character groups, continue-latest on the character page, home row, per-chat thinking mode with streamed reasoning, animated typing dots |
 | 1.1 | 2026-12-20 | Title, Problem Statement 4–5, Definition of Done, Impacted Files, Code Shape, UI, Flowchart, Verification: added reply swipes (regenerate keeps every version, ‹ n/m › picker), truncation flag from `finish_reason: length`, and a Continue action |
 | 1.2 | 2026-12-21 | Code Shape: `ChatService.Characters` renamed `ChattedCharacters` (clashed with the `Characters` repository field); ids in signatures become UUID strings per uuid-ids-domains.md |
+| 1.3 | 2026-12-21 | Header: status Done (deployed e4abd85 after migration 005) |
 
 ## Problem Statement
 

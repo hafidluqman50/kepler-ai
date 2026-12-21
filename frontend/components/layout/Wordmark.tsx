@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export function Wordmark({ href = "/" }: { href?: string }) {
   return (
-    <Link href={href} className="flex items-center gap-2 text-ink-bright" aria-label="Kepler, beranda">
+    <Link href={href} className="flex items-center gap-2 text-ink-bright" aria-label="Kepler, home">
       <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true">
         <ellipse cx="32" cy="33" rx="25" ry="10" fill="none" stroke="currentColor" strokeOpacity=".55" strokeWidth="4" transform="rotate(-24 32 33)" />
         <circle cx="32" cy="33" r="12" fill="currentColor" />

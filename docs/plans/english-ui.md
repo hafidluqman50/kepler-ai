@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
-| **Status** | In progress |
+| **Version** | 1.2 |
+| **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
@@ -11,6 +11,7 @@
 |---|---|---|
 | 1.0 | 2026-12-21 | Initial plan: all app copy in English, `lang="en"`, English OG image; login from the new web domain (CORS) |
 | 1.1 | 2026-12-21 | Definition of Done: CORS part done (API redeployed from 202ab18 with the new origins; a request from kepler-ai-app.vercel.app got 200). Feature Description: example landing copy corrected to the shipped H1 |
+| 1.2 | 2026-12-21 | Header: status Done (deployed e4abd85; production landing, auth and app pages in English). Definition of Done: the logo link label “Kepler, beranda” became “Kepler, home” |
 
 ## Problem Statement
 

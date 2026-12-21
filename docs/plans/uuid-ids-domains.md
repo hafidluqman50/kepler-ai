@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.2 |
-| **Status** | In progress |
+| **Version** | 1.3 |
+| **Status** | Done |
 | **Date Created** | 2026-12-20 |
 | **Last Updated** | 2026-12-21 |
 
@@ -12,6 +12,7 @@
 | 1.0 | 2026-12-20 | Initial plan: UUID primary keys for characters and chats (migration 006), API and routes take UUIDs, production domains kepler-ai.vercel.app and kepler-ai-api.vercel.app |
 | 1.1 | 2026-12-20 | Impacted Files: replaced an unfinished line about a shared params file with the real layout (per-package id helpers calling `model.ValidUUID`) |
 | 1.2 | 2026-12-21 | Header, Definition of Done, UI: web domain is `kepler-ai-app.vercel.app`; `kepler-ai.vercel.app`, `keplerai.vercel.app` and `kepler-ai-web.vercel.app` are owned by other Vercel teams |
+| 1.3 | 2026-12-21 | Header: status Done. Migrations 005 and 006 applied to Neon main (1 character, 1 greeting, 2 chats, 14 messages, all links kept); deployed e4abd85; `/characters/1` answers 400 |
 
 ## Problem Statement
 
