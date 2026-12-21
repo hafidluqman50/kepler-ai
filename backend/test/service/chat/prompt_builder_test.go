@@ -276,3 +276,12 @@ func TestRedactDefinition_HidesOnlyFilledFields(t *testing.T) {
         t.Fatalf("expected the personality out of the preview, got %q", built.Messages[0].Content)
     }
 }
+
+func TestBuild_ReplacesSingleAndDoubleBraceNames(t *testing.T) {
+    input := baseInput()
+    input.Scenario = "{user} meets {CHAR}; {{ user }} waves at {{char}}; keep {username} and {chars}."
+    system := chat.Build(input).Messages[0].Content
+    if strings.Contains(system, "{user}") || strings.Contains(system, "{CHAR}") || strings.Contains(system, "{{ user }}") || !strings.Contains(system, "{username}") || !strings.Contains(system, "{chars}") {
+        t.Fatalf("expected single and double brace names replaced only, got %q", system)
+    }
+}

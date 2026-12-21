@@ -140,8 +140,8 @@ func EstimateTokens(text string) int {
 }
 
 var (
-    charTag = regexp.MustCompile(`(?i)\{\{\s*char\s*\}\}`)
-    userTag = regexp.MustCompile(`(?i)\{\{\s*user\s*\}\}`)
+    charTag = regexp.MustCompile(`(?i)\{\{\s*char\s*\}\}|\{\s*char\s*\}`)
+    userTag = regexp.MustCompile(`(?i)\{\{\s*user\s*\}\}|\{\s*user\s*\}`)
 )
 
 func fill(text, char, user string) string {

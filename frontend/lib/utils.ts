@@ -8,7 +8,7 @@ const initials = (name: string) => {
 };
 
 const fillNames = (text: string, char: string, user: string) => {
-    return text.replace(/\{\{char\}\}/gi, char).replace(/\{\{user\}\}/gi, user);
+    return text.replace(/\{\{\s*char\s*\}\}|\{\s*char\s*\}/gi, char).replace(/\{\{\s*user\s*\}\}|\{\s*user\s*\}/gi, user);
 };
 
 export { estimateTokens, initials, fillNames };

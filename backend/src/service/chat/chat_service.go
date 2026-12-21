@@ -92,7 +92,7 @@ func (service *ChatService) Start(ctx context.Context, userID int64, startInput 
             index = 0
         }
 
-        first = &model.ChatMessage{Role: model.RoleAssistant, Content: character.Greetings[index].Content}
+        first = greetingMessage(character.Greetings, index)
     }
 
     err = service.Transactions.Run(ctx, func(repositories *repository.Registry) error {
@@ -147,12 +147,60 @@ func (service *ChatService) Get(ctx context.Context, userID int64, chatID string
         return ChatDetail{}, err
     }
 
+    msgs = service.repairGreeting(ctx, chat, msgs)
     memory, err := service.MemoryState(ctx, chat, msgs)
     if err != nil {
         return ChatDetail{}, err
     }
 
     return ChatDetail{Chat: chat, Messages: msgs, Memory: memory, Totals: Totals(msgs, chat.MemoryUsage)}, nil
+}
+
+func greetingMessage(greetings []model.CharacterGreeting, index int) *model.ChatMessage {
+    message := &model.ChatMessage{Role: model.RoleAssistant}
+    if len(greetings) == 1 {
+        message.Content = greetings[0].Content
+        return message
+    }
+
+    for _, greeting := range greetings {
+        message.Swipes = append(message.Swipes, model.Swipe{Content: greeting.Content})
+    }
+
+    message.Select(index)
+    return message
+}
+
+func (service *ChatService) repairGreeting(ctx context.Context, chat model.Chat, messages []model.ChatMessage) []model.ChatMessage {
+    if len(messages) != 1 || messages[0].Role != model.RoleAssistant || len(messages[0].Swipes) > 0 {
+        return messages
+    }
+
+    character, ok, err := service.Characters.FindWithDefinition(ctx, chat.CharacterID)
+    if err != nil || !ok || len(character.Greetings) < 2 {
+        if err != nil {
+            slog.Warn("greeting repair skipped", "chat_id", chat.ID, "error", err)
+        }
+
+        return messages
+    }
+
+    index := 0
+    for greetingIndex, greeting := range character.Greetings {
+        if strings.TrimSpace(greeting.Content) == strings.TrimSpace(messages[0].Content) {
+            index = greetingIndex
+            break
+        }
+    }
+
+    repaired := greetingMessage(character.Greetings, index)
+    repaired.ID, repaired.ChatID, repaired.CreatedAt = messages[0].ID, messages[0].ChatID, messages[0].CreatedAt
+    if err := service.updateMessage(ctx, repaired); err != nil {
+        slog.Warn("greeting repair failed", "chat_id", chat.ID, "error", err)
+        return messages
+    }
+
+    return []model.ChatMessage{*repaired}
 }
 
 type SettingsInput struct {
