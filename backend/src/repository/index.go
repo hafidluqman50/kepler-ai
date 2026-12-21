@@ -15,6 +15,7 @@ type Registry struct {
     Chat *ChatRepository
     LLM *LLMProfileRepository
     Script *ScriptRepository
+    WebSearchKey *WebSearchKeyRepository
 }
 
 func NewRegistry(db *gorm.DB) *Registry {
@@ -27,6 +28,7 @@ func NewRegistry(db *gorm.DB) *Registry {
         Chat: &ChatRepository{DB: db},
         LLM: &LLMProfileRepository{DB: db},
         Script: &ScriptRepository{DB: db},
+        WebSearchKey: &WebSearchKeyRepository{DB: db},
     }
 }
 

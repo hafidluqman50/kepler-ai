@@ -6,16 +6,20 @@ package llmprofilesvc
 import (
     "context"
     "errors"
+    "fmt"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/secret"
     "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
+    "github.com/hafidluqman50/keplerai-backend/src/service/chat"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "net/http"
     "net/url"
     "strings"
     "time"
     "unicode/utf8"
+
+    "github.com/cloudwego/eino-ext/components/model/openai"
 )
 
 const maxProfiles = 20
@@ -180,17 +184,30 @@ func (service *LLMProfileService) saveProfile(ctx context.Context, profile *mode
     })
 }
 
-func (service *LLMProfileService) Active(ctx context.Context, userID int64) (*external.LLMClient, error) {
+func (service *LLMProfileService) Active(ctx context.Context, userID int64) (chat.ReplyModel, error) {
     profile, ok, err := service.Profiles.FindActive(ctx, userID)
     if err != nil {
-        return nil, err
+        return chat.ReplyModel{}, err
     }
 
     if !ok {
-        return nil, &apperr.AppError{Message: "llm_profile: set up a proxy in Settings first", StatusCode: http.StatusPreconditionFailed}
+        return chat.ReplyModel{}, &apperr.AppError{Message: "llm_profile: set up a proxy in Settings first", StatusCode: http.StatusPreconditionFailed}
     }
 
-    return service.client(profile.BaseURL, profile.APIKeyEnc, "", profile.Model)
+    key, err := service.openKey(profile.APIKeyEnc, "")
+    if err != nil {
+        return chat.ReplyModel{}, err
+    }
+
+    chatModel, err := openai.NewChatModel(ctx, &openai.ChatModelConfig{
+        APIKey: key, BaseURL: profile.BaseURL, Model: profile.Model,
+        HTTPClient: external.SafeHTTPClient(service.AllowPrivate, 5*time.Minute),
+    })
+    if err != nil {
+        return chat.ReplyModel{}, fmt.Errorf("llm_profile: build model: %w", err)
+    }
+
+    return chat.ReplyModel{Model: chatModel, OpenRouter: strings.Contains(profile.BaseURL, "openrouter.ai")}, nil
 }
 
 type ProbeInput struct {
@@ -275,15 +292,18 @@ func (service *LLMProfileService) probeClient(ctx context.Context, userID int64,
     return service.client(base, sealed, plain, modelName)
 }
 
-func (service *LLMProfileService) client(base string, sealed []byte, plain, modelName string) (*external.LLMClient, error) {
-    key := plain
-    if len(sealed) > 0 {
-        apiKey, err := service.Box.Open(sealed)
-        if err != nil {
-            return nil, err
-        }
+func (service *LLMProfileService) openKey(sealed []byte, plain string) (string, error) {
+    if len(sealed) == 0 {
+        return plain, nil
+    }
 
-        key = apiKey
+    return service.Box.Open(sealed)
+}
+
+func (service *LLMProfileService) client(base string, sealed []byte, plain, modelName string) (*external.LLMClient, error) {
+    key, err := service.openKey(sealed, plain)
+    if err != nil {
+        return nil, err
     }
 
     return external.NewLLMClientWith(

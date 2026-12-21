@@ -66,3 +66,39 @@ func TestSwipes_RoundTripThroughTheDatabase(t *testing.T) {
         t.Fatal("expected swipes to marshal as JSON")
     }
 }
+
+func TestToolActivities_RoundTripThroughTheDatabase(t *testing.T) {
+    activities := model.ToolActivities{{ID: "call_1", Name: "web_search", Query: "BBCA", Status: model.ToolDone, Sources: []model.ToolSource{{Title: "IDX", URL: "https://idx.co.id"}}}}
+    value, err := activities.Value()
+    if err != nil {
+        t.Fatalf("expected a value, got %v", err)
+    }
+
+    var scanned model.ToolActivities
+    if err := scanned.Scan(value); err != nil || len(scanned) != 1 || scanned[0].Sources[0].URL != "https://idx.co.id" {
+        t.Fatalf("expected the card back, got %+v (%v)", scanned, err)
+    }
+
+    var empty model.ToolActivities
+    if value, _ := empty.Value(); value != "[]" {
+        t.Fatalf("expected nil stored as [], got %v", value)
+    }
+
+    var images model.Images
+    if err := images.Scan(nil); err != nil || images == nil || len(images) != 0 {
+        t.Fatalf("expected NULL scanned as empty images, got %v (%v)", images, err)
+    }
+}
+
+func TestChatMessage_SwipeKeepsItsToolCards(t *testing.T) {
+    message := model.ChatMessage{Content: "first", Tools: model.ToolActivities{{ID: "a", Status: model.ToolDone}}}
+    message.AddSwipe(model.Swipe{Content: "second"})
+    if len(message.Tools) != 0 {
+        t.Fatalf("expected the new swipe without cards, got %+v", message.Tools)
+    }
+
+    message.Select(0)
+    if len(message.Tools) != 1 || message.Tools[0].ID != "a" {
+        t.Fatalf("expected the first swipe's card back, got %+v", message.Tools)
+    }
+}

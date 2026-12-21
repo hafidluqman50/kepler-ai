@@ -106,12 +106,27 @@ export type Chat = {
     reply_length: ReplyLength;
     memory_summary: string;
     reasoning: ReasoningLevel;
+    web_tools: boolean;
     updated_at: string;
 };
 
 export type ReasoningLevel = 'off' | 'low' | 'medium' | 'high';
 
-export type Swipe = { content: string; reasoning: string; truncated: boolean };
+export type ToolSource = { title: string; url: string };
+
+export type ToolActivity = {
+    id: string;
+    name: 'web_search' | 'read_page' | string;
+    query?: string;
+    url?: string;
+    status: 'running' | 'done' | 'failed';
+    sources?: ToolSource[];
+    error?: string;
+};
+
+export type Swipe = { content: string; reasoning: string; truncated: boolean; tools?: ToolActivity[] };
+
+export type WebSearchStatus = { has_key: boolean; key_hint: string };
 
 export type ChatMessage = {
     id: number;
@@ -121,6 +136,8 @@ export type ChatMessage = {
     truncated?: boolean;
     swipes?: Swipe[];
     swipe_index?: number;
+    images?: string[];
+    tools?: ToolActivity[];
     created_at: string;
 };
 

@@ -201,3 +201,64 @@ func TestBuild_ReportsPromptTitle(t *testing.T) {
         t.Errorf("expected the active prompt first in the system message, got %q", built.Messages[0].Content[:40])
     }
 }
+
+func TestBuild_AddsToolsSectionOnlyWhenOffered(t *testing.T) {
+    input := baseInput()
+    without := chat.Build(input)
+    if strings.Contains(without.Messages[0].Content, "web_search") {
+        t.Fatal("expected no tools guidance without tools, got it")
+    }
+
+    input.ToolsOffered = true
+    with := chat.Build(input)
+    if !strings.Contains(with.Messages[0].Content, "web_search") || !strings.Contains(with.Messages[0].Content, "ask Luqman one short question") {
+        t.Fatalf("expected the tools guidance with the user's name, got %q", with.Messages[0].Content)
+    }
+
+    found := false
+    for _, section := range with.Sections {
+        found = found || section.Name == "tools"
+    }
+
+    if !found {
+        t.Fatalf("expected a tools section in the preview, got %+v", with.Sections)
+    }
+}
+
+func TestBuild_SendsOnlyRecentImages(t *testing.T) {
+    input := baseInput()
+    input.History = nil
+    for index := 0; index < 5; index++ {
+        input.History = append(input.History, chat.HistoryMessage{Role: "user", Content: "lihat", Images: []string{"https://media.example/a.webp"}})
+    }
+
+    built := chat.Build(input)
+    withImages, placeholders := 0, 0
+    for _, message := range built.Messages {
+        if len(message.Images) > 0 {
+            withImages++
+        }
+
+        if strings.HasPrefix(message.Content, chat.ImagePlaceholder) {
+            placeholders++
+        }
+    }
+
+    if withImages != 3 || placeholders != 2 {
+        t.Fatalf("expected 3 messages with images and 2 placeholders, got %d and %d", withImages, placeholders)
+    }
+
+    last := built.Messages[len(built.Messages)-1]
+    if len(last.Images) != 1 {
+        t.Fatalf("expected the newest message to keep its image, got %+v", last)
+    }
+}
+
+func TestBuild_CountsImageTokens(t *testing.T) {
+    input := baseInput()
+    plain := chat.Build(input).TotalTokens
+    input.History[len(input.History)-1].Images = []string{"https://media.example/a.webp"}
+    if got := chat.Build(input).TotalTokens; got != plain+chat.ImageTokens {
+        t.Fatalf("expected %d tokens with one image, got %d", plain+chat.ImageTokens, got)
+    }
+}

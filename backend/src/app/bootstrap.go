@@ -13,6 +13,7 @@ import (
     prompthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/prompt"
     scripthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/script"
     uploadhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/upload"
+    websearchhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/websearch"
     "github.com/hafidluqman50/keplerai-backend/src/http/routes"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/secret"
@@ -92,6 +93,7 @@ func buildHandler() (*gin.Engine, func(), error) {
         SecretBox: box,
         AllowPrivateLLM: config.GetEnv("APP_ENV") == "development",
         Storage: storage,
+        TavilyBaseURL: developmentTavilyURL(),
     })
 
     authhandler.Configure(svcs.Auth)
@@ -102,6 +104,15 @@ func buildHandler() (*gin.Engine, func(), error) {
     llmprofilehandler.Configure(svcs.LLM)
     scripthandler.Configure(svcs.Script)
     uploadhandler.Configure(svcs.Upload)
+    websearchhandler.Configure(svcs.WebSearch)
 
     return routes.SetupRouter(db, jwtConfig), cleanup, nil
+}
+
+func developmentTavilyURL() string {
+    if config.GetEnv("APP_ENV") != "development" {
+        return ""
+    }
+
+    return config.GetEnv("TAVILY_BASE_URL")
 }

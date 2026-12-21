@@ -38,6 +38,8 @@ The product surface:
 - **Character editor** — Janitor-style General / Definition tabs, Tavern PNG import, token counts per section, greetings pager, example dialogue.
 - **Scripts** — reusable **lorebooks** (keyword-triggered world entries with message depth and priority) and **advanced** scripts (JavaScript that reshapes the prompt from what was said), attachable to many characters.
 - **Chat** — streamed replies, regenerate, per-chat generation settings, author's note, memory, and a prompt preview that shows exactly what the model receives.
+- **Images in chat** — attach up to 4 photos; they upload only when the message is sent, and vision models (DeepSeek V4.1 Flash, Gemini) read them.
+- **Web tools** — with a Tavily key in Settings → Tools and **Web** on in a chat, the character can search the web and read pages mid-reply, with source cards in the chat.
 - **Personas** — who *you* are in a chat (`{{user}}`), one default.
 - **Settings → LLM** — per-user connection profiles: base URL, model list, connection test, custom prompt; one active.
 
@@ -200,7 +202,8 @@ Production: **https://kepler-ai-app.vercel.app** (web) and
 | GET/POST | `/api/v1/chats?character_id=&q=&limit=&offset=` (summaries), GET `/chats/:id` | user |
 | GET | `/api/v1/chats/characters?q=&sort=latest\|most\|name` (characters you chat with) | user |
 | PATCH / PUT / GET | `/chats/:id/settings`, `/chats/:id/memory`, `/chats/:id/prompt-preview` | user |
-| POST | `/chats/:id/messages`, `/chats/:id/regenerate`, `/chats/:id/continue` (SSE: `reasoning`, `delta`, `done`, `error`) | user |
+| POST | `/chats/:id/messages`, `/chats/:id/regenerate`, `/chats/:id/continue` (SSE: `reasoning`, `delta`, `tool`, `done`, `error`); send takes `{content, images}` | user |
+| GET/PUT/DELETE | `/api/v1/settings/web-search` `{api_key}`, POST `/settings/web-search/test` (Tavily key, never returned) | user |
 | PUT | `/chats/:id/messages/:mid/swipe` `{index}` | user |
 
 Character and chat ids are UUIDs; a malformed one is a 400. Messages,
@@ -219,6 +222,12 @@ personas, scripts and LLM profiles keep integer ids.
 - **Continue**: a reply that stopped at `max_tokens` (`finish_reason:
   length`) is marked truncated; continue asks the model to carry on and
   appends the text.
+- **Images**: photos ride on the user message as `image_url` parts; only
+  the 3 newest image messages are sent again, older ones become `[image]`.
+- **Web tools**: the reply loop is an Eino `compose.Graph` (model → tools →
+  model, at most 3 tool rounds, no tools on the last). `web_search` and
+  `read_page` call Tavily; results enter the prompt wrapped as web data, and
+  each call is a saved card (`tools` on the message and on each swipe).
 
 All JSON responses are `{ status_code, message, data }`.
 

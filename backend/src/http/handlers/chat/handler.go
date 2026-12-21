@@ -164,6 +164,7 @@ func Preview(ginContext *gin.Context) {
 
 type messageRequest struct {
     Content string `json:"content"`
+    Images []string `json:"images"`
 }
 
 func Characters(ginContext *gin.Context) {
@@ -213,8 +214,8 @@ func Continue(ginContext *gin.Context) {
         return
     }
 
-    stream(ginContext, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
-        return chatService.Continue(ginContext.Request.Context(), middleware.UserID(ginContext), id, onDelta)
+    stream(ginContext, func(events chat.ReplyEvents) (model.ChatMessage, error) {
+        return chatService.Continue(ginContext.Request.Context(), middleware.UserID(ginContext), id, events)
     })
 }
 
@@ -230,8 +231,8 @@ func SendMessage(ginContext *gin.Context) {
         return
     }
 
-    stream(ginContext, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
-        return chatService.Reply(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Content, onDelta)
+    stream(ginContext, func(events chat.ReplyEvents) (model.ChatMessage, error) {
+        return chatService.Reply(ginContext.Request.Context(), middleware.UserID(ginContext), id, chat.SendInput{Content: body.Content, Images: body.Images}, events)
     })
 }
 
@@ -241,12 +242,12 @@ func Regenerate(ginContext *gin.Context) {
         return
     }
 
-    stream(ginContext, func(onDelta func(external.Delta) error) (model.ChatMessage, error) {
-        return chatService.Regenerate(ginContext.Request.Context(), middleware.UserID(ginContext), id, onDelta)
+    stream(ginContext, func(events chat.ReplyEvents) (model.ChatMessage, error) {
+        return chatService.Regenerate(ginContext.Request.Context(), middleware.UserID(ginContext), id, events)
     })
 }
 
-func stream(ginContext *gin.Context, run func(func(external.Delta) error) (model.ChatMessage, error)) {
+func stream(ginContext *gin.Context, run func(chat.ReplyEvents) (model.ChatMessage, error)) {
     headers := ginContext.Writer.Header()
     headers.Set("Content-Type", "text/event-stream")
     headers.Set("Cache-Control", "no-cache")
@@ -264,18 +265,23 @@ func stream(ginContext *gin.Context, run func(func(external.Delta) error) (model
         return nil
     }
 
-    message, err := run(func(delta external.Delta) error {
-        if delta.Reasoning != "" {
-            if err := send("reasoning", gin.H{"text": delta.Reasoning}); err != nil {
-                return err
+    message, err := run(chat.ReplyEvents{
+        OnDelta: func(delta chat.Delta) error {
+            if delta.Reasoning != "" {
+                if err := send("reasoning", gin.H{"text": delta.Reasoning}); err != nil {
+                    return err
+                }
             }
-        }
 
-        if delta.Text != "" {
-            return send("delta", gin.H{"text": delta.Text})
-        }
+            if delta.Text != "" {
+                return send("delta", gin.H{"text": delta.Text})
+            }
 
-        return nil
+            return nil
+        },
+        OnTool: func(activity model.ToolActivity) error {
+            return send("tool", activity)
+        },
     })
 
     if err != nil {

@@ -18,4 +18,4 @@ type LLMProfile struct {
 
 func (LLMProfile) TableName() string { return "llm_profiles" }
 
-func (lLMProfile LLMProfile) HasAPIKey() bool { return len(lLMProfile.APIKeyEnc) > 0 }
+func (profile LLMProfile) HasAPIKey() bool { return len(profile.APIKeyEnc) > 0 }

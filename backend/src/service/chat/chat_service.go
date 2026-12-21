@@ -10,16 +10,27 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/scripting"
     "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
-    "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "log/slog"
     "net/http"
     "strings"
     "unicode"
     "unicode/utf8"
+
+    "github.com/cloudwego/eino/schema"
 )
 
+const maxImages = 4
+
 type LLMSource interface {
-    Active(ctx context.Context, userID int64) (*external.LLMClient, error)
+    Active(ctx context.Context, userID int64) (ReplyModel, error)
+}
+
+type ToolSource interface {
+    Tools(ctx context.Context, userID int64) (Toolbox, error)
+}
+
+type MediaSource interface {
+    PublicURL(key string) string
 }
 
 type PromptSource interface {
@@ -33,7 +44,14 @@ type ChatService struct {
     Scripts *repository.ScriptRepository
     LLM LLMSource
     Prompts PromptSource
+    Tools ToolSource
+    Media MediaSource
     Transactions *repository.Transactions
+}
+
+type SendInput struct {
+    Content string
+    Images []string
 }
 
 type StartInput struct {
@@ -149,6 +167,7 @@ type SettingsInput struct {
     AuthorNoteDepth *int `json:"author_note_depth"`
     ReplyLength *string `json:"reply_length"`
     Reasoning *string `json:"reasoning"`
+    WebTools *bool `json:"web_tools"`
 }
 
 func (service *ChatService) UpdateSettings(ctx context.Context, userID int64, chatID string, settingsInput SettingsInput) (model.Chat, error) {
@@ -227,6 +246,10 @@ func (service *ChatService) UpdateSettings(ctx context.Context, userID int64, ch
         }
     }
 
+    if settingsInput.WebTools != nil {
+        chat.WebTools = *settingsInput.WebTools
+    }
+
     if err := service.Chats.Update(ctx, &chat); err != nil {
         return model.Chat{}, err
     }
@@ -277,37 +300,69 @@ func (service *ChatService) Preview(ctx context.Context, userID int64, chatID st
     return Build(input), nil
 }
 
-func (service *ChatService) Reply(ctx context.Context, userID int64, chatID string, content string, onDelta func(external.Delta) error) (model.ChatMessage, error) {
+func (service *ChatService) Reply(ctx context.Context, userID int64, chatID string, sendInput SendInput, events ReplyEvents) (model.ChatMessage, error) {
     chat, err := service.owned(ctx, userID, chatID)
     if err != nil {
         return model.ChatMessage{}, err
     }
 
-    if content = strings.TrimSpace(content); content != "" {
-        if err := service.addMessage(ctx, &model.ChatMessage{ChatID: chatID, Role: model.RoleUser, Content: content}); err != nil {
+    images, err := OwnImages(service.Media, userID, sendInput.Images)
+    if err != nil {
+        return model.ChatMessage{}, err
+    }
+
+    if content := strings.TrimSpace(sendInput.Content); content != "" || len(images) > 0 {
+        if err := service.addMessage(ctx, &model.ChatMessage{ChatID: chatID, Role: model.RoleUser, Content: content, Images: images}); err != nil {
             return model.ChatMessage{}, fmt.Errorf("save user message: %w", err)
         }
     }
 
-    return service.generate(ctx, chat, onDelta, modeReply)
+    return service.generate(ctx, chat, events, modeReply)
 }
 
-func (service *ChatService) Regenerate(ctx context.Context, userID int64, chatID string, onDelta func(external.Delta) error) (model.ChatMessage, error) {
+func OwnImages(media MediaSource, userID int64, urls []string) (model.Images, error) {
+    if len(urls) == 0 {
+        return model.Images{}, nil
+    }
+
+    if len(urls) > maxImages {
+        return nil, &apperr.AppError{Message: fmt.Sprintf("chat: attach at most %d images", maxImages), StatusCode: http.StatusBadRequest}
+    }
+
+    if media == nil {
+        return nil, &apperr.AppError{Message: "chat: image uploads are not configured", StatusCode: http.StatusServiceUnavailable}
+    }
+
+    prefix := media.PublicURL(fmt.Sprintf("u/%d/chat/", userID))
+    images := model.Images{}
+    for _, imageURL := range urls {
+        imageURL = strings.TrimSpace(imageURL)
+        if !strings.HasPrefix(imageURL, prefix) || strings.ContainsAny(imageURL[len(prefix):], "/?#") {
+            return nil, &apperr.AppError{Message: "chat: images must be your own chat uploads", StatusCode: http.StatusBadRequest}
+        }
+
+        images = append(images, imageURL)
+    }
+
+    return images, nil
+}
+
+func (service *ChatService) Regenerate(ctx context.Context, userID int64, chatID string, events ReplyEvents) (model.ChatMessage, error) {
     chat, err := service.owned(ctx, userID, chatID)
     if err != nil {
         return model.ChatMessage{}, err
     }
 
-    return service.generate(ctx, chat, onDelta, modeRegenerate)
+    return service.generate(ctx, chat, events, modeRegenerate)
 }
 
-func (service *ChatService) Continue(ctx context.Context, userID int64, chatID string, onDelta func(external.Delta) error) (model.ChatMessage, error) {
+func (service *ChatService) Continue(ctx context.Context, userID int64, chatID string, events ReplyEvents) (model.ChatMessage, error) {
     chat, err := service.owned(ctx, userID, chatID)
     if err != nil {
         return model.ChatMessage{}, err
     }
 
-    return service.generate(ctx, chat, onDelta, modeContinue)
+    return service.generate(ctx, chat, events, modeContinue)
 }
 
 func (service *ChatService) SelectSwipe(ctx context.Context, userID int64, chatID string, messageID int64, index int) (model.ChatMessage, error) {
@@ -344,8 +399,8 @@ const (
     modeContinue
 )
 
-func (service *ChatService) generate(ctx context.Context, chat model.Chat, onDelta func(external.Delta) error, mode genMode) (model.ChatMessage, error) {
-    llm, err := service.LLM.Active(ctx, chat.UserID)
+func (service *ChatService) generate(ctx context.Context, chat model.Chat, events ReplyEvents, mode genMode) (model.ChatMessage, error) {
+    replyModel, err := service.LLM.Active(ctx, chat.UserID)
     if err != nil {
         return model.ChatMessage{}, err
     }
@@ -378,18 +433,20 @@ func (service *ChatService) generate(ctx context.Context, chat model.Chat, onDel
         input.Continue = true
     }
 
+    tools, err := service.toolsFor(ctx, chat, mode)
+    if err != nil {
+        return model.ChatMessage{}, err
+    }
+
+    input.ToolsOffered = len(tools.Definitions) > 0
     built := Build(input)
-    result, err := llm.Stream(ctx, built.Messages, external.Params{
-        Temperature: chat.Temperature, MaxTokens: ReplyTokenLimit(chat), TopP: chat.TopP, TopK: chat.TopK,
-        RepetitionPenalty: chat.RepetitionPenalty, FrequencyPenalty: chat.FrequencyPenalty,
-        Reasoning: chat.Reasoning,
-    }, onDelta)
+    result, err := RunReply(ctx, ReplyRun{Model: replyModel, Messages: SchemaMessages(built.Messages), Options: ModelOptions(chat, replyModel), Tools: tools, Events: events})
     if err != nil {
         return model.ChatMessage{}, err
     }
 
     saveCtx := context.WithoutCancel(ctx)
-    version := model.Swipe{Content: strings.TrimSpace(result.Text), Reasoning: strings.TrimSpace(result.Reasoning), Truncated: result.Truncated}
+    version := model.Swipe{Content: strings.TrimSpace(result.Text), Reasoning: strings.TrimSpace(result.Reasoning), Truncated: result.Truncated, Tools: result.Activities}
 
     switch {
     case mode == modeContinue:
@@ -415,12 +472,43 @@ func (service *ChatService) generate(ctx context.Context, chat model.Chat, onDel
         return last, nil
     }
 
-    reply := model.ChatMessage{ChatID: chat.ID, Role: model.RoleAssistant, Content: version.Content, Reasoning: version.Reasoning, Truncated: version.Truncated}
+    reply := model.ChatMessage{ChatID: chat.ID, Role: model.RoleAssistant, Content: version.Content, Reasoning: version.Reasoning, Truncated: version.Truncated, Tools: version.Tools}
     if err := service.addMessage(saveCtx, &reply); err != nil {
         return model.ChatMessage{}, fmt.Errorf("save reply: %w", err)
     }
 
     return reply, nil
+}
+
+func (service *ChatService) toolsFor(ctx context.Context, chat model.Chat, mode genMode) (Toolbox, error) {
+    if !chat.WebTools || mode == modeContinue || service.Tools == nil {
+        return Toolbox{}, nil
+    }
+
+    return service.Tools.Tools(ctx, chat.UserID)
+}
+
+func SchemaMessages(messages []PromptMessage) []*schema.Message {
+    output := make([]*schema.Message, 0, len(messages))
+    for _, message := range messages {
+        converted := &schema.Message{Role: schema.RoleType(message.Role), Content: message.Content}
+        if len(message.Images) > 0 {
+            if message.Content != "" {
+                converted.UserInputMultiContent = append(converted.UserInputMultiContent, schema.MessageInputPart{Type: schema.ChatMessagePartTypeText, Text: message.Content})
+            }
+
+            for _, imageURL := range message.Images {
+                address := imageURL
+                converted.UserInputMultiContent = append(converted.UserInputMultiContent, schema.MessageInputPart{Type: schema.ChatMessagePartTypeImageURL, Image: &schema.MessageInputImage{MessagePartCommon: schema.MessagePartCommon{URL: &address}}})
+            }
+
+            converted.Content = ""
+        }
+
+        output = append(output, converted)
+    }
+
+    return output
 }
 
 // Tier: per-process, read-only.
@@ -503,7 +591,7 @@ func (service *ChatService) promptInput(ctx context.Context, chat model.Chat) (P
     }
 
     for _, message := range msgs {
-        input.History = append(input.History, HistoryMessage{Role: message.Role, Content: message.Content})
+        input.History = append(input.History, HistoryMessage{Role: message.Role, Content: message.Content, Images: message.Images})
     }
 
     scripts, err := service.Scripts.ForCharacter(ctx, character.ID)

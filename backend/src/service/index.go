@@ -13,6 +13,9 @@ import (
     promptsvc "github.com/hafidluqman50/keplerai-backend/src/service/prompt"
     scriptsvc "github.com/hafidluqman50/keplerai-backend/src/service/script"
     uploadsvc "github.com/hafidluqman50/keplerai-backend/src/service/upload"
+    websearchsvc "github.com/hafidluqman50/keplerai-backend/src/service/websearch"
+    "net/http"
+    "time"
 )
 
 type Registry struct {
@@ -25,6 +28,7 @@ type Registry struct {
     LLM *llmprofilesvc.LLMProfileService
     Script *scriptsvc.ScriptService
     Upload *uploadsvc.UploadService
+    WebSearch *websearchsvc.WebSearchService
 }
 
 type Config struct {
@@ -33,6 +37,7 @@ type Config struct {
     SecretBox *secret.Box
     AllowPrivateLLM bool
     Storage *external.ObjectStorage
+    TavilyBaseURL string
 }
 
 func NewRegistry(config Config) *Registry {
@@ -44,19 +49,35 @@ func NewRegistry(config Config) *Registry {
     }
 
     prompts := &promptsvc.PromptService{Prompts: registry.Prompt, Transactions: transactions}
+    newTavilyClient := external.NewTavilyClient
+    if config.TavilyBaseURL != "" {
+        newTavilyClient = func(apiKey string) *external.TavilyClient {
+            return external.NewTavilyClientWith(apiKey, config.TavilyBaseURL, &http.Client{Timeout: 15 * time.Second})
+        }
+    }
+
+    webSearch := &websearchsvc.WebSearchService{Keys: registry.WebSearchKey, Box: config.SecretBox, NewClient: newTavilyClient}
+    chatService := &chat.ChatService{
+        Chats: registry.Chat, Characters: registry.Character, Personas: registry.Persona, Scripts: registry.Script,
+        Prompts: prompts, Tools: webSearch, Transactions: transactions,
+    }
+
+    if config.Storage != nil {
+        chatService.Media = config.Storage
+    }
+
     llm := &llmprofilesvc.LLMProfileService{Profiles: registry.LLM, Transactions: transactions, Box: config.SecretBox, AllowPrivate: config.AllowPrivateLLM}
+    chatService.LLM = llm
     return &Registry{
         Repos: registry,
         Auth: &authsvc.AuthService{Users: registry.User, Personas: registry.Persona, Transactions: transactions, JwtConfig: config.JwtConfig},
         Character: &charactersvc.CharacterService{Characters: registry.Character, Scripts: registry.Script, Transactions: transactions},
         Persona: &personasvc.PersonaService{Personas: registry.Persona, Transactions: transactions},
-        Chat: &chat.ChatService{
-            Chats: registry.Chat, Characters: registry.Character, Personas: registry.Persona, Scripts: registry.Script,
-            LLM: llm, Prompts: prompts, Transactions: transactions,
-        },
+        Chat: chatService,
         Prompt: prompts,
         LLM: llm,
         Script: &scriptsvc.ScriptService{Scripts: registry.Script, Transactions: transactions},
         Upload: upload,
+        WebSearch: webSearch,
     }
 }

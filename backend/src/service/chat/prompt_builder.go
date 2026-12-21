@@ -4,7 +4,6 @@ package chat
 // Does not own: any I/O.
 
 import (
-    "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "regexp"
     "sort"
     "strings"
@@ -14,6 +13,24 @@ const DefaultGlobalPrompt = `You are {{char}} in an ongoing collaborative story 
 Stay in character and write only {{char}}'s actions, thoughts and dialogue. Never speak or act for {{user}}.
 Write actions and narration in *italics* and dialogue in plain text.
 Reply in the same language {{user}} writes in.`
+
+const ToolsGuidance = `You can use tools while you stay in character: web_search looks up current real-world information and read_page reads one web page.
+Use them when {{user}} asks for real facts, figures, news, prices or anything that may have changed. You may say in character that you are checking first.
+State real-world numbers and facts only from tool results and say where they came from. If a search finds nothing useful, say so instead of guessing.
+If the request is unclear (which company, which period, which place), ask {{user}} one short question before searching.
+Facts invented inside the story need no tools.`
+
+const (
+    ImageTokens = 1024
+    recentImageMessages = 3
+    ImagePlaceholder = "[image]"
+)
+
+type PromptMessage struct {
+    Role string `json:"role"`
+    Content string `json:"content"`
+    Images []string `json:"images,omitempty"`
+}
 
 // Tier: per-process, read-only.
 var replyLengthHint = map[string]string{
@@ -44,6 +61,7 @@ type ScriptReport struct {
 type HistoryMessage struct {
     Role string
     Content string
+    Images []string
 }
 
 type PromptInput struct {
@@ -67,6 +85,7 @@ type PromptInput struct {
     LoreScanMessages int
     Scripts []ScriptReport
     Continue bool
+    ToolsOffered bool
 }
 
 const ContinueInstruction = "Your previous reply was cut off. Continue it exactly where it stopped, in the same language and style. Do not repeat what is already written and do not start over."
@@ -80,7 +99,7 @@ const DefaultPromptTitle = "Kepler default"
 
 type BuiltPrompt struct {
     PromptTitle string `json:"prompt_title"`
-    Messages []external.Message `json:"messages"`
+    Messages []PromptMessage `json:"messages"`
     Sections []PromptSection `json:"sections"`
     TotalTokens int `json:"total_tokens"`
     DroppedMessages int `json:"dropped_messages"`
@@ -236,6 +255,10 @@ func Build(input PromptInput) BuiltPrompt {
         {"example_dialogue", "Example dialogue (style reference, not part of the story)", examples},
     }
 
+    if input.ToolsOffered {
+        parts = append(parts, struct{ name, title, body string }{"tools", "Tools", ToolsGuidance})
+    }
+
     var sys strings.Builder
     var sections []PromptSection
     for _, block := range parts {
@@ -254,7 +277,7 @@ func Build(input PromptInput) BuiltPrompt {
         sections = append(sections, PromptSection{Name: block.name, Tokens: EstimateTokens(sys.String()[before:])})
     }
 
-    system := external.Message{Role: "system", Content: sys.String()}
+    system := PromptMessage{Role: "system", Content: sys.String()}
 
     note := strings.TrimSpace(fill(input.AuthorNote, char, user))
     if hint, ok := replyLengthHint[input.ReplyLength]; ok {
@@ -265,9 +288,22 @@ func Build(input PromptInput) BuiltPrompt {
         note += hint
     }
 
-    history := make([]external.Message, len(input.History))
-    for historyIndex, message := range input.History {
-        history[historyIndex] = external.Message{Role: message.Role, Content: fill(message.Content, char, user)}
+    history := make([]PromptMessage, len(input.History))
+    imageMessages := 0
+    for historyIndex := len(input.History) - 1; historyIndex >= 0; historyIndex-- {
+        message := input.History[historyIndex]
+        history[historyIndex] = PromptMessage{Role: message.Role, Content: fill(message.Content, char, user)}
+        if len(message.Images) == 0 {
+            continue
+        }
+
+        if imageMessages < recentImageMessages {
+            history[historyIndex].Images = message.Images
+            imageMessages++
+            continue
+        }
+
+        history[historyIndex].Content = strings.TrimSpace(strings.Repeat(ImagePlaceholder+" ", len(message.Images)) + history[historyIndex].Content)
     }
 
     budget := input.ContextTokens - input.MaxReplyTokens
@@ -279,7 +315,7 @@ func Build(input PromptInput) BuiltPrompt {
     used := fixed
     keepFrom := len(history)
     for historyIndex := len(history) - 1; historyIndex >= 0; historyIndex-- {
-        tokens := EstimateTokens(history[historyIndex].Content)
+        tokens := EstimateTokens(history[historyIndex].Content) + ImageTokens*len(history[historyIndex].Images)
         if used+tokens > budget && historyIndex != len(history)-1 {
             break
         }
@@ -290,7 +326,7 @@ func Build(input PromptInput) BuiltPrompt {
 
     kept := history[keepFrom:]
 
-    msgs := []external.Message{system}
+    messages := []PromptMessage{system}
     depth := input.AuthorNoteDepth
     if depth < 0 {
         depth = 0
@@ -303,18 +339,18 @@ func Build(input PromptInput) BuiltPrompt {
 
     for keptIndex, message := range kept {
         if note != "" && keptIndex == insertAt {
-            msgs = append(msgs, external.Message{Role: "system", Content: note})
+            messages = append(messages, PromptMessage{Role: "system", Content: note})
         }
 
-        msgs = append(msgs, message)
+        messages = append(messages, message)
     }
 
     if note != "" && insertAt >= len(kept) {
-        msgs = append(msgs, external.Message{Role: "system", Content: note})
+        messages = append(messages, PromptMessage{Role: "system", Content: note})
     }
 
     if input.Continue {
-        msgs = append(msgs, external.Message{Role: "system", Content: ContinueInstruction})
+        messages = append(messages, PromptMessage{Role: "system", Content: ContinueInstruction})
         sections = append(sections, PromptSection{Name: "continue", Tokens: EstimateTokens(ContinueInstruction)})
     }
 
@@ -326,7 +362,7 @@ func Build(input PromptInput) BuiltPrompt {
 
     return BuiltPrompt{
         PromptTitle: promptTitle,
-        Messages: msgs,
+        Messages: messages,
         Sections: sections,
         TotalTokens: used,
         DroppedMessages: keepFrom,

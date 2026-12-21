@@ -25,7 +25,7 @@ const (
 )
 
 // Tier: per-process, read-only.
-var Kinds = map[string]bool{"avatar": true, "cover": true, "persona": true, "script": true}
+var Kinds = map[string]bool{"avatar": true, "cover": true, "persona": true, "script": true, "chat": true}
 
 type Store interface {
     Put(ctx context.Context, key, contentType string, body []byte) (string, error)
@@ -71,12 +71,12 @@ func (service *UploadService) Image(ctx context.Context, userID int64, kind stri
         return Result{}, &apperr.AppError{Message: "upload: only PNG, JPEG, WebP or GIF images are allowed", StatusCode: http.StatusBadRequest}
     }
 
-    width, headers, err := dimensions(contentType, payload)
+    width, height, err := dimensions(contentType, payload)
     if err != nil {
         return Result{}, &apperr.AppError{Message: "upload: the file is not a readable image", StatusCode: http.StatusBadRequest}
     }
 
-    if width <= 0 || headers <= 0 || width > maxDimension || headers > maxDimension {
+    if width <= 0 || height <= 0 || width > maxDimension || height > maxDimension {
         return Result{}, &apperr.AppError{Message: "upload: image must be at most 4096 × 4096 pixels", StatusCode: http.StatusBadRequest}
     }
 
@@ -86,7 +86,7 @@ func (service *UploadService) Image(ctx context.Context, userID int64, kind stri
         return Result{}, err
     }
 
-    return Result{URL: url, Key: key, Width: width, Height: headers, Bytes: len(payload)}, nil
+    return Result{URL: url, Key: key, Width: width, Height: height, Bytes: len(payload)}, nil
 }
 
 func dimensions(contentType string, payload []byte) (int, int, error) {

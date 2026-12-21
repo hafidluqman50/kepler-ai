@@ -4,7 +4,6 @@ package external
 // Does not own: building the prompt (service/chat/prompt_builder.go).
 
 import (
-    "bufio"
     "bytes"
     "context"
     "encoding/json"
@@ -98,17 +97,6 @@ type Params struct {
     Reasoning string
 }
 
-type Delta struct {
-    Text string
-    Reasoning string
-}
-
-type StreamResult struct {
-    Text string
-    Reasoning string
-    Truncated bool
-}
-
 type openRouterReasoning struct {
     Effort string `json:"effort"`
 }
@@ -131,9 +119,9 @@ func (client *LLMClient) isOpenRouter() bool {
     return strings.Contains(strings.ToLower(client.config.BaseURL), "openrouter.ai")
 }
 
-func (client *LLMClient) newRequest(ctx context.Context, msgs []Message, params Params, stream bool) (*http.Request, error) {
+func (client *LLMClient) newRequest(ctx context.Context, messages []Message, params Params, stream bool) (*http.Request, error) {
     body := completionRequest{
-        Model: client.config.Model, Messages: msgs, Stream: stream,
+        Model: client.config.Model, Messages: messages, Stream: stream,
         Temperature: params.Temperature, MaxTokens: params.MaxTokens, TopP: params.TopP,
         TopK: params.TopK, FrequencyPenalty: params.FrequencyPenalty,
     }
@@ -170,158 +158,8 @@ func (client *LLMClient) newRequest(ctx context.Context, msgs []Message, params 
     return request, nil
 }
 
-func (client *LLMClient) Stream(ctx context.Context, msgs []Message, params Params, onDelta func(Delta) error) (StreamResult, error) {
-    var result StreamResult
-    request, err := client.newRequest(ctx, msgs, params, true)
-    if err != nil {
-        return result, err
-    }
-
-    response, err := client.httpClient.Do(request)
-    if err != nil {
-        return result, fmt.Errorf("llm request: %w", err)
-    }
-
-    defer response.Body.Close()
-    if response.StatusCode >= 300 {
-        return result, upstreamError(response)
-    }
-
-    var text, thought strings.Builder
-    split := thinkSplitter{}
-    scanner := bufio.NewScanner(response.Body)
-    scanner.Buffer(make([]byte, 64*1024), 1024*1024)
-    for scanner.Scan() {
-        line := strings.TrimSpace(scanner.Text())
-        if !strings.HasPrefix(line, "data:") {
-            continue
-        }
-
-        payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-        if payload == "[DONE]" {
-            break
-        }
-
-        var chunk struct {
-            Choices []struct {
-                Delta struct {
-                    Content string `json:"content"`
-                    ReasoningContent string `json:"reasoning_content"`
-                    Reasoning string `json:"reasoning"`
-                } `json:"delta"`
-                FinishReason string `json:"finish_reason"`
-            } `json:"choices"`
-        }
-
-        if err := json.Unmarshal([]byte(payload), &chunk); err != nil || len(chunk.Choices) == 0 {
-            continue
-        }
-
-        choice := chunk.Choices[0]
-        if choice.FinishReason == "length" {
-            result.Truncated = true
-        }
-
-        delta := split.feed(choice.Delta.Content)
-        delta.Reasoning = choice.Delta.ReasoningContent + choice.Delta.Reasoning + delta.Reasoning
-        if delta.Text == "" && delta.Reasoning == "" {
-            continue
-        }
-
-        text.WriteString(delta.Text)
-        thought.WriteString(delta.Reasoning)
-        if err := onDelta(delta); err != nil {
-            result.Text, result.Reasoning = text.String(), thought.String()
-            return result, err
-        }
-    }
-
-    if rest := split.flush(); rest.Text != "" || rest.Reasoning != "" {
-        text.WriteString(rest.Text)
-        thought.WriteString(rest.Reasoning)
-        _ = onDelta(rest)
-    }
-
-    result.Text, result.Reasoning = text.String(), thought.String()
-    if err := scanner.Err(); err != nil {
-        return result, fmt.Errorf("read stream: %w", err)
-    }
-
-    return result, nil
-}
-
-// Tier: per-request.
-type thinkSplitter struct {
-    pending string
-    state int
-}
-
-const (
-    thinkOpen = "<think>"
-    thinkClose = "</think>"
-)
-
-func (splitter *thinkSplitter) feed(text string) Delta {
-    if splitter.state == 2 {
-        return Delta{Text: text}
-    }
-
-    splitter.pending += text
-    var delta Delta
-    for {
-        switch splitter.state {
-        case 0:
-            trimmed := strings.TrimLeft(splitter.pending, " \t\r\n")
-            if trimmed == "" || strings.HasPrefix(thinkOpen, trimmed) {
-                return delta
-            }
-
-            if strings.HasPrefix(trimmed, thinkOpen) {
-                splitter.pending, splitter.state = trimmed[len(thinkOpen):], 1
-                continue
-            }
-
-            delta.Text, splitter.pending, splitter.state = splitter.pending, "", 2
-            return delta
-        case 1:
-            if index := strings.Index(splitter.pending, thinkClose); index >= 0 {
-                delta.Reasoning += splitter.pending[:index]
-                delta.Text = strings.TrimLeft(splitter.pending[index+len(thinkClose):], " \t\r\n")
-                splitter.pending, splitter.state = "", 2
-                return delta
-            }
-
-            keep := 0
-            for overlap := len(thinkClose) - 1; overlap > 0; overlap-- {
-                if strings.HasSuffix(splitter.pending, thinkClose[:overlap]) {
-                    keep = overlap
-                    break
-                }
-            }
-
-            delta.Reasoning += splitter.pending[:len(splitter.pending)-keep]
-            splitter.pending = splitter.pending[len(splitter.pending)-keep:]
-            return delta
-        default:
-            return delta
-        }
-    }
-}
-
-func (splitter *thinkSplitter) flush() Delta {
-    defer func() { splitter.pending = "" }()
-    switch splitter.state {
-    case 1:
-        return Delta{Reasoning: splitter.pending}
-    case 0:
-        return Delta{Text: splitter.pending}
-    }
-
-    return Delta{}
-}
-
-func (client *LLMClient) Complete(ctx context.Context, msgs []Message, params Params) (string, error) {
-    request, err := client.newRequest(ctx, msgs, params, false)
+func (client *LLMClient) Complete(ctx context.Context, messages []Message, params Params) (string, error) {
+    request, err := client.newRequest(ctx, messages, params, false)
     if err != nil {
         return "", err
     }

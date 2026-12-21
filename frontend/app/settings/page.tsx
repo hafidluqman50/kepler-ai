@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { PromptsPanel } from '@/components/settings/PromptsPanel';
+import { WebSearchPanel } from '@/components/settings/WebSearchPanel';
 import { api, ApiError } from '@/http/client';
 import type { LLMProbe, LLMProfile, LLMProfileInput } from '@/http/types';
 
@@ -76,10 +77,11 @@ const host = (address: string) => {
 
 type Note = { tone: 'ok' | 'error' | 'info'; text: string } | null;
 
-type Tab = 'proxy' | 'prompts';
+type Tab = 'proxy' | 'prompts' | 'tools';
 
 const tabFromURL = (): Tab => {
-    return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'prompts' ? 'prompts' : 'proxy';
+    const value = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+    return value === 'prompts' || value === 'tools' ? value : 'proxy';
 };
 const noSubscribe = () => () => {};
 
@@ -95,7 +97,7 @@ export default function SettingsPage() {
     const tab = picked ?? urlTab;
     function pickTab(nextTab: Tab) {
         setPicked(nextTab);
-        history.replaceState(null, '', nextTab === 'prompts' ? '/settings?tab=prompts' : '/settings');
+        history.replaceState(null, '', nextTab === 'proxy' ? '/settings' : `/settings?tab=${nextTab}`);
     }
 
     function load(selectId?: number) {
@@ -220,6 +222,7 @@ export default function SettingsPage() {
                     [
                         ['proxy', 'Proxy'],
                         ['prompts', 'Prompts'],
+                        ['tools', 'Tools'],
                     ] as const
                 ).map(([value, label]) => (
                     <button key={value} role="tab" aria-selected={tab === value} onClick={() => pickTab(value)} className={tabStyle({ active: tab === value })}>
@@ -230,6 +233,8 @@ export default function SettingsPage() {
 
             {tab === 'prompts' ? (
                 <PromptsPanel />
+            ) : tab === 'tools' ? (
+                <WebSearchPanel />
             ) : (
                 <>
                     <section className="flex flex-col gap-2">

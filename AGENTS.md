@@ -89,7 +89,7 @@ Advanced scripts are user-written JavaScript that runs on the server for every r
   - `service/<area>/` owns business rules and returns `service/apperr` errors.
   - `repository/` owns GORM queries. **Only repositories touch `*gorm.DB`.**
   - `service/external/` owns clients for outside services (LLM, safe HTTP).
-- All JSON responses are `{ status_code, message, data }`. Chat replies stream as SSE (`delta`, `done`, `error` with `code`).
+- All JSON responses are `{ status_code, message, data }`. Chat replies stream as SSE (`reasoning`, `delta`, `tool`, `done`, `error` with `code`). One reply is an Eino `compose.Graph` (`service/chat/reply_graph.go`): one LLM is the agent; tools run in Go, never in the script sandbox.
 
 ### 7.2 Frontend (`frontend/`)
 - Next.js 16 (App Router, cacheComponents) + Tailwind 4 + shadcn/ui.

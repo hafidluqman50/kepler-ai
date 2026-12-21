@@ -1,6 +1,6 @@
-export type UploadKind = 'avatar' | 'cover' | 'persona' | 'script';
+export type UploadKind = 'avatar' | 'cover' | 'persona' | 'script' | 'chat';
 
-const maxSide: Record<UploadKind, number> = { avatar: 1280, cover: 1920, persona: 768, script: 768 };
+const maxSide: Record<UploadKind, number> = { avatar: 1280, cover: 1920, persona: 768, script: 768, chat: 1568 };
 
 const prepareImage = async (file: Blob, kind: UploadKind): Promise<Blob> => {
     if (file.type === 'image/gif') return file;

@@ -3,7 +3,20 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ChevronLeft, ChevronRight, Copy, Lightbulb, RotateCcw, SlidersHorizontal, Square, StepForward } from 'lucide-react';
+import {
+    ArrowUp,
+    ChevronLeft,
+    ChevronRight,
+    Copy,
+    Globe,
+    Lightbulb,
+    Loader2,
+    Paperclip,
+    RotateCcw,
+    SlidersHorizontal,
+    Square,
+    StepForward,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/character/CharacterArt';
 import { Markdown } from '@/components/character/Markdown';
@@ -11,14 +24,21 @@ import { fillNames } from '@/lib/utils';
 import { ChatSettingsSheet } from '@/components/chat/ChatSettingsSheet';
 import { TypingDots } from '@/components/chat/TypingDots';
 import { Thinking } from '@/components/chat/Thinking';
+import { ToolActivity } from '@/components/chat/ToolActivity';
+import { ImageAttachments } from '@/components/chat/ImageAttachments';
+import { prepareImage } from '@/lib/image';
 
 import { api, ApiError } from '@/http/client';
-import type { Character, Chat, ChatMessage, MemoryEntry, Persona, ReplyLength } from '@/http/types';
+import type { Character, Chat, ChatMessage, MemoryEntry, Persona, ReplyLength, ToolActivity as ToolActivityData } from '@/http/types';
 import { cva } from 'class-variance-authority';
 
 const thinkToggleStyle = cva('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm', {
     variants: { active: { true: 'bg-tag-green text-accent-green', false: 'text-ink-muted hover:bg-surface-raised' } },
 });
+
+const maxImages = 4;
+
+type PickedImage = { file: File; preview: string };
 
 const lengths: { value: ReplyLength; label: string }[] = [
     { value: 'short', label: 'Short' },
@@ -45,6 +65,12 @@ const ChatRoom = () => {
     const [error, setError] = useState<string | null>(null);
     const [needsLLM, setNeedsLLM] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
+    const [picked, setPicked] = useState<PickedImage[]>([]);
+    const [uploading, setUploading] = useState(false);
+    const [liveTools, setLiveTools] = useState<ToolActivityData[]>([]);
+    const [hasSearchKey, setHasSearchKey] = useState(false);
+    const fileInput = useRef<HTMLInputElement>(null);
+    const pickedRef = useRef<PickedImage[]>([]);
 
     useEffect(() => {
         api.chat(chatId)
@@ -63,27 +89,48 @@ const ChatRoom = () => {
     }, [chatId, router]);
 
     useEffect(() => {
+        api.webSearch()
+            .then((status) => setHasSearchKey(status.has_key))
+            .catch(() => setHasSearchKey(false));
+    }, []);
+
+    useEffect(() => {
+        pickedRef.current = picked;
+    }, [picked]);
+
+    useEffect(() => {
+        return () => pickedRef.current.forEach((image) => URL.revokeObjectURL(image.preview));
+    }, []);
+
+    useEffect(() => {
         list.current?.scrollTo({ top: list.current.scrollHeight });
-    }, [messages, streaming]);
+    }, [messages, streaming, liveTools]);
 
     const persona = personas.find((candidate) => candidate.id === chat?.persona_id);
 
-    async function run(kind: 'send' | 'regenerate' | 'continue', content = '') {
+    async function run(kind: 'send' | 'regenerate' | 'continue', content = '', images: string[] = []) {
         setError(null);
         setNeedsLLM(false);
         setStreaming('');
         setThinking('');
+        setLiveTools([]);
         setMode(kind);
         const ctrl = new AbortController();
         abort.current = ctrl;
-        if (kind === 'send' && content) {
-            setMessages((current) => [...current, { id: -Date.now(), role: 'user', content, created_at: new Date().toISOString() }]);
+        if (kind === 'send' && (content || images.length > 0)) {
+            setMessages((current) => [...current, { id: -Date.now(), role: 'user', content, images, created_at: new Date().toISOString() }]);
         }
 
         const replaceLast = kind !== 'send';
         const handlers = {
             onDelta: (text: string) => setStreaming((textItem) => (textItem ?? '') + text),
             onReasoning: (text: string) => setThinking((textItem) => textItem + text),
+            onTool: (activity: ToolActivityData) =>
+                setLiveTools((current) =>
+                    current.some((item) => item.id === activity.id)
+                        ? current.map((item) => (item.id === activity.id ? activity : item))
+                        : [...current, activity],
+                ),
             onDone: (message: ChatMessage) =>
                 setMessages((current) => {
                     const last = current[current.length - 1];
@@ -97,7 +144,7 @@ const ChatRoom = () => {
         };
 
         try {
-            if (kind === 'send') await api.sendMessage(chatId, content, handlers, ctrl.signal);
+            if (kind === 'send') await api.sendMessage(chatId, content, images, handlers, ctrl.signal);
             else if (kind === 'regenerate') await api.regenerate(chatId, handlers, ctrl.signal);
             else await api.continueReply(chatId, handlers, ctrl.signal);
         } catch (failure) {
@@ -105,6 +152,7 @@ const ChatRoom = () => {
         } finally {
             setStreaming(null);
             setThinking('');
+            setLiveTools([]);
             setMode(null);
             abort.current = null;
         }
@@ -130,12 +178,51 @@ const ChatRoom = () => {
         }
     }
 
-    function submit(event?: React.FormEvent) {
+    function pick(files: FileList | null) {
+        if (!files) return;
+        const room = maxImages - picked.length;
+        const chosen = Array.from(files)
+            .filter((file) => file.type.startsWith('image/'))
+            .slice(0, room)
+            .map((file) => ({ file, preview: URL.createObjectURL(file) }));
+        if (files.length > room) setError(`You can attach up to ${maxImages} images.`);
+        setPicked((current) => [...current, ...chosen]);
+        if (fileInput.current) fileInput.current.value = '';
+    }
+
+    function unpick(index: number) {
+        setPicked((current) => {
+            URL.revokeObjectURL(current[index].preview);
+            return current.filter((_, position) => position !== index);
+        });
+    }
+
+    async function submit(event?: React.FormEvent) {
         event?.preventDefault();
         const text = draft.trim();
-        if (!text || streaming !== null) return;
+        if ((!text && picked.length === 0) || streaming !== null || uploading) return;
+        let urls: string[] = [];
+        if (picked.length > 0) {
+            setUploading(true);
+            setError(null);
+            try {
+                for (const image of picked) {
+                    const prepared = await prepareImage(image.file, 'chat');
+                    urls = [...urls, (await api.uploadImage(prepared, 'chat')).url];
+                }
+            } catch (failure) {
+                setError(`Could not upload the image: ${(failure as Error).message}`);
+                return;
+            } finally {
+                setUploading(false);
+            }
+
+            picked.forEach((image) => URL.revokeObjectURL(image.preview));
+            setPicked([]);
+        }
+
         setDraft('');
-        run('send', text);
+        run('send', text, urls);
     }
 
     async function patch(changes: Partial<Chat>) {
@@ -151,6 +238,7 @@ const ChatRoom = () => {
         lengths.findIndex((option) => option.value === chat?.reply_length),
     );
     const thinkOn = !!chat && chat.reasoning !== 'off';
+    const webOn = !!chat?.web_tools && hasSearchKey;
     const busy = streaming !== null;
 
     return (
@@ -182,8 +270,13 @@ const ChatRoom = () => {
                     const newest = index === messages.length - 1;
                     if (message.role === 'user') {
                         return (
-                            <div key={message.id} className="max-w-[85%] self-end rounded-[20px] bg-surface px-4 py-3 [&_p]:text-ink">
-                                <Markdown>{message.content}</Markdown>
+                            <div key={message.id} className="flex max-w-[85%] flex-col items-end gap-2 self-end">
+                                <ImageAttachments images={message.images ?? []} />
+                                {message.content && (
+                                    <div className="rounded-[20px] bg-surface px-4 py-3 [&_p]:text-ink">
+                                        <Markdown>{message.content}</Markdown>
+                                    </div>
+                                )}
                             </div>
                         );
                     }
@@ -201,6 +294,10 @@ const ChatRoom = () => {
                                     live={live && !streaming}
                                 />
                             )}
+                            {(message.tools ?? []).map((activity) => (
+                                <ToolActivity key={activity.id} activity={activity} characterName={name} />
+                            ))}
+                            {live && liveTools.map((activity) => <ToolActivity key={`live-${activity.id}`} activity={activity} characterName={name} />)}
                             <Markdown>{show(live ? joinLive(message.content, streaming ?? '') : message.content)}</Markdown>
                             {live && !streaming && !thinking && <TypingDots />}
                             {newest && !busy && (
@@ -254,8 +351,11 @@ const ChatRoom = () => {
                 {busy && mode !== 'continue' && (
                     <div className="flex flex-col gap-2">
                         <span className="text-xs font-medium text-ink-muted">{name}</span>
-                        {thinking && <Thinking text={thinking} live={!streaming} />}
-                        {streaming ? <Markdown>{show(streaming)}</Markdown> : !thinking && <TypingDots />}
+                        {thinking && <Thinking text={thinking} live={!streaming && liveTools.length === 0} />}
+                        {liveTools.map((activity) => (
+                            <ToolActivity key={activity.id} activity={activity} characterName={name} />
+                        ))}
+                        {streaming ? <Markdown>{show(streaming)}</Markdown> : !thinking && liveTools.length === 0 && <TypingDots />}
                     </div>
                 )}
                 {needsLLM && (
@@ -275,6 +375,11 @@ const ChatRoom = () => {
 
             <form onSubmit={submit} className="shrink-0 border-t border-hairline-soft p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <div className="flex flex-col gap-2 rounded-[20px] border border-hairline-soft bg-surface-control p-2">
+                    {picked.length > 0 && (
+                        <div className="px-1 pt-1">
+                            <ImageAttachments images={picked.map((image) => image.preview)} onRemove={uploading ? undefined : unpick} size="composer" />
+                        </div>
+                    )}
                     <label className="sr-only" htmlFor="composer">
                         Message to {name}
                     </label>
@@ -316,6 +421,25 @@ const ChatRoom = () => {
                         >
                             <Lightbulb className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Think</span>
                         </button>
+                        {hasSearchKey ? (
+                            <button
+                                type="button"
+                                onClick={() => patch({ web_tools: !webOn })}
+                                aria-pressed={webOn}
+                                title="Let the character search the web and read pages while it answers."
+                                className={thinkToggleStyle({ active: webOn })}
+                            >
+                                <Globe className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Web</span>
+                            </button>
+                        ) : (
+                            <Link
+                                href="/settings?tab=tools"
+                                title="Add a Tavily API key in Settings → Tools to turn on web search."
+                                className={thinkToggleStyle({ active: false })}
+                            >
+                                <Globe className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Web</span>
+                            </Link>
+                        )}
                         <button
                             type="button"
                             onClick={() => patch({ reply_length: lengths[(lengthIdx + 1) % 3].value })}
@@ -325,13 +449,38 @@ const ChatRoom = () => {
                             {lengths[lengthIdx].label}
                         </button>
                         <span className="min-w-0 flex-1" />
+                        <input
+                            ref={fileInput}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            multiple
+                            hidden
+                            onChange={(event) => pick(event.target.files)}
+                        />
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="shrink-0"
+                            aria-label="Attach images"
+                            disabled={busy || uploading || picked.length >= maxImages}
+                            onClick={() => fileInput.current?.click()}
+                        >
+                            <Paperclip />
+                        </Button>
                         {streaming !== null ? (
                             <Button type="button" size="icon" variant="secondary" className="shrink-0" aria-label="Stop" onClick={() => abort.current?.abort()}>
                                 <Square />
                             </Button>
                         ) : (
-                            <Button type="submit" size="icon" className="shrink-0" aria-label="Send" disabled={!draft.trim()}>
-                                <ArrowUp />
+                            <Button
+                                type="submit"
+                                size="icon"
+                                className="shrink-0"
+                                aria-label="Send"
+                                disabled={uploading || (!draft.trim() && picked.length === 0)}
+                            >
+                                {uploading ? <Loader2 className="animate-spin" /> : <ArrowUp />}
                             </Button>
                         )}
                     </div>

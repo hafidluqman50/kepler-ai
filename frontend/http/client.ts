@@ -20,7 +20,9 @@ import type {
     Prompt,
     PromptInput,
     Session,
+    ToolActivity,
     User,
+    WebSearchStatus,
 } from './types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080';
@@ -99,6 +101,7 @@ const query = (params: Record<string, string | number | undefined>) => {
 export type StreamHandlers = {
     onDelta: (text: string) => void;
     onReasoning?: (text: string) => void;
+    onTool?: (activity: ToolActivity) => void;
     onDone?: (message: ChatMessage) => void;
     onError?: (message: string, code: string) => void;
 };
@@ -139,6 +142,7 @@ const stream = async (path: string, body: unknown, handlers: StreamHandlers, sig
             const parsed = JSON.parse(payload);
             if (event === 'delta') handlers.onDelta(parsed.text);
             else if (event === 'reasoning') handlers.onReasoning?.(parsed.text);
+            else if (event === 'tool') handlers.onTool?.(parsed);
             else if (event === 'done') handlers.onDone?.(parsed.message);
             else if (event === 'error') handlers.onError?.(parsed.message, parsed.code ?? '');
         }
@@ -199,8 +203,13 @@ const api = {
     updateChatSettings: (id: string, patch: Partial<Chat>) => request<Chat>('PATCH', `/chats/${id}/settings`, patch),
     saveMemory: (id: string, summary: string, facts: string[]) => request<null>('PUT', `/chats/${id}/memory`, { summary, facts }),
     promptPreview: (id: string) => request<PromptPreview>('GET', `/chats/${id}/prompt-preview`),
-    sendMessage: (id: string, content: string, handlers: StreamHandlers, signal?: AbortSignal) =>
-        stream(`/chats/${id}/messages`, { content }, handlers, signal),
+    sendMessage: (id: string, content: string, images: string[], handlers: StreamHandlers, signal?: AbortSignal) =>
+        stream(`/chats/${id}/messages`, { content, images }, handlers, signal),
+
+    webSearch: () => request<WebSearchStatus>('GET', '/settings/web-search'),
+    saveWebSearchKey: (apiKey: string) => request<WebSearchStatus>('PUT', '/settings/web-search', { api_key: apiKey }),
+    removeWebSearchKey: () => request<null>('DELETE', '/settings/web-search'),
+    testWebSearch: (apiKey?: string) => request<null>('POST', '/settings/web-search/test', { api_key: apiKey ?? '' }),
     regenerate: (id: string, handlers: StreamHandlers, signal?: AbortSignal) => stream(`/chats/${id}/regenerate`, {}, handlers, signal),
 };
 
