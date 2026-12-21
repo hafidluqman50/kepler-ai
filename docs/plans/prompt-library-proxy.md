@@ -2,14 +2,15 @@
 
 | | |
 |---|---|
-| **Version** | 1.0 |
-| **Status** | In progress |
+| **Version** | 1.1 |
+| **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-21 |
 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-21 | Initial plan: named prompts per user with one active (migration 007), prompt title in the preview, proxy (LLM profile) and prompt pickers in chat settings |
+| 1.1 | 2026-12-21 | Header: status Done. Migration 007 applied on a Neon branch, then on main (one profile prompt copied as “CommandCode prompt”, active); local browser run passed at 390 px |
 
 ## Problem Statement
 
