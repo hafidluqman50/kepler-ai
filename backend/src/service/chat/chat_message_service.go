@@ -5,11 +5,9 @@ package chat
 
 import (
     "context"
-    "fmt"
     "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
-    "log/slog"
     "net/http"
     "strings"
     "unicode/utf8"
@@ -21,7 +19,7 @@ type ChatMessageService struct {
     Chats *ChatService
     Messages *repository.ChatRepository
     Storage *ChatStorageService
-    Media MediaSource
+    Images *ChatImageService
     Transactions *repository.Transactions
 }
 
@@ -100,7 +98,7 @@ func (service *ChatMessageService) Delete(ctx context.Context, userID int64, cha
         return ChatDetail{}, err
     }
 
-    service.deleteImages(context.WithoutCancel(ctx), userID, deleted)
+    service.Images.DeleteUnused(context.WithoutCancel(ctx), userID, deleted)
     return service.Chats.Get(ctx, userID, chatID)
 }
 
@@ -167,34 +165,6 @@ func messagesToDelete(messages []model.ChatMessage, messageID int64, following b
     }
 
     return nil
-}
-
-func (service *ChatMessageService) deleteImages(ctx context.Context, userID int64, messages []model.ChatMessage) {
-    if service.Media == nil {
-        return
-    }
-
-    ownUploads := service.Media.PublicURL(fmt.Sprintf("u/%d/chat/", userID))
-    for _, message := range messages {
-        for _, imageURL := range message.Images {
-            if !strings.HasPrefix(imageURL, ownUploads) {
-                continue
-            }
-
-            used, err := service.Messages.ImageInUse(ctx, userID, imageURL)
-            if err != nil {
-                slog.WarnContext(ctx, "chat: image use check failed", "chat_id", message.ChatID, "message_id", message.ID, "image_url", imageURL, "error", err)
-            }
-
-            if err != nil || used {
-                continue
-            }
-
-            if err := service.Media.Delete(ctx, imageURL); err != nil {
-                slog.WarnContext(ctx, "chat: image delete failed", "chat_id", message.ChatID, "message_id", message.ID, "image_url", imageURL, "error", err)
-            }
-        }
-    }
 }
 
 func forgetChapters(chat *model.Chat, entries []model.MemoryEntry, fromID int64) []int64 {

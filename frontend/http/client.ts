@@ -205,6 +205,7 @@ const api = {
     continueReply: (id: string, handlers: StreamHandlers, signal?: AbortSignal) => stream(`/chats/${id}/continue`, {}, handlers, signal),
     startChat: (characterId: string, greetingIndex = 0, personaId?: number) =>
         request<Chat>('POST', '/chats', { character_id: characterId, greeting_index: greetingIndex, persona_id: personaId }),
+    deleteChat: (id: string) => request<null>('DELETE', `/chats/${id}`),
     stopReply: (id: string, turn: StoppedTurn) => request<ChatDetail>('POST', `/chats/${id}/stop`, turn),
     forkChat: (id: string, messageId: number) => request<Chat>('POST', `/chats/${id}/fork`, { message_id: messageId }),
     chat: (id: string) => request<ChatDetail>('GET', `/chats/${id}`),

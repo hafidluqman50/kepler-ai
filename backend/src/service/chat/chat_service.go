@@ -20,6 +20,7 @@ type ChatService struct {
     Personas *repository.PersonaRepository
     Storage *ChatStorageService
     Memory *ChatMemoryService
+    Images *ChatImageService
     Transactions *repository.Transactions
 }
 
@@ -96,6 +97,29 @@ func (service *ChatService) ChattedCharacters(ctx context.Context, userID int64,
     }
 
     return service.Chats.CharacterGroups(ctx, userID, query, sort)
+}
+
+func (service *ChatService) Delete(ctx context.Context, userID int64, chatID string) error {
+    if _, err := service.Storage.Owned(ctx, userID, chatID); err != nil {
+        return err
+    }
+
+    messages, err := service.Chats.Messages(ctx, chatID)
+    if err != nil {
+        return err
+    }
+
+    deleted, err := service.Chats.DeleteOwned(ctx, userID, chatID)
+    if err != nil {
+        return fmt.Errorf("chat: delete chat: %w", err)
+    }
+
+    if !deleted {
+        return &core.AppError{Message: "chat: not found", StatusCode: http.StatusNotFound}
+    }
+
+    service.Images.DeleteUnused(context.WithoutCancel(ctx), userID, messages)
+    return nil
 }
 
 type ChatDetail struct {

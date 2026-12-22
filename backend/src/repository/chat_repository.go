@@ -220,6 +220,11 @@ func (repository *ChatRepository) FindOwned(ctx context.Context, userID int64, i
     return chat, ok, err
 }
 
+func (repository *ChatRepository) DeleteOwned(ctx context.Context, userID int64, id string) (bool, error) {
+    result := repository.DB.WithContext(ctx).Where("user_id = ? AND id = ?", userID, id).Delete(&model.Chat{})
+    return result.RowsAffected == 1, result.Error
+}
+
 func (repository *ChatRepository) Update(ctx context.Context, chat *model.Chat) error {
     return repository.DB.WithContext(ctx).Omit("compacted_until", "memory_usage", "memory_summary", "nudged_for", "read_until").Save(chat).Error
 }

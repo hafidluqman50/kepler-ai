@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Brain, List, Loader2, Menu, MessageSquarePlus, SlidersHorizontal } from 'lucide-react';
+import { Brain, List, Loader2, Menu, MessageSquarePlus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { cva } from 'class-variance-authority';
 import { Button } from '@/components/ui/button';
 
@@ -12,10 +12,12 @@ interface ChatMenuProps {
     onMemory: () => void;
     onNewChat: () => void;
     onAllChats: () => void;
+    onDelete: () => void;
+    busy: boolean;
     starting: boolean;
 }
 
-const ChatMenu = ({ onSettings, onMemory, onNewChat, onAllChats, starting }: ChatMenuProps) => {
+const ChatMenu = ({ onSettings, onMemory, onNewChat, onAllChats, onDelete, busy, starting }: ChatMenuProps) => {
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
 
@@ -38,6 +40,7 @@ const ChatMenu = ({ onSettings, onMemory, onNewChat, onAllChats, starting }: Cha
         { label: 'Chat memory', icon: Brain, action: onMemory },
         { label: 'New chat', icon: starting ? Loader2 : MessageSquarePlus, action: onNewChat },
         { label: 'All chats', icon: List, action: onAllChats },
+        { label: 'Delete chat', icon: Trash2, action: onDelete },
     ];
 
     return (
@@ -55,7 +58,7 @@ const ChatMenu = ({ onSettings, onMemory, onNewChat, onAllChats, starting }: Cha
                             key={item.label}
                             role="menuitem"
                             type="button"
-                            disabled={item.label === 'New chat' && starting}
+                            disabled={(item.label === 'New chat' && starting) || (item.label === 'Delete chat' && busy)}
                             onClick={() => {
                                 setOpen(false);
                                 item.action();

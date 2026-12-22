@@ -37,6 +37,7 @@ import type { Character, Chat, ChatMessage, ChatTotals, MemoryState, Persona, Re
 import { ContextUsage } from '@/components/chat/ContextUsage';
 import { MessageEditor } from '@/components/chat/MessageEditor';
 import { ImageDropZone } from '@/components/chat/ImageDropZone';
+import { DeleteChatSheet } from '@/components/chat/DeleteChatSheet';
 import { DeleteMessageSheet } from '@/components/chat/DeleteMessageSheet';
 import { ForkSheet } from '@/components/chat/ForkSheet';
 import { cva } from 'class-variance-authority';
@@ -81,6 +82,7 @@ const ChatRoom = () => {
     const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
     const [deletingIndex, setDeletingIndex] = useState<number | null>(null);
+    const [deletingChat, setDeletingChat] = useState(false);
     const [forkingIndex, setForkingIndex] = useState<number | null>(null);
     const [chatListOpen, setChatListOpen] = useState(false);
     const [starting, setStarting] = useState(false);
@@ -439,6 +441,8 @@ const ChatRoom = () => {
                     onMemory={() => setSettingsOpen('mem')}
                     onNewChat={newChat}
                     onAllChats={() => setChatListOpen(true)}
+                    onDelete={() => setDeletingChat(true)}
+                    busy={busy}
                     starting={starting}
                 />
             </header>
@@ -610,6 +614,14 @@ const ChatRoom = () => {
                 )}
             </div>
 
+            {deletingChat && (
+                <DeleteChatSheet
+                    chatId={chatId}
+                    messageCount={messages.length}
+                    onDeleted={() => router.replace('/chats')}
+                    onClose={() => setDeletingChat(false)}
+                />
+            )}
             {forkingIndex !== null && messages[forkingIndex] && (
                 <ForkSheet messageCount={forkingIndex + 1} onFork={() => forkFrom(forkingIndex)} onClose={() => setForkingIndex(null)} />
             )}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { DeleteChatSheet } from '@/components/chat/DeleteChatSheet';
 import { ChatRow } from '@/components/chat/ChatRow';
 import { api } from '@/http/client';
 import type { ChatSummary } from '@/http/types';
@@ -17,6 +18,7 @@ interface ChatListSheetProps {
 
 const ChatListSheet = ({ characterId, characterName, currentChatId, onClose, onNewChat }: ChatListSheetProps) => {
     const [chats, setChats] = useState<ChatSummary[] | null>(null);
+    const [deleting, setDeleting] = useState<ChatSummary | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -53,11 +55,29 @@ const ChatListSheet = ({ characterId, characterName, currentChatId, onClose, onN
                         <ChatListSkeleton />
                     ) : (
                         chats?.map((chat) => (
-                            <ChatRow key={chat.id} chat={chat} characterName={characterName} current={chat.id === currentChatId} onOpen={onClose} />
+                            <ChatRow
+                                key={chat.id}
+                                chat={chat}
+                                characterName={characterName}
+                                current={chat.id === currentChatId}
+                                onOpen={onClose}
+                                onDelete={chat.id === currentChatId ? undefined : () => setDeleting(chat)}
+                            />
                         ))
                     )}
                 </div>
             </section>
+            {deleting && (
+                <DeleteChatSheet
+                    chatId={deleting.id}
+                    messageCount={deleting.message_count}
+                    onDeleted={() => {
+                        setChats((current) => current?.filter((chat) => chat.id !== deleting.id) ?? null);
+                        setDeleting(null);
+                    }}
+                    onClose={() => setDeleting(null)}
+                />
+            )}
         </div>
     );
 };

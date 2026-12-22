@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { CharacterArt } from '@/components/character/CharacterArt';
 import { ChatCard } from '@/components/chat/ChatCard';
+import { DeleteChatSheet } from '@/components/chat/DeleteChatSheet';
 import { ChatRow } from '@/components/chat/ChatRow';
 import { UnreadDot } from '@/components/chat/UnreadDot';
 import { api, ApiError } from '@/http/client';
@@ -44,6 +45,11 @@ export default function ChatsPage() {
         if (failure instanceof ApiError && failure.status === 401) router.push('/login');
         else setError(failure instanceof Error ? failure.message : 'Could not load chats');
     };
+
+    function reload() {
+        api.chats({ limit: 3 }).then(setRecent).catch(onError);
+        api.chattedCharacters({ q: query, sort }).then(setGroups).catch(onError);
+    }
 
     useEffect(() => {
         api.chats({ limit: 3 }).then(setRecent).catch(onError);
@@ -154,7 +160,7 @@ export default function ChatsPage() {
                             ) : (
                                 <ul className={characterListStyle}>
                                     {groups.map((group) => (
-                                        <CharacterRow key={group.id} group={group} />
+                                        <CharacterRow key={group.id} group={group} onChanged={reload} />
                                     ))}
                                 </ul>
                             )}
@@ -167,9 +173,10 @@ export default function ChatsPage() {
     );
 }
 
-const CharacterRow = ({ group }: { group: CharacterChats }) => {
+const CharacterRow = ({ group, onChanged }: { group: CharacterChats; onChanged: () => void }) => {
     const [open, setOpen] = useState(false);
     const [chats, setChats] = useState<ChatSummary[] | null>(null);
+    const [deleting, setDeleting] = useState<ChatSummary | null>(null);
     const name = group.chat_name || group.name;
 
     function toggle() {
@@ -202,7 +209,11 @@ const CharacterRow = ({ group }: { group: CharacterChats }) => {
             </button>
             {open && (
                 <div className="flex flex-col gap-1 border-t border-hairline-soft p-2">
-                    {chats === null ? <CharacterChatsSkeleton /> : chats.map((chat) => <ChatRow key={chat.id} chat={chat} characterName={name} />)}
+                    {chats === null ? (
+                        <CharacterChatsSkeleton />
+                    ) : (
+                        chats.map((chat) => <ChatRow key={chat.id} chat={chat} characterName={name} onDelete={() => setDeleting(chat)} />)
+                    )}
                     <Link
                         href={`/characters/${group.id}`}
                         className="flex items-center gap-2 rounded-[14px] px-3 py-2.5 text-sm text-ink-soft hover:bg-surface-control"
@@ -210,6 +221,18 @@ const CharacterRow = ({ group }: { group: CharacterChats }) => {
                         <Plus aria-hidden className="size-4" /> New chat with {name}
                     </Link>
                 </div>
+            )}
+            {deleting && (
+                <DeleteChatSheet
+                    chatId={deleting.id}
+                    messageCount={deleting.message_count}
+                    onDeleted={() => {
+                        setChats((current) => current?.filter((chat) => chat.id !== deleting.id) ?? null);
+                        setDeleting(null);
+                        onChanged();
+                    }}
+                    onClose={() => setDeleting(null)}
+                />
             )}
         </li>
     );

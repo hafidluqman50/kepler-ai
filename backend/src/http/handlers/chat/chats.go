@@ -100,6 +100,20 @@ func Get(ginContext *gin.Context) {
     response.OK(ginContext, "ok", detail)
 }
 
+func Delete(ginContext *gin.Context) {
+    id, ok := request.UUIDParam(ginContext, "id")
+    if !ok {
+        return
+    }
+
+    if err := chatServices.Chats.Delete(ginContext.Request.Context(), middleware.UserID(ginContext), id); err != nil {
+        response.FromError(ginContext, "chats.delete", err)
+        return
+    }
+
+    response.OK(ginContext, "deleted", nil)
+}
+
 func UpdateSettings(ginContext *gin.Context) {
     id, ok := request.UUIDParam(ginContext, "id")
     if !ok {

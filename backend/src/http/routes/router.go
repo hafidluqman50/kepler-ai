@@ -90,6 +90,7 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
     user.GET("/chats/characters", chathandler.Characters)
     user.POST("/chats", chathandler.Start)
     user.GET("/chats/:id", chathandler.Get)
+    user.DELETE("/chats/:id", chathandler.Delete)
     user.PATCH("/chats/:id/settings", chathandler.UpdateSettings)
     user.PUT("/chats/:id/memory", chathandler.SaveMemory)
     user.POST("/chats/:id/memory/compact", chathandler.CompactMemory)
