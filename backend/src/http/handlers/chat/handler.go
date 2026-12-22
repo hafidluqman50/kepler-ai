@@ -236,6 +236,27 @@ func EditMessage(ginContext *gin.Context) {
     response.OK(ginContext, "saved", message)
 }
 
+func DeleteMessage(ginContext *gin.Context) {
+    id, ok := chatID(ginContext)
+    if !ok {
+        return
+    }
+
+    messageID, err := strconv.ParseInt(ginContext.Param("mid"), 10, 64)
+    if err != nil || messageID <= 0 {
+        response.BadRequest(ginContext, "message id must be a positive integer")
+        return
+    }
+
+    detail, err := chatService.DeleteMessages(ginContext.Request.Context(), middleware.UserID(ginContext), id, messageID, ginContext.Query("following") == "true")
+    if err != nil {
+        response.FromError(ginContext, "chats.delete_message", err)
+        return
+    }
+
+    response.OK(ginContext, "deleted", detail)
+}
+
 func SelectSwipe(ginContext *gin.Context) {
     id, ok := chatID(ginContext)
     if !ok {

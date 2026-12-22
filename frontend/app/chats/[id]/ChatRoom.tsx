@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ArrowUp, ChevronLeft, ChevronRight, Copy, Globe, Lightbulb, Loader2, Paperclip, Pencil, RotateCcw, Square, StepForward } from 'lucide-react';
+import { ArrowUp, ChevronLeft, ChevronRight, Copy, Globe, Lightbulb, Loader2, Paperclip, Pencil, RotateCcw, Square, StepForward, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/character/CharacterArt';
 import { Markdown } from '@/components/character/Markdown';
@@ -21,6 +21,7 @@ import { api, ApiError } from '@/http/client';
 import type { Character, Chat, ChatMessage, ChatTotals, MemoryState, Persona, ReplyLength, ToolActivity as ToolActivityData } from '@/http/types';
 import { ContextUsage } from '@/components/chat/ContextUsage';
 import { MessageEditor } from '@/components/chat/MessageEditor';
+import { DeleteMessageSheet } from '@/components/chat/DeleteMessageSheet';
 import { cva } from 'class-variance-authority';
 
 const thinkToggleStyle = cva('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm', {
@@ -60,6 +61,7 @@ const ChatRoom = () => {
     const [needsLLM, setNeedsLLM] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
+    const [deletingIndex, setDeletingIndex] = useState<number | null>(null);
     const [chatListOpen, setChatListOpen] = useState(false);
     const [starting, setStarting] = useState(false);
     const [picked, setPicked] = useState<PickedImage[]>([]);
@@ -193,15 +195,28 @@ const ChatRoom = () => {
         }
     }
 
-    async function saveEdit(index: number, content: string, regenerate: boolean) {
-        let target = messages[index];
-        if (target.id <= 0) {
-            const detail = await api.chat(chatId);
-            setMessages(detail.messages);
-            target = detail.messages[index];
-            if (!target || target.role !== messages[index].role) throw new Error('This message is still being saved. Try again.');
-        }
+    async function savedMessage(index: number) {
+        if (messages[index].id > 0) return messages[index];
+        const detail = await api.chat(chatId);
+        setMessages(detail.messages);
+        const target = detail.messages[index];
+        if (!target || target.role !== messages[index].role) throw new Error('This message is still being saved. Try again.');
+        return target;
+    }
 
+    async function deleteFrom(index: number, following: boolean) {
+        const target = await savedMessage(index);
+        const detail = await api.deleteMessage(chatId, target.id, following);
+        setMessages(detail.messages);
+        setMemory(detail.memory);
+        setTotals(detail.totals);
+        setEditingIndex(null);
+        setDeletingIndex(null);
+        setError(null);
+    }
+
+    async function saveEdit(index: number, content: string, regenerate: boolean) {
+        const target = await savedMessage(index);
         const saved = await api.editMessage(chatId, target.id, content);
         setMessages((current) => current.map((message, otherIndex) => (otherIndex === index ? saved : message)));
         setEditingIndex(null);
@@ -384,15 +399,14 @@ const ChatRoom = () => {
                                           </div>
                                       )}
                                 {!editing && !busy && (
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label="Edit message"
-                                        className="-mr-1 -mt-1 text-ink-muted"
-                                        onClick={() => setEditingIndex(index)}
-                                    >
-                                        <Pencil />
-                                    </Button>
+                                    <div className="-mr-1 -mt-1 flex items-center gap-1 text-ink-muted">
+                                        <Button variant="ghost" size="icon-sm" aria-label="Edit message" onClick={() => setEditingIndex(index)}>
+                                            <Pencil />
+                                        </Button>
+                                        <Button variant="ghost" size="icon-sm" aria-label="Delete message" onClick={() => setDeletingIndex(index)}>
+                                            <Trash2 />
+                                        </Button>
+                                    </div>
                                 )}
                             </div>
                         );
@@ -434,6 +448,9 @@ const ChatRoom = () => {
                                     >
                                         <Copy />
                                     </Button>
+                                    <Button variant="ghost" size="icon-sm" aria-label="Delete reply" onClick={() => setDeletingIndex(index)}>
+                                        <Trash2 />
+                                    </Button>
                                 </div>
                             )}
                             {newest && !busy && !editing && (
@@ -451,6 +468,9 @@ const ChatRoom = () => {
                                         onClick={() => navigator.clipboard?.writeText(show(message.content))}
                                     >
                                         <Copy />
+                                    </Button>
+                                    <Button variant="ghost" size="icon-sm" aria-label="Delete reply" onClick={() => setDeletingIndex(index)}>
+                                        <Trash2 />
                                     </Button>
                                     <span className="flex items-center" aria-label={`Version ${position} of ${swipes}`}>
                                         <Button
@@ -512,6 +532,19 @@ const ChatRoom = () => {
                 )}
             </div>
 
+            {deletingIndex !== null && messages[deletingIndex] && (
+                <DeleteMessageSheet
+                    following={messages.length - deletingIndex - 1}
+                    summarized={chapterOf(messages[deletingIndex]).summarized}
+                    summarizedIn={chapterOf(messages[deletingIndex]).range}
+                    onDelete={(following) => deleteFrom(deletingIndex, following)}
+                    onOpenMemory={() => {
+                        setDeletingIndex(null);
+                        setSettingsOpen('mem');
+                    }}
+                    onClose={() => setDeletingIndex(null)}
+                />
+            )}
             <form onSubmit={submit} className="shrink-0 border-t border-hairline-soft p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <div className="flex flex-col gap-2 rounded-[20px] border border-hairline-soft bg-surface-control p-2">
                     {picked.length > 0 && (

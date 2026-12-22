@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Status** | Done |
 | **Date Created** | 2026-12-22 |
 | **Last Updated** | 2026-12-22 |
@@ -11,6 +11,7 @@
 |---|---|---|
 | 1.0 | 2026-12-22 | Initial plan from the owner's report: greetings as versions of the first message (with a repair for chats that already started), and `{user}` / `{char}` replaced like `{{user}}` / `{{char}}` |
 | 1.1 | 2026-12-22 | Done. Code Shape: a character with one greeting keeps a plain first message (no versions). Verification Plan: results recorded |
+| 1.2 | 2026-12-22 | Feature Description: the repair needs a matching greeting; a message that matches none is left alone (`message-delete.md`, Problem Statement 3) |
 
 ## Problem Statement
 
@@ -43,7 +44,7 @@
 `Swipes = [greeting 0 … greeting n-1]`, `Select(index)`. `ChatService.Get`
 repairs an untouched chat: one message, role assistant, no swipes, character
 with ≥ 2 greetings → swipes from the greetings, index = the greeting whose
-content equals the message (0 when none matches), saved with
+content equals the message (no match: unchanged), saved with
 `updateMessage`. Both name patterns become `(?i)\{\{?\s*char\s*\}?\}` and
 `(?i)\{\{?\s*user\s*\}?\}` (braces must balance: `{user}` or `{{user}}`).
 

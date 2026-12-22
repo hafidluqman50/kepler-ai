@@ -268,6 +268,10 @@ func (repository *ChatRepository) DeleteMemoryEntries(ctx context.Context, ids [
     return repository.DB.WithContext(ctx).Where("id IN ?", ids).Delete(&model.MemoryEntry{}).Error
 }
 
+func (repository *ChatRepository) DeleteMessageRows(ctx context.Context, chatID string, ids []int64) error {
+    return repository.DB.WithContext(ctx).Where("chat_id = ? AND id IN ?", chatID, ids).Delete(&model.ChatMessage{}).Error
+}
+
 func (repository *ChatRepository) CountMessagesAfter(ctx context.Context, chatID string, afterID int64) (int64, error) {
     var count int64
     err := repository.DB.WithContext(ctx).Model(&model.ChatMessage{}).Where("chat_id = ? AND id > ?", chatID, afterID).Count(&count).Error

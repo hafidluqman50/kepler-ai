@@ -88,45 +88,32 @@ type ChatTotals struct {
 }
 
 func Totals(messages []model.ChatMessage, memoryUsage model.TokenUsage) ChatTotals {
-    total := model.TokenUsage{}
-    for _, message := range messages {
-        if message.Role != model.RoleAssistant {
-            continue
-        }
-
-        if len(message.Swipes) == 0 {
-            total = total.Add(message.Usage)
-            continue
-        }
-
-        for _, swipe := range message.Swipes {
-            total = total.Add(swipe.Usage)
-        }
-    }
-
-    total = total.Add(memoryUsage)
+    total := spentUsage(messages).Add(memoryUsage)
     return ChatTotals{
         Input: total.Input, Cached: total.Cached, Output: total.Output, Reasoning: total.Reasoning,
         SummaryCalls: memoryUsage.Calls, Estimated: total.Estimated,
     }
 }
 
-func messagePositions(messages []model.ChatMessage) map[int64]int {
-    positions := make(map[int64]int, len(messages))
-    for index, message := range messages {
-        positions[message.ID] = index + 1
-    }
-
-    return positions
-}
-
-func chapterRange(entry model.MemoryEntry, positions map[int64]int) string {
+func chapterRange(entry model.MemoryEntry, messages []model.ChatMessage) string {
     if entry.FromMessage == nil || entry.ToMessage == nil {
         return "Earlier messages"
     }
 
-    from, to := positions[*entry.FromMessage], positions[*entry.ToMessage]
-    if from == 0 || to == 0 {
+    from, to := 0, 0
+    for index, message := range messages {
+        if message.ID < *entry.FromMessage || message.ID > *entry.ToMessage {
+            continue
+        }
+
+        if from == 0 {
+            from = index + 1
+        }
+
+        to = index + 1
+    }
+
+    if from == 0 {
         return "Earlier messages"
     }
 
@@ -134,12 +121,11 @@ func chapterRange(entry model.MemoryEntry, positions map[int64]int) string {
 }
 
 func MemoryViews(entries []model.MemoryEntry, messages []model.ChatMessage) []MemoryView {
-    positions := messagePositions(messages)
     views := make([]MemoryView, 0, len(entries))
     for _, entry := range entries {
         view := MemoryView{ID: entry.ID, Kind: entry.Kind, Source: entry.Source, Content: entry.Content}
         if entry.Kind == model.MemoryChapter {
-            view.Range = chapterRange(entry, positions)
+            view.Range = chapterRange(entry, messages)
             view.FromID, view.ToID = entry.FromMessage, entry.ToMessage
         }
 
@@ -332,12 +318,26 @@ func (service *ChatService) Compact(ctx context.Context, userID int64, chatID st
             return nil
         }
 
+        fromID, toID := block[0].ID, block[len(block)-1].ID
+        sinceBlock, err := repositories.Chat.CountMessagesAfter(ctx, chatID, fromID-1)
+        if err != nil {
+            return err
+        }
+
+        afterBlock, err := repositories.Chat.CountMessagesAfter(ctx, chatID, toID)
+        if err != nil {
+            return err
+        }
+
+        if sinceBlock-afterBlock != int64(len(block)) {
+            return &apperr.AppError{Message: "chat: messages were deleted while they were being summarized", StatusCode: http.StatusConflict}
+        }
+
         current, err := repositories.Chat.Memories(ctx, chatID)
         if err != nil {
             return err
         }
 
-        fromID, toID := block[0].ID, block[len(block)-1].ID
         created := []model.MemoryEntry{{
             ChatID: chatID, Kind: model.MemoryChapter, Source: model.MemoryByAuto, Content: clipMemory(chapter),
             FromMessage: &fromID, ToMessage: &toID, Position: nextPosition(current, model.MemoryChapter),
@@ -414,6 +414,15 @@ func (service *ChatService) mergeIfNeeded(ctx context.Context, chat *model.Chat,
             return err
         }
 
+        current, err := repositories.Chat.Memories(ctx, chat.ID)
+        if err != nil {
+            return err
+        }
+
+        if !containsEntries(current, ids) {
+            return errors.New("chat: chapters were removed while they were being merged")
+        }
+
         if err := repositories.Chat.DeleteMemoryEntries(ctx, ids); err != nil {
             return err
         }
@@ -423,6 +432,21 @@ func (service *ChatService) mergeIfNeeded(ctx context.Context, chat *model.Chat,
         *chat = locked
         return repositories.Chat.UpdateCompaction(ctx, &locked)
     })
+}
+
+func containsEntries(entries []model.MemoryEntry, ids []int64) bool {
+    existing := map[int64]bool{}
+    for _, entry := range entries {
+        existing[entry.ID] = true
+    }
+
+    for _, entryID := range ids {
+        if !existing[entryID] {
+            return false
+        }
+    }
+
+    return true
 }
 
 func (service *ChatService) speakerNames(ctx context.Context, chat model.Chat) (string, string) {

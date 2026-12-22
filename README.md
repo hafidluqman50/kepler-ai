@@ -37,7 +37,7 @@ The product surface:
 - **Character page** — markdown description with images, multiple greetings, definition (when the creator shows it), and the scripts it uses.
 - **Character editor** — Janitor-style General / Definition tabs, Tavern PNG import, token counts per section, greetings pager, example dialogue.
 - **Scripts** — reusable **lorebooks** (world knowledge triggered by whole-word keywords, chained to related entries, placed in world info or close to the latest messages) and **advanced** scripts (JavaScript that reshapes the prompt from what was said), attachable to many characters.
-- **Chat** — streamed replies, regenerate, edit any message in place (Save & regenerate on the latest one), per-chat generation settings, author's note, a prompt preview that shows exactly what the model receives, and a context bar with the provider's token usage (input, cached, output, reasoning; chat totals count every swipe).
+- **Chat** — streamed replies, regenerate, edit any message in place (Save & regenerate on the latest one), delete one message or rewind the chat from it, per-chat generation settings, author's note, a prompt preview that shows exactly what the model receives, and a context bar with the provider's token usage (input, cached, output, reasoning; chat totals count every swipe).
 - **Memory** — auto summary: the latest 20 messages stay in full, and every 20 older messages become a chapter; chapters merge into a story so far, and summaries add facts. Every layer is editable and sent to the model. Context length goes up to 1M tokens for models that support it.
 - **Images in chat** — attach up to 4 photos; they upload only when the message is sent, and vision models (DeepSeek V4.1 Flash, Gemini) read them.
 - **Web tools** — with a Tavily key in Settings → Tools and **Web** on in a chat, the character can search the web and read pages mid-reply, with source cards in the chat.
@@ -205,6 +205,7 @@ Production: **https://kepler-ai-app.vercel.app** (web) and
 | PATCH / PUT / GET | `/chats/:id/settings`, `/chats/:id/memory`, `/chats/:id/prompt-preview` | user |
 | POST | `/chats/:id/memory/compact` (`{force}`): summarize the oldest uncovered messages into a chapter | user |
 | PATCH | `/chats/:id/messages/:mid` (`{content}`): edit a message; a reply's edit changes its selected version | user |
+| DELETE | `/chats/:id/messages/:mid` (`?following=true`): delete a message, or it and everything after it; returns the chat | user |
 | POST | `/chats/:id/messages`, `/chats/:id/regenerate`, `/chats/:id/continue` (SSE: `reasoning`, `delta`, `tool`, `done`, `error`); send takes `{content, images}` | user |
 | GET/PUT/DELETE | `/api/v1/settings/web-search` `{api_key}`, POST `/settings/web-search/test` (Tavily key, never returned) | user |
 | PUT | `/chats/:id/messages/:mid/swipe` `{index}` | user |

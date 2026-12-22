@@ -1,6 +1,7 @@
 package chat_test
 
 import (
+    "context"
     "errors"
     "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "github.com/hafidluqman50/keplerai-backend/src/service/chat"
@@ -10,6 +11,8 @@ import (
 type fakeMedia struct{}
 
 func (fakeMedia) PublicURL(key string) string { return "https://media.example/kepler-media/" + key }
+
+func (fakeMedia) Delete(context.Context, string) error { return nil }
 
 func TestOwnImages_AcceptsOnlyTheUsersChatUploads(t *testing.T) {
     own := "https://media.example/kepler-media/u/7/chat/abc.webp"

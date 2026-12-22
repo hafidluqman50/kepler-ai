@@ -80,3 +80,30 @@ func TestObjectStorage_PutSendsPathStyleSignedRequest(t *testing.T) {
         t.Errorf("expected an empty config to be disabled, got %v", err)
     }
 }
+
+func TestObjectStorage_DeleteSignsAndStaysInsideTheBucket(t *testing.T) {
+    var gotMethod, gotPath, gotAuth string
+    server := httptest.NewServer(http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
+        gotMethod, gotPath, gotAuth = request.Method, request.URL.Path, request.Header.Get("Authorization")
+        responseWriter.WriteHeader(http.StatusNoContent)
+    }))
+    defer server.Close()
+    objectStorage, err := external.NewObjectStorage(external.StorageConfig{Endpoint: server.URL, Bucket: "kepler-media", AccessKeyID: "k", SecretAccessKey: "s"})
+    if err != nil {
+        t.Fatalf("expected a storage client, got %v", err)
+    }
+
+    for _, outside := range []string{server.URL + "/other/u/1/chat/a.webp", server.URL + "/kepler-media/", "https://evil.example/kepler-media/a.webp"} {
+        if err := objectStorage.Delete(context.Background(), outside); err == nil || gotMethod != "" {
+            t.Fatalf("expected %s refused without a request, got %v", outside, err)
+        }
+    }
+
+    if err := objectStorage.Delete(context.Background(), objectStorage.PublicURL("u/1/chat/a.webp")); err != nil {
+        t.Fatalf("expected the object deleted, got %v", err)
+    }
+
+    if gotMethod != http.MethodDelete || gotPath != "/kepler-media/u/1/chat/a.webp" || !strings.HasPrefix(gotAuth, "AWS4-HMAC-SHA256") {
+        t.Fatalf("expected a signed DELETE, got %s %s %s", gotMethod, gotPath, gotAuth)
+    }
+}

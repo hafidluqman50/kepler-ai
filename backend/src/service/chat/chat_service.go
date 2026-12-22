@@ -31,6 +31,7 @@ type ToolSource interface {
 
 type MediaSource interface {
     PublicURL(key string) string
+    Delete(ctx context.Context, objectURL string) error
 }
 
 type PromptSource interface {
@@ -185,12 +186,16 @@ func (service *ChatService) repairGreeting(ctx context.Context, chat model.Chat,
         return messages
     }
 
-    index := 0
+    index := -1
     for greetingIndex, greeting := range character.Greetings {
         if strings.TrimSpace(greeting.Content) == strings.TrimSpace(messages[0].Content) {
             index = greetingIndex
             break
         }
+    }
+
+    if index < 0 {
+        return messages
     }
 
     repaired := greetingMessage(character.Greetings, index)
@@ -658,10 +663,9 @@ func (service *ChatService) promptInput(ctx context.Context, chat model.Chat) (P
         return PromptInput{}, err
     }
 
-    positions := messagePositions(msgs)
     for _, memory := range mem {
         if memory.Kind == model.MemoryChapter {
-            input.MemoryChapters = append(input.MemoryChapters, MemoryChapter{Range: chapterRange(memory, positions), Content: memory.Content})
+            input.MemoryChapters = append(input.MemoryChapters, MemoryChapter{Range: chapterRange(memory, msgs), Content: memory.Content})
             continue
         }
 

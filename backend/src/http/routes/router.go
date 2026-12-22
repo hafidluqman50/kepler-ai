@@ -95,6 +95,7 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
     user.POST("/chats/:id/regenerate", chathandler.Regenerate)
     user.POST("/chats/:id/continue", chathandler.Continue)
     user.PATCH("/chats/:id/messages/:mid", chathandler.EditMessage)
+    user.DELETE("/chats/:id/messages/:mid", chathandler.DeleteMessage)
     user.PUT("/chats/:id/messages/:mid/swipe", chathandler.SelectSwipe)
 
     return router

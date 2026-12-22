@@ -198,6 +198,8 @@ const api = {
     chats: (filter: { character_id?: string; q?: string; limit?: number; offset?: number } = {}) => request<ChatSummary[]>('GET', `/chats${query(filter)}`),
     chattedCharacters: (filter: { q?: string; sort?: 'latest' | 'most' | 'name' } = {}) =>
         request<CharacterChats[]>('GET', `/chats/characters${query(filter)}`),
+    deleteMessage: (chatId: string, messageId: number, following: boolean) =>
+        request<ChatDetail>('DELETE', `/chats/${chatId}/messages/${messageId}${following ? '?following=true' : ''}`),
     selectSwipe: (chatId: string, messageId: number, index: number) => request<ChatMessage>('PUT', `/chats/${chatId}/messages/${messageId}/swipe`, { index }),
     continueReply: (id: string, handlers: StreamHandlers, signal?: AbortSignal) => stream(`/chats/${id}/continue`, {}, handlers, signal),
     startChat: (characterId: string, greetingIndex = 0, personaId?: number) =>

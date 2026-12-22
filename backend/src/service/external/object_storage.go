@@ -1,7 +1,7 @@
 package external
 
-// Owns: writing objects to an S3-compatible bucket with a SigV4-signed PUT.
-// Does not own: deciding what may be uploaded (service/upload).
+// Owns: writing and deleting objects in an S3-compatible bucket with SigV4-signed requests.
+// Does not own: deciding what may be uploaded (service/upload) or deleted (service/chat).
 
 import (
     "bytes"
@@ -82,6 +82,32 @@ func (storage *ObjectStorage) Put(ctx context.Context, key, contentType string, 
     }
 
     return target, nil
+}
+
+func (storage *ObjectStorage) Delete(ctx context.Context, objectURL string) error {
+    bucketURL := storage.PublicURL("")
+    if !strings.HasPrefix(objectURL, bucketURL) || len(objectURL) == len(bucketURL) {
+        return errors.New("storage delete: object is outside the bucket")
+    }
+
+    request, err := http.NewRequestWithContext(ctx, http.MethodDelete, objectURL, nil)
+    if err != nil {
+        return err
+    }
+
+    SignV4(request, nil, storage.config.AccessKeyID, storage.config.SecretAccessKey, storage.config.Region, "s3", storage.now().UTC())
+    response, err := storage.httpClient.Do(request)
+    if err != nil {
+        return fmt.Errorf("storage delete: %w", err)
+    }
+
+    defer response.Body.Close()
+    if response.StatusCode >= 300 && response.StatusCode != http.StatusNotFound {
+        detail, _ := io.ReadAll(io.LimitReader(response.Body, 1024))
+        return fmt.Errorf("storage delete: status %d: %s", response.StatusCode, strings.TrimSpace(string(detail)))
+    }
+
+    return nil
 }
 
 func SignV4(request *http.Request, body []byte, accessKey, secretKey, region, service string, signedAt time.Time) {
