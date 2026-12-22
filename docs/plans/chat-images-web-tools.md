@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| **Version** | 1.9 |
+| **Version** | 1.10 |
 | **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-22 |
 
 | Version | Date | Change |
 |---|---|---|
+| 1.10 | 2026-12-22 | UNVERIFIED 2 resolved in production: in the owner's chat `d338f248…` the character described an uploaded photo correctly (dress, neckline, veil, tiara) through the owner's proxy |
 | 1.9 | 2026-12-22 | Section "Drag, drop and paste (1.8)": results recorded; a paste that also carries text (copied from a document) pastes the text only |
 | 1.8 | 2026-12-22 | Owner's request: photos can be dropped anywhere in the chat window, and pasted into the composer, without the paperclip. New section "Drag, drop and paste (1.8)" at the end holds its definition of done, impacted files, code shape, flow and verification |
 | 1.7 | 2026-12-21 | Header: status Done. Code Shape (UNVERIFIED 1) resolved in production: through Command Code's `/chat/completions`, the owner's chat `a2e7f1c1…` ran two `web_search` calls (both done, cards saved on message 27) and every reply with medium thinking finished untruncated. UNVERIFIED 2 (image URLs) still waits for the owner's first photo |
