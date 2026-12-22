@@ -98,7 +98,7 @@ Advanced scripts are user-written JavaScript that runs on the server for every r
 
 ### 7.3 Deployment
 - Two Vercel projects from one repo, region `sin1`: `kepler-api` (root `backend`, Go preset, listens on `PORT`) and `kepler-web` (root `frontend`).
-- Four daily crons in `backend/vercel.json` call `/api/v1/cron/nudges` (the character texts first). The free plan allows one run per cron per day; a more frequent expression fails the deploy.
+- Four daily crons in `backend/vercel.json` call `/api/v1/cron/nudges` (the character texts first). The free plan allows one run per cron per day; a more frequent expression fails the deploy. `.github/workflows/nudges.yml` calls the same route hourly, 08:17 to 22:17 WIB, with the repository secret `CRON_SECRET` (same value as Vercel).
 - Neon Postgres in `aws-ap-southeast-1`. Run new migrations against Neon before deploying code that needs them.
 
 ---

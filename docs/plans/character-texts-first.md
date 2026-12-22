@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.3 |
-| **Status** | Phase 1 approved 2026-12-22 (default Off), implemented and tested locally, waiting for approval of migration 011 on Neon main; phase 2 not started |
+| **Version** | 1.4 |
+| **Status** | Phase 1 approved 2026-12-22 (default Off), live 2026-12-22 (migration 011 on Neon main); hourly schedule added, waiting for the repository secret; phase 2 not started |
 | **Date Created** | 2026-12-22 |
 | **Last Updated** | 2026-12-22 |
 
@@ -13,6 +13,7 @@
 | 1.1 | 2026-12-22 | Review fixes. Definition of Done: one attempt per silence even when the model call fails, a message is discarded if the user replied meanwhile, push endpoints go through `SafeHTTPClient`. Regenerate keeps the silence note. Reasoning and web tools are off for these messages. Feature split into two phases so phase 1 ships without new dependencies |
 | 1.2 | 2026-12-22 | Owner approved phase 1. From reading the code. Impacted Files and Code Shape: `chat_messages.silence_hours` replaces the `nudge` flag, so another version reuses the same silence without a second lookup. Definition of Done: silence counts from the chat's last activity; the cap is 1000 tokens because some models think even with reasoning off; the note is a user-role message because several providers reject or hoist a trailing system message; unread covers only these messages, so existing chats do not all get a dot; an open tab reloads the chat when it becomes visible again |
 | 1.3 | 2026-12-22 | Header: status. Impacted Files: `frontend/components/chat/UnreadDot.tsx` added, the dot is shared by three lists. Verification Plan: results recorded |
+| 1.4 | 2026-12-22 | Owner asked for a tighter schedule. Header: status. Definition of Done and Feature Description: hourly GitHub Actions run, Vercel crons become the backup. Impacted Files: `.github/workflows/nudges.yml`, settings hint. Verification Plan: first hourly run |
 
 ## Problem Statement
 
@@ -51,9 +52,11 @@
   "While you were away".
 - Limits: at most 1000 output tokens (the note keeps it to 1 to 3 sentences),
   reasoning and web tools off, 55 seconds per message.
-- **Schedule**: four fixed runs a day, 09:00, 13:00, 19:00 and 22:00 WIB, so
-  nothing arrives at night. A message therefore comes at the first run after
-  the chosen silence, not to the minute.
+- **Schedule**: every hour from 08:17 to 22:17 WIB through GitHub Actions, so
+  nothing arrives at night. A message comes at the first run after the chosen
+  silence. The four daily Vercel crons (09:00, 13:00, 19:00, 22:00 WIB, each at
+  any minute of its hour) stay as a backup; the claim on `nudged_for` keeps
+  overlapping runs from writing twice.
 - **Unread**: the chat card, the character row in My chats and the chat list
   show a dot until the chat is opened; the chat moves to the top of the list.
   Only these messages count as unread. A tab left open reloads the chat when it
@@ -76,6 +79,12 @@ Vercel's free plan runs each cron once a day but allows many per project, so
 accepts only `Authorization: Bearer $CRON_SECRET`. Each run takes up to 10
 chats, oldest silence first, 3 at a time, and stops picking up new ones after
 240 of the 300 allowed seconds; the rest wait for the next run.
+
+The hourly run is a GitHub Actions workflow that calls the same route with the
+repository secret `CRON_SECRET`. The repository is public, so standard runners
+are free, but GitHub may start a run late and pauses schedules after 60 days
+without repository activity; the Vercel crons cover both. Without the secret
+the job ends with a notice instead of failing every hour.
 
 `chats.nudged_for` stores the id of the message whose silence was already
 handled. A run claims a chat by setting it in one conditional `UPDATE`, so two
@@ -100,6 +109,9 @@ overlapping runs cannot both write.
 - [NEW] `frontend/components/chat/UnreadDot.tsx`: the dot, used by three lists; no badge component without text exists.
 - [MODIFY] `frontend/components/chat/ChatSettingsSheet.tsx`, `ChatCard.tsx`, `ChatRow.tsx`, `app/chats/[id]/ChatRoom.tsx`, `http/types.ts`.
 - Phase 2: [NEW] `service/push/`, `service/external/web_push_client.go`, `frontend/public/sw.js`, `frontend/app/manifest.ts`, `frontend/lib/push.ts`; secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
+- [NEW] `.github/workflows/nudges.yml`: the hourly call.
+  - Reuse check: `backend/vercel.json` crons cannot run more than daily on the
+    free plan; no workflow exists.
 - `README.md`, `AGENTS.md` §6 (new secrets) and §7.3 (crons). Every new secret is written to Vercel and to the owner's local `backend/.env`.
 
 ## Code Shape
@@ -195,3 +207,6 @@ Results, 2026-12-22: all Go tests pass, live ones included; `tsc`, `eslint`,
 `prettier` and `next build` pass; Playwright at 390 and 1440 px passes (setting,
 one message per silence, dots, label, open tab refresh). The model was a local
 fake, so the wording of a real model is checked with the production run.
+
+Hourly schedule: run the workflow by hand once after the owner adds the
+secret; it must end green with the written, skipped and failed counts.

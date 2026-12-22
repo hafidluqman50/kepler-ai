@@ -1,0 +1,28 @@
+name: Character texts first
+
+on:
+  schedule:
+    - cron: '17 1-15 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: nudges
+
+jobs:
+  nudges:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Call the nudge route
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::notice::CRON_SECRET is not set in the repository secrets, skipped."
+            exit 0
+          fi
+          curl --silent --show-error --fail-with-body --max-time 310 \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            https://kepler-ai-api.vercel.app/api/v1/cron/nudges
