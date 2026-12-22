@@ -13,7 +13,10 @@ import type { Character, ChatSummary, TagCount } from '@/http/types';
 
 import { cva } from 'class-variance-authority';
 
+const recentCardStyle = cva('w-72 shrink-0 snap-start lg:w-auto', { variants: { wideOnly: { true: 'lg:hidden 2xl:flex', false: '' } } });
 const tagStyle = cva('', { variants: { selected: { true: 'bg-primary text-on-primary', false: '' } } });
+
+const characterGridStyle = 'grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-[repeat(auto-fill,minmax(190px,1fr))] md:gap-x-5 md:gap-y-8';
 
 const PAGE = 24;
 const MAX_TAGS = 10;
@@ -113,39 +116,43 @@ export default function ExplorePage() {
     const filtering = filter.q.trim() !== '' || filter.tags.length > 0;
 
     return (
-        <main className="mx-auto max-w-5xl px-4 pb-28">
-            <header className="flex flex-col gap-4 pt-5 pb-4">
-                <div className="flex items-center justify-between">
+        <main className="px-5 pb-28 md:px-8 xl:px-12 2xl:px-16">
+            <header className="flex flex-col gap-4 pt-5 pb-6 md:pt-8">
+                <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
                     <h1 className="display text-5xl">Explore</h1>
+                    <label className="relative order-last block w-full lg:order-none lg:w-auto lg:max-w-2xl lg:flex-1">
+                        <span className="sr-only">Search characters</span>
+                        <Search aria-hidden className="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-muted" />
+                        <input
+                            type="search"
+                            value={filter.q}
+                            onChange={(event) => update({ ...filter, q: event.target.value })}
+                            onKeyDown={(event) => {
+                                const value = filter.q.trim();
+                                if (event.key === 'Enter' && value.startsWith('#') && value.length > 1) {
+                                    event.preventDefault();
+                                    const tag = value.slice(1).trim();
+                                    const known = tags.find((tagCount) => same(tagCount.tag, tag))?.tag ?? tag;
+                                    if (!filter.tags.some((text) => same(text, known)) && filter.tags.length < MAX_TAGS) {
+                                        update({ q: '', tags: [...filter.tags, known] });
+                                    } else update({ ...filter, q: '' });
+                                }
+                            }}
+                            placeholder="Search characters, #tags or @creator"
+                            className="h-12 w-full rounded-full border border-hairline-soft bg-surface-control pr-4 pl-11 text-base outline-none placeholder:text-ink-muted/70 focus-visible:border-ink-soft"
+                        />
+                    </label>
                     <Button asChild variant="create" size="sm">
                         <Link href="/characters/new">
                             <Plus aria-hidden /> Create
                         </Link>
                     </Button>
                 </div>
-                <label className="relative block">
-                    <span className="sr-only">Search characters</span>
-                    <Search aria-hidden className="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-muted" />
-                    <input
-                        type="search"
-                        value={filter.q}
-                        onChange={(event) => update({ ...filter, q: event.target.value })}
-                        onKeyDown={(event) => {
-                            const value = filter.q.trim();
-                            if (event.key === 'Enter' && value.startsWith('#') && value.length > 1) {
-                                event.preventDefault();
-                                const tag = value.slice(1).trim();
-                                const known = tags.find((tagCount) => same(tagCount.tag, tag))?.tag ?? tag;
-                                if (!filter.tags.some((text) => same(text, known)) && filter.tags.length < MAX_TAGS) {
-                                    update({ q: '', tags: [...filter.tags, known] });
-                                } else update({ ...filter, q: '' });
-                            }
-                        }}
-                        placeholder="Search characters, #tags or @creator"
-                        className="h-12 w-full rounded-full border border-hairline-soft bg-surface-control pr-4 pl-11 text-base outline-none placeholder:text-ink-muted/70 focus-visible:border-ink-soft"
-                    />
-                </label>
-                <div role="group" aria-label="Filter by tag" className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4">
+                <div
+                    role="group"
+                    aria-label="Filter by tag"
+                    className="no-scrollbar -mx-5 flex items-center gap-1.5 overflow-x-auto px-5 md:mx-0 md:max-h-[78px] md:flex-wrap md:overflow-hidden md:px-0"
+                >
                     {filter.tags.map((text) => (
                         <button
                             key={text}
@@ -180,7 +187,7 @@ export default function ExplorePage() {
             </header>
 
             {recent.length > 0 && !filtering && (
-                <section aria-labelledby="my-chats" className="mb-6 flex flex-col gap-3">
+                <section aria-labelledby="my-chats" className="mb-8 flex flex-col gap-3">
                     <div className="flex items-center justify-between">
                         <h2 id="my-chats" className="text-sm font-medium text-ink-muted">
                             My chats
@@ -189,9 +196,9 @@ export default function ExplorePage() {
                             See all
                         </Link>
                     </div>
-                    <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4">
-                        {recent.map((chat) => (
-                            <ChatCard key={chat.id} chat={chat} className="w-72 shrink-0 snap-start" />
+                    <div className="no-scrollbar -mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:grid lg:grid-cols-4 lg:gap-5 lg:overflow-visible lg:px-0 2xl:grid-cols-6">
+                        {recent.map((chat, index) => (
+                            <ChatCard key={chat.id} chat={chat} className={recentCardStyle({ wideOnly: index >= 4 })} />
                         ))}
                     </div>
                 </section>
@@ -225,7 +232,7 @@ export default function ExplorePage() {
                         </Button>
                     </div>
                 ))}
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <ul className={characterGridStyle}>
                 {(items ?? []).map((character) => (
                     <li key={character.id}>
                         <Link href={`/characters/${character.id}`} className="group flex flex-col gap-2">
@@ -266,8 +273,8 @@ export default function ExplorePage() {
 
 const ExploreGridSkeleton = () => {
     return (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-busy>
-            {[0, 1, 2, 3].map((index) => (
+        <ul className={characterGridStyle} aria-busy>
+            {[0, 1, 2, 3, 4, 5].map((index) => (
                 <li key={index} className="aspect-[4/5] animate-pulse rounded-[20px] bg-surface-plan" />
             ))}
         </ul>

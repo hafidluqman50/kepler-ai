@@ -21,6 +21,8 @@ const characterRowStyle = cva('overflow-hidden rounded-[20px] border border-hair
 });
 const chevronStyle = cva('size-5 shrink-0 text-ink-muted transition-transform', { variants: { open: { true: 'rotate-180', false: '' } } });
 
+const characterListStyle = 'grid items-start gap-2 lg:grid-cols-2 lg:gap-4 2xl:grid-cols-3';
+
 type Sort = 'latest' | 'most' | 'name';
 const sorts: { value: Sort; label: string }[] = [
     { value: 'latest', label: 'Latest' },
@@ -61,7 +63,7 @@ export default function ChatsPage() {
     const empty = recent?.length === 0 && !query;
 
     return (
-        <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 pt-5 pb-28">
+        <main className="flex flex-col gap-6 px-5 pt-5 pb-28 md:gap-8 md:px-8 md:pt-8 xl:px-12 2xl:px-16">
             <header className="flex flex-col gap-1">
                 <h1 className="display text-5xl">My chats</h1>
                 {groups && !empty && (
@@ -93,7 +95,7 @@ export default function ChatsPage() {
                             <h2 id="continue" className="text-sm font-medium text-ink-muted">
                                 Continue
                             </h2>
-                            <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
+                            <div className="no-scrollbar -mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 md:mx-0 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible md:px-0">
                                 {recent === null ? (
                                     <RecentChatsSkeleton />
                                 ) : (
@@ -143,7 +145,7 @@ export default function ChatsPage() {
                         ) : groups.length === 0 ? (
                             <p className="rounded-[20px] bg-surface-plan px-5 py-8 text-center text-sm text-ink-muted">No characters match “{query}”.</p>
                         ) : (
-                            <ul className="flex flex-col gap-2">
+                            <ul className={characterListStyle}>
                                 {groups.map((group) => (
                                     <CharacterRow key={group.id} group={group} />
                                 ))}
@@ -210,7 +212,7 @@ const RecentChatsSkeleton = () => {
 
 const CharacterGroupsSkeleton = () => {
     return (
-        <div className="flex flex-col gap-2">
+        <div className={characterListStyle}>
             {[0, 1, 2].map((index) => (
                 <div key={index} className="h-20 animate-pulse rounded-[20px] bg-surface-plan" />
             ))}
