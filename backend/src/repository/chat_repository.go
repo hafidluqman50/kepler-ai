@@ -234,6 +234,13 @@ func (repository *ChatRepository) AddMessage(ctx context.Context, message *model
     return repository.DB.WithContext(ctx).Create(message).Error
 }
 
+func (repository *ChatRepository) ImageInUse(ctx context.Context, userID int64, imageURL string) (bool, error) {
+    var used bool
+    err := repository.DB.WithContext(ctx).Raw(`SELECT EXISTS (SELECT 1 FROM chat_messages m JOIN chats c ON c.id = m.chat_id
+    WHERE c.user_id = ? AND jsonb_exists(m.images, ?))`, userID, imageURL).Scan(&used).Error
+    return used, err
+}
+
 func (repository *ChatRepository) LastMessage(ctx context.Context, chatID string) (model.ChatMessage, bool, error) {
     var message model.ChatMessage
     ok, err := found(repository.DB.WithContext(ctx).Where("chat_id = ?", chatID).Order("id DESC").First(&message).Error)

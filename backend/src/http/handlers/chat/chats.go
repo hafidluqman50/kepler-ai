@@ -34,6 +34,27 @@ func Start(ginContext *gin.Context) {
     response.Created(ginContext, "chat started", created)
 }
 
+func Fork(ginContext *gin.Context) {
+    id, ok := request.UUIDParam(ginContext, "id")
+    if !ok {
+        return
+    }
+
+    body, err := chatrequest.NewForkRequest(ginContext)
+    if err != nil {
+        response.BadRequest(ginContext, "message_id must be a positive integer")
+        return
+    }
+
+    created, err := chatServices.Forks.Fork(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.MessageID)
+    if err != nil {
+        response.FromError(ginContext, "chats.fork", err)
+        return
+    }
+
+    response.Created(ginContext, "chat forked", created)
+}
+
 func List(ginContext *gin.Context) {
     filter := repository.ChatFilter{
         CharacterID: strings.ToLower(ginContext.Query("character_id")), Query: ginContext.Query("q"),

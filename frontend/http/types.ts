@@ -268,3 +268,11 @@ export type LLMProfile = {
 export type LLMProfileInput = Pick<LLMProfile, 'name' | 'base_url' | 'model' | 'is_active'> & { api_key?: string };
 
 export type LLMProbe = { profile_id?: number; base_url: string; api_key?: string; model?: string };
+
+export type StoppedTurn = {
+    kind: 'send' | 'regenerate' | 'continue';
+    message_id: number;
+    base: string;
+    text: string;
+    reasoning: string;
+};

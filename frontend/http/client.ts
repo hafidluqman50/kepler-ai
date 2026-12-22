@@ -23,6 +23,7 @@ import type {
     Prompt,
     PromptInput,
     Session,
+    StoppedTurn,
     ToolActivity,
     User,
     WebSearchStatus,
@@ -204,6 +205,8 @@ const api = {
     continueReply: (id: string, handlers: StreamHandlers, signal?: AbortSignal) => stream(`/chats/${id}/continue`, {}, handlers, signal),
     startChat: (characterId: string, greetingIndex = 0, personaId?: number) =>
         request<Chat>('POST', '/chats', { character_id: characterId, greeting_index: greetingIndex, persona_id: personaId }),
+    stopReply: (id: string, turn: StoppedTurn) => request<ChatDetail>('POST', `/chats/${id}/stop`, turn),
+    forkChat: (id: string, messageId: number) => request<Chat>('POST', `/chats/${id}/fork`, { message_id: messageId }),
     chat: (id: string) => request<ChatDetail>('GET', `/chats/${id}`),
     updateChatSettings: (id: string, patch: Partial<Chat>) => request<Chat>('PATCH', `/chats/${id}/settings`, patch),
     saveMemory: (id: string, input: MemoryInput) => request<MemoryState>('PUT', `/chats/${id}/memory`, input),

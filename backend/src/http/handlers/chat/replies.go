@@ -57,6 +57,27 @@ func Continue(ginContext *gin.Context) {
     })
 }
 
+func Stop(ginContext *gin.Context) {
+    id, ok := request.UUIDParam(ginContext, "id")
+    if !ok {
+        return
+    }
+
+    body, err := chatrequest.NewStopRequest(ginContext)
+    if err != nil {
+        response.BadRequest(ginContext, err.Error())
+        return
+    }
+
+    detail, err := chatServices.Turns.Stop(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Input())
+    if err != nil {
+        response.FromError(ginContext, "chats.stop", err)
+        return
+    }
+
+    response.OK(ginContext, "stopped", detail)
+}
+
 func Preview(ginContext *gin.Context) {
     id, ok := request.UUIDParam(ginContext, "id")
     if !ok {

@@ -3,7 +3,22 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ArrowUp, ChevronLeft, ChevronRight, Copy, Globe, Lightbulb, Loader2, Paperclip, Pencil, RotateCcw, Square, StepForward, Trash2 } from 'lucide-react';
+import {
+    ArrowUp,
+    ChevronLeft,
+    ChevronRight,
+    Copy,
+    Globe,
+    Lightbulb,
+    Loader2,
+    Paperclip,
+    Pencil,
+    RotateCcw,
+    Split,
+    Square,
+    StepForward,
+    Trash2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/character/CharacterArt';
 import { Markdown } from '@/components/character/Markdown';
@@ -18,11 +33,12 @@ import { ImageAttachments } from '@/components/chat/ImageAttachments';
 import { prepareImage } from '@/lib/image';
 
 import { api, ApiError } from '@/http/client';
-import type { Character, Chat, ChatMessage, ChatTotals, MemoryState, Persona, ReplyLength, ToolActivity as ToolActivityData } from '@/http/types';
+import type { Character, Chat, ChatMessage, ChatTotals, MemoryState, Persona, ReplyLength, StoppedTurn, ToolActivity as ToolActivityData } from '@/http/types';
 import { ContextUsage } from '@/components/chat/ContextUsage';
 import { MessageEditor } from '@/components/chat/MessageEditor';
 import { ImageDropZone } from '@/components/chat/ImageDropZone';
 import { DeleteMessageSheet } from '@/components/chat/DeleteMessageSheet';
+import { ForkSheet } from '@/components/chat/ForkSheet';
 import { cva } from 'class-variance-authority';
 
 const thinkToggleStyle = cva('flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm', {
@@ -65,6 +81,7 @@ const ChatRoom = () => {
     const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
     const [deletingIndex, setDeletingIndex] = useState<number | null>(null);
+    const [forkingIndex, setForkingIndex] = useState<number | null>(null);
     const [chatListOpen, setChatListOpen] = useState(false);
     const [starting, setStarting] = useState(false);
     const [picked, setPicked] = useState<PickedImage[]>([]);
@@ -95,7 +112,7 @@ const ChatRoom = () => {
     }, [chatId, router]);
 
     const refreshWhenVisible = useEffectEvent(async () => {
-        if (document.visibilityState !== 'visible' || !chat || mode || editingIndex !== null || deletingIndex !== null) return;
+        if (document.visibilityState !== 'visible' || !chat || mode || editingIndex !== null || deletingIndex !== null || forkingIndex !== null) return;
         const detail = await api.chat(chatId).catch(() => null);
         if (!detail || abort.current || detail.messages.at(-1)?.id === messages.at(-1)?.id) return;
         setMessages(detail.messages);
@@ -174,9 +191,17 @@ const ChatRoom = () => {
         }
 
         const replaceLast = kind !== 'send';
+        const base = replaceLast ? messages.at(-1) : undefined;
+        const written = { text: '', reasoning: '' };
         const handlers = {
-            onDelta: (text: string) => setStreaming((textItem) => (textItem ?? '') + text),
-            onReasoning: (text: string) => setThinking((textItem) => textItem + text),
+            onDelta: (text: string) => {
+                written.text += text;
+                setStreaming(written.text);
+            },
+            onReasoning: (text: string) => {
+                written.reasoning += text;
+                setThinking(written.reasoning);
+            },
             onTool: (activity: ToolActivityData) =>
                 setLiveTools((current) =>
                     current.some((item) => item.id === activity.id)
@@ -204,6 +229,7 @@ const ChatRoom = () => {
             else await api.continueReply(chatId, handlers, ctrl.signal);
         } catch (failure) {
             if ((failure as Error).name !== 'AbortError') setError((failure as Error).message);
+            else if (written.text.trim()) await keepStopped({ kind, message_id: base?.id ?? 0, base: base?.content ?? '', ...written });
         } finally {
             setStreaming(null);
             setThinking('');
@@ -211,6 +237,23 @@ const ChatRoom = () => {
             setMode(null);
             abort.current = null;
         }
+    }
+
+    async function keepStopped(turn: StoppedTurn) {
+        try {
+            const detail = await api.stopReply(chatId, turn);
+            setMessages(detail.messages);
+            setMemory(detail.memory);
+            setTotals(detail.totals);
+        } catch (failure) {
+            setError(failure instanceof Error ? failure.message : 'Could not keep the reply.');
+        }
+    }
+
+    async function forkFrom(index: number) {
+        const target = await savedMessage(index);
+        const fork = await api.forkChat(chatId, target.id);
+        router.push(`/chats/${fork.id}`);
     }
 
     async function savedMessage(index: number) {
@@ -421,6 +464,9 @@ const ChatRoom = () => {
                                         <Button variant="ghost" size="icon-sm" aria-label="Edit message" onClick={() => setEditingIndex(index)}>
                                             <Pencil />
                                         </Button>
+                                        <Button variant="ghost" size="icon-sm" aria-label="Fork from here" onClick={() => setForkingIndex(index)}>
+                                            <Split />
+                                        </Button>
                                         <Button variant="ghost" size="icon-sm" aria-label="Delete message" onClick={() => setDeletingIndex(index)}>
                                             <Trash2 />
                                         </Button>
@@ -469,6 +515,9 @@ const ChatRoom = () => {
                                     >
                                         <Copy />
                                     </Button>
+                                    <Button variant="ghost" size="icon-sm" aria-label="Fork from here" onClick={() => setForkingIndex(index)}>
+                                        <Split />
+                                    </Button>
                                     <Button variant="ghost" size="icon-sm" aria-label="Delete reply" onClick={() => setDeletingIndex(index)}>
                                         <Trash2 />
                                     </Button>
@@ -489,6 +538,9 @@ const ChatRoom = () => {
                                         onClick={() => navigator.clipboard?.writeText(show(message.content))}
                                     >
                                         <Copy />
+                                    </Button>
+                                    <Button variant="ghost" size="icon-sm" aria-label="Fork from here" onClick={() => setForkingIndex(index)}>
+                                        <Split />
                                     </Button>
                                     <Button variant="ghost" size="icon-sm" aria-label="Delete reply" onClick={() => setDeletingIndex(index)}>
                                         <Trash2 />
@@ -528,6 +580,11 @@ const ChatRoom = () => {
                         </div>
                     );
                 })}
+                {!busy && !needsLLM && editingIndex === null && messages.at(-1)?.role === 'user' && (
+                    <Button variant="secondary" size="sm" className="self-end" onClick={() => run('send')}>
+                        <RotateCcw /> Get a reply
+                    </Button>
+                )}
                 {busy && mode !== 'continue' && (
                     <div className="flex flex-col gap-2">
                         <span className="text-xs font-medium text-ink-muted">{name}</span>
@@ -553,6 +610,9 @@ const ChatRoom = () => {
                 )}
             </div>
 
+            {forkingIndex !== null && messages[forkingIndex] && (
+                <ForkSheet messageCount={forkingIndex + 1} onFork={() => forkFrom(forkingIndex)} onClose={() => setForkingIndex(null)} />
+            )}
             {deletingIndex !== null && messages[deletingIndex] && (
                 <DeleteMessageSheet
                     following={messages.length - deletingIndex - 1}

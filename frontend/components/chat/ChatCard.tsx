@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Avatar } from '@/components/character/CharacterArt';
 import { UnreadDot } from '@/components/chat/UnreadDot';
-import { fillNames } from '@/lib/utils';
+import { fillNames, isFork } from '@/lib/utils';
 import { timeAgo } from '@/lib/time';
 import type { ChatSummary } from '@/http/types';
 import { twMerge } from 'tailwind-merge';
@@ -29,7 +29,9 @@ const ChatCard = ({ chat, className }: { chat: ChatSummary; className?: string }
                 <Avatar name={name} src={chat.character.avatar_url} size={44} />
                 <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium">{name}</span>
-                    <span className="text-xs text-ink-muted">{timeAgo(chat.updated_at)}</span>
+                    <span className="text-xs text-ink-muted">
+                        {isFork(chat.title) ? `${chat.title} · ${timeAgo(chat.updated_at)}` : timeAgo(chat.updated_at)}
+                    </span>
                 </span>
                 {chat.unread && <UnreadDot />}
             </span>

@@ -20,6 +20,8 @@ type Services struct {
     Replies *ChatReplyService
     Memory *ChatMemoryService
     Nudges *ChatNudgeService
+    Turns *ChatTurnService
+    Forks *ChatForkService
 }
 
 func NewServices(dependencies Dependencies) *Services {
@@ -28,12 +30,15 @@ func NewServices(dependencies Dependencies) *Services {
     prompt := &ChatPromptService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Scripts: repos.Script, Prompts: dependencies.Prompts}
     memory := &ChatMemoryService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Storage: storage, LLM: dependencies.LLM, Transactions: transactions}
     chats := &ChatService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Storage: storage, Memory: memory, Transactions: transactions}
+    turns := &ChatTurnService{Detail: chats, Chats: repos.Chat, Storage: storage, Transactions: transactions}
     return &Services{
         Chats: chats,
         Settings: &ChatSettingsService{Chats: repos.Chat, Personas: repos.Persona, Storage: storage},
         Messages: &ChatMessageService{Chats: chats, Messages: repos.Chat, Storage: storage, Media: dependencies.Media, Transactions: transactions},
-        Replies: &ChatReplyService{Chats: repos.Chat, Storage: storage, Prompt: prompt, LLM: dependencies.LLM, Web: dependencies.Web, Media: dependencies.Media},
+        Replies: &ChatReplyService{Chats: repos.Chat, Storage: storage, Turns: turns, Prompt: prompt, LLM: dependencies.LLM, Web: dependencies.Web, Media: dependencies.Media},
         Memory: memory,
         Nudges: &ChatNudgeService{Chats: repos.Chat, Storage: storage, Prompt: prompt, LLM: dependencies.LLM, Transactions: transactions},
+        Turns: turns,
+        Forks: &ChatForkService{Storage: storage, Transactions: transactions},
     }
 }

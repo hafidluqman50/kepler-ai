@@ -11,4 +11,6 @@ const fillNames = (text: string, char: string, user: string) => {
     return text.replace(/\{\{\s*char\s*\}\}|\{\s*char\s*\}/gi, char).replace(/\{\{\s*user\s*\}\}|\{\s*user\s*\}/gi, user);
 };
 
-export { estimateTokens, initials, fillNames };
+const isFork = (title: string) => /^Fork at message \d+$/.test(title);
+
+export { estimateTokens, initials, fillNames, isFork };

@@ -181,6 +181,15 @@ func (service *ChatMessageService) deleteImages(ctx context.Context, userID int6
                 continue
             }
 
+            used, err := service.Messages.ImageInUse(ctx, userID, imageURL)
+            if err != nil {
+                slog.WarnContext(ctx, "chat: image use check failed", "chat_id", message.ChatID, "message_id", message.ID, "image_url", imageURL, "error", err)
+            }
+
+            if err != nil || used {
+                continue
+            }
+
             if err := service.Media.Delete(ctx, imageURL); err != nil {
                 slog.WarnContext(ctx, "chat: image delete failed", "chat_id", message.ChatID, "message_id", message.ID, "image_url", imageURL, "error", err)
             }

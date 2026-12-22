@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { cva } from 'class-variance-authority';
 import { Avatar } from '@/components/character/CharacterArt';
 import { UnreadDot } from '@/components/chat/UnreadDot';
-import { fillNames } from '@/lib/utils';
+import { fillNames, isFork } from '@/lib/utils';
 import { timeAgo } from '@/lib/time';
 import type { ChatSummary } from '@/http/types';
 
@@ -35,6 +35,7 @@ const ChatRow = ({ chat, characterName, current = false, onOpen }: ChatRowProps)
                 </span>
                 <span className="text-xs text-ink-muted">
                     {current ? 'This chat · ' : ''}
+                    {isFork(chat.title) && `${chat.title} · `}
                     {timeAgo(chat.updated_at)} · {chat.message_count} messages · as {user}
                 </span>
             </span>

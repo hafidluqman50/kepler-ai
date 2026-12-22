@@ -1,7 +1,7 @@
 package chat
 
-// Owns: one reply turn: send, regenerate, continue, and the prompt preview.
-// Does not own: the model loop (service/agent), loading the prompt (chat_prompt_service.go), HTTP/SSE framing (http/handlers/chat).
+// Owns: asking the model for a reply: send, regenerate, continue, and the prompt preview.
+// Does not own: saving the result (chat_turn_service.go), the model loop (service/agent), loading the prompt (chat_prompt_service.go), HTTP/SSE framing (http/handlers/chat).
 
 import (
     "context"
@@ -13,8 +13,6 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "net/http"
     "strings"
-    "unicode"
-    "unicode/utf8"
 )
 
 type LLMSource interface {
@@ -28,6 +26,7 @@ type WebSource interface {
 type ChatReplyService struct {
     Chats *repository.ChatRepository
     Storage *ChatStorageService
+    Turns *ChatTurnService
     Prompt *ChatPromptService
     LLM LLMSource
     Web WebSource
@@ -56,7 +55,7 @@ func (service *ChatReplyService) Reply(ctx context.Context, userID int64, chatID
         }
     }
 
-    return service.generate(ctx, chat, events, modeReply)
+    return service.generate(ctx, chat, events, TurnReply)
 }
 
 func (service *ChatReplyService) Regenerate(ctx context.Context, userID int64, chatID string, events agent.ReplyEvents) (model.ChatMessage, error) {
@@ -65,7 +64,7 @@ func (service *ChatReplyService) Regenerate(ctx context.Context, userID int64, c
         return model.ChatMessage{}, err
     }
 
-    return service.generate(ctx, chat, events, modeRegenerate)
+    return service.generate(ctx, chat, events, TurnRegenerate)
 }
 
 func (service *ChatReplyService) Continue(ctx context.Context, userID int64, chatID string, events agent.ReplyEvents) (model.ChatMessage, error) {
@@ -74,7 +73,7 @@ func (service *ChatReplyService) Continue(ctx context.Context, userID int64, cha
         return model.ChatMessage{}, err
     }
 
-    return service.generate(ctx, chat, events, modeContinue)
+    return service.generate(ctx, chat, events, TurnContinue)
 }
 
 func (service *ChatReplyService) Preview(ctx context.Context, userID int64, chatID string) (agent.BuiltPrompt, error) {
@@ -95,31 +94,20 @@ func (service *ChatReplyService) Preview(ctx context.Context, userID int64, chat
     return agent.Build(input), nil
 }
 
-type genMode int
-
-const (
-    modeReply genMode = iota
-    modeRegenerate
-    modeContinue
-)
-
-func (service *ChatReplyService) generate(ctx context.Context, chat model.Chat, events agent.ReplyEvents, mode genMode) (model.ChatMessage, error) {
+func (service *ChatReplyService) generate(ctx context.Context, chat model.Chat, events agent.ReplyEvents, mode TurnMode) (model.ChatMessage, error) {
     replyModel, err := service.LLM.Active(ctx, chat.UserID)
     if err != nil {
         return model.ChatMessage{}, err
     }
 
-    var last model.ChatMessage
-    hasLast := false
-    if mode != modeReply {
-        if last, hasLast, err = service.Chats.LastMessage(ctx, chat.ID); err != nil {
-            return model.ChatMessage{}, err
-        }
-
-        hasLast = hasLast && last.Role == model.RoleAssistant
+    last, _, err := service.Chats.LastMessage(ctx, chat.ID)
+    if err != nil {
+        return model.ChatMessage{}, err
     }
 
-    rewritesNudge := mode == modeRegenerate && hasLast && last.SilenceHours > 0
+    turn := Turn{Mode: mode, MessageID: last.ID, Base: last.Content}
+    hasLast := last.Role == model.RoleAssistant
+    rewritesNudge := mode == TurnRegenerate && hasLast && last.SilenceHours > 0
     if rewritesNudge {
         chat = nudgeLimits(chat)
     }
@@ -134,11 +122,11 @@ func (service *ChatReplyService) generate(ctx context.Context, chat model.Chat, 
     }
 
     switch mode {
-    case modeRegenerate:
+    case TurnRegenerate:
         if hasLast && len(input.History) > 0 {
             input.History = input.History[:len(input.History)-1]
         }
-    case modeContinue:
+    case TurnContinue:
         if !hasLast {
             return model.ChatMessage{}, &core.AppError{Message: "chat: there is no reply to continue", StatusCode: http.StatusBadRequest}
         }
@@ -154,48 +142,15 @@ func (service *ChatReplyService) generate(ctx context.Context, chat model.Chat, 
     input.ToolsOffered = len(tools.Definitions) > 0
     built := agent.Build(input)
     result, err := agent.RunReply(ctx, agent.ReplyRun{Model: replyModel, Messages: agent.SchemaMessages(built.Messages), Options: replyModel.Options(ReplyParams(chat)), Tools: tools, Events: events})
-    if err != nil {
+    if err != nil && (!result.Interrupted || strings.TrimSpace(result.Text) == "") {
         return model.ChatMessage{}, providerError(err)
     }
 
-    saveCtx := context.WithoutCancel(ctx)
-    version := model.Swipe{Content: strings.TrimSpace(result.Text), Reasoning: strings.TrimSpace(result.Reasoning), Truncated: result.Truncated, Tools: result.Activities, Usage: result.Usage}
-
-    switch {
-    case mode == modeContinue:
-        swipe := last.Current()
-        swipe.Content = joinContinuation(swipe.Content, result.Text)
-        if reasoning := strings.TrimSpace(result.Reasoning); reasoning != "" {
-            swipe.Reasoning = strings.TrimSpace(swipe.Reasoning + "\n\n" + reasoning)
-        }
-
-        swipe.Truncated = result.Truncated
-        swipe.Usage = swipe.Usage.Add(result.Usage)
-        last.SetCurrent(swipe)
-        if err := service.Storage.UpdateMessage(saveCtx, &last); err != nil {
-            return model.ChatMessage{}, fmt.Errorf("save continuation: %w", err)
-        }
-
-        return last, nil
-    case mode == modeRegenerate && hasLast:
-        last.AddSwipe(version)
-        if err := service.Storage.UpdateMessage(saveCtx, &last); err != nil {
-            return model.ChatMessage{}, fmt.Errorf("save swipe: %w", err)
-        }
-
-        return last, nil
-    }
-
-    reply := model.ChatMessage{ChatID: chat.ID, Role: model.RoleAssistant, Content: version.Content, Reasoning: version.Reasoning, Truncated: version.Truncated, Tools: version.Tools, Usage: version.Usage}
-    if err := service.Storage.AddMessage(saveCtx, &reply); err != nil {
-        return model.ChatMessage{}, fmt.Errorf("save reply: %w", err)
-    }
-
-    return reply, nil
+    return service.Turns.Save(context.WithoutCancel(ctx), chat.ID, turn, result)
 }
 
-func (service *ChatReplyService) toolsFor(ctx context.Context, chat model.Chat, mode genMode) (agent.Toolbox, error) {
-    if !chat.WebTools || mode == modeContinue {
+func (service *ChatReplyService) toolsFor(ctx context.Context, chat model.Chat, mode TurnMode) (agent.Toolbox, error) {
+    if !chat.WebTools || mode == TurnContinue {
         return agent.Toolbox{}, nil
     }
 
@@ -205,23 +160,4 @@ func (service *ChatReplyService) toolsFor(ctx context.Context, chat model.Chat, 
     }
 
     return agent.WebToolbox(client), nil
-}
-
-func joinContinuation(previous, next string) string {
-    if previous == "" {
-        return strings.TrimSpace(next)
-    }
-
-    next = strings.TrimRight(next, " \t\r\n")
-    if next == "" {
-        return previous
-    }
-
-    first, _ := utf8.DecodeRuneInString(next)
-    lastR, _ := utf8.DecodeLastRuneInString(previous)
-    if unicode.IsSpace(first) || unicode.IsSpace(lastR) || unicode.IsPunct(first) {
-        return previous + next
-    }
-
-    return previous + " " + next
 }

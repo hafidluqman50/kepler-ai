@@ -58,6 +58,7 @@ type ReplyResult struct {
     Truncated bool
     Activities model.ToolActivities
     Usage model.TokenUsage
+    Interrupted bool
 }
 
 // Tier: per-request.
@@ -70,6 +71,7 @@ type replyTurn struct {
     truncated bool
     activities model.ToolActivities
     usage model.TokenUsage
+    readerGone bool
 }
 
 // Tier: per-process, compiled once on first reply.
@@ -85,9 +87,13 @@ func RunReply(ctx context.Context, run ReplyRun) (ReplyResult, error) {
         return ReplyResult{}, fmt.Errorf("agent: compile reply graph: %w", replyGraph.err)
     }
 
-    turn, err := replyGraph.runnable.Invoke(ctx, &replyTurn{run: run, messages: append([]*schema.Message(nil), run.Messages...)})
-    if err != nil {
-        return ReplyResult{}, external.ProviderError(err)
+    turn := &replyTurn{run: run, messages: append([]*schema.Message(nil), run.Messages...)}
+    if _, err := replyGraph.runnable.Invoke(ctx, turn); err != nil {
+        interrupted := turn.readerGone || errors.Is(ctx.Err(), context.Canceled)
+        usage := turn.usage.Add(RoundUsage(nil, turn.messages, turn.text.String()+turn.reasoning.String(), nil))
+        return ReplyResult{
+            Text: turn.text.String(), Reasoning: turn.reasoning.String(), Truncated: true, Activities: turn.activities, Usage: usage, Interrupted: interrupted,
+        }, external.ProviderError(err)
     }
 
     return ReplyResult{Text: turn.text.String(), Reasoning: turn.reasoning.String(), Truncated: turn.truncated, Activities: turn.activities, Usage: turn.usage}, nil
@@ -205,7 +211,12 @@ func (turn *replyTurn) emit(delta Delta, roundText *strings.Builder) error {
         return nil
     }
 
-    return turn.run.Events.OnDelta(Delta{Text: text, Reasoning: delta.Reasoning})
+    if err := turn.run.Events.OnDelta(Delta{Text: text, Reasoning: delta.Reasoning}); err != nil {
+        turn.readerGone = true
+        return err
+    }
+
+    return nil
 }
 
 func nextStep(_ context.Context, turn *replyTurn) (string, error) {
