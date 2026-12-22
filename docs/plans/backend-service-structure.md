@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.3 |
+| **Version** | 2.2 |
 | **Status** | Done 2026-12-22 |
 | **Date Created** | 2026-12-22 |
 | **Last Updated** | 2026-12-22 |
@@ -13,6 +13,9 @@
 | 1.1 | 2026-12-22 | Self-review. Definition of Done: the dependency rules are a test, not only prose. Feature Description: ownership and message writes move to `ChatStorage`, otherwise chat, memory and message services import each other in a circle. Code Shape: the duplicate HTTP chat client is deleted, the connection test uses the same model path as a reply |
 | 1.2 | 2026-12-22 | Owner asked to watch the file names. Definition of Done: naming rule added. Feature Description and Impacted Files: files are `<domain>_<role>.go` as in the `naming` skill, and the type matches the file |
 | 1.3 | 2026-12-22 | Header: done. Definition of Done: one intended behaviour change, summary errors now show the provider's message. Feature Description: `chat_provider_error.go` added. Verification Plan: results; the browser flow is replaced by comparing every API answer, because the frontend did not change |
+| 2.0 | 2026-12-22 | Owner's review: `safe_http_client.go` is not an external system, and the names in `service/` still mix styles. Definition of Done and Feature Description: a service folder holds services only, every file is `_service.go`, `index.go` or `instructions.go`, as in PulsarFi; the guarded HTTP client moves to `config/`, the error type to `app/core/`. Verification Plan: the same old/new comparison is repeated |
+| 2.1 | 2026-12-22 | Owner asked to check the other layers. Problem Statement 6 to 8, Definition of Done and Feature Description: `http/request/` added, the chat handler split by endpoint group, one table per model file. `response/`, `middleware/`, `routes/` and `repository/` were checked and stay |
+| 2.2 | 2026-12-22 | Verification Plan: results of the second round |
 
 ## Problem Statement
 
@@ -31,6 +34,12 @@
 5. `character`, `script` and `llmprofile` mix entry points and validation in
    one file. The owner's `service-repository-infra` skill asks for one service
    per workflow and files split by stage; the code did not follow it.
+6. `http/` has no request layer: body types sit in handlers, and parsing an id
+   is copied five times.
+7. Some services take their input with JSON tags and handlers bind the body
+   straight into it, so the service knows the transport.
+8. `http/handlers/chat/handler.go` holds every chat endpoint (387 lines), and
+   `model/chat.go` holds three tables.
 
 ## Definition of Done
 
@@ -45,11 +54,22 @@
 - **`service/chat/`** has one service per workflow, each in its own file.
 - `llmprofile` and `websearch` do not import `chat`. Handlers do not import
   `external`.
-- **File names are `<domain>_<role>.go`**, lower snake case. `_service.go` holds
-  exactly one exported `…Service` type with the same name as the file. Other
-  files name their stage (`_validation`, `_storage`, `_loader`). `index.go`
-  only wires. Files in `agent/` and `external/` are named after what they are
-  (`prompt_builder.go`, `tavily_service.go`), as in PulsarFi.
+- **`service/` holds services only.** Every file there is `<name>_service.go`,
+  `index.go` (wiring) or `instructions.go` (text for the model), as in
+  PulsarFi. A workflow that needs more than one file adds its stage before the
+  suffix (`chat_memory_compaction_service.go`). An exported `…Service` type
+  lives in the file with its name.
+- What is not a service lives outside: `config/http_client.go` (the HTTP client
+  that refuses private addresses, next to the database connection) and
+  `app/core/app_error.go`.
+- **`http/request/<area>/<name>_request.go`** owns what a body looks like:
+  `New<Name>Request` binds it, `Input()` turns it into the service's input.
+  `request/base_request.go` parses path ids. Services have no JSON tags on
+  inputs; results keep theirs.
+- Handlers with many endpoints are split by group, with the injected services in
+  `dependencies.go`, as in PulsarFi.
+- Error texts for a malformed body name the new request type
+  (`StartRequest` instead of `startRequest`); status codes do not change.
 - These rules are checked by a test that reads the imports.
 - One intended change: when the provider fails during a memory summary, the
   API answers 502 with the provider's message instead of 500 "unexpected error".
@@ -60,41 +80,50 @@
 ## Feature Description
 
 ```
+config/
+├── database.go, env.go
+└── http_client.go               NewSafeHTTPClient, refuses private and metadata addresses
+app/core/app_error.go            the one error type
+http/
+├── routes/router.go
+├── middleware/                  auth, cors, logger
+├── request/                     base_request.go and <area>/<name>_request.go
+├── response/response.go
+└── handlers/<area>/             chat: chats.go, messages.go, replies.go, memory.go, dependencies.go
+model/                           one table per file
 service/
-├── index.go                     wires everything, the only place that knows all of it
+├── index.go                     wires everything
 ├── external/                    systems outside Kepler
-│   ├── llm_service.go           OpenAI-compatible provider: model, options, model list, errors
+│   ├── llm_service.go           OpenAI-compatible provider
 │   ├── tavily_service.go        web search and page text
-│   ├── storage_service.go       S3-compatible bucket
-│   └── safe_http_client.go      the client for user-supplied URLs
+│   └── storage_service.go       S3-compatible bucket
 ├── agent/                       the character agent
-│   ├── prompt_builder.go        Build, the only place that lays out a prompt
-│   ├── lore_activation.go
-│   ├── reply_graph.go           the Eino graph
-│   ├── think_splitter.go
-│   ├── token_usage.go
-│   ├── web_tools.go             web_search and read_page as agent tools
-│   └── memory_writer.go         chapter and story prompts, parsing
+│   ├── instructions.go          every fixed text the model reads
+│   ├── prompt_service.go        Build, the only place that lays out a prompt
+│   ├── lore_service.go          which lore is active
+│   ├── reply_service.go         the Eino graph
+│   ├── stream_service.go        separates thinking from text in a stream
+│   ├── tools_service.go         web_search and read_page
+│   ├── memory_service.go        writes chapters and the story
+│   └── token_service.go         estimates and usage of one call
 ├── chat/                        chat workflows
-│   ├── index.go                 builds the services below from one Dependencies
-│   ├── chat_service.go          ChatService: start, list, open
-│   ├── chat_settings_service.go ChatSettingsService: per-chat settings
-│   ├── chat_message_service.go  ChatMessageService: edit, choose version, delete
-│   ├── chat_reply_service.go    ChatReplyService: reply, regenerate, continue, preview
-│   ├── chat_nudge_service.go    ChatNudgeService: the character texts first
-│   ├── chat_memory_service.go   ChatMemoryService: view, save, compact
-│   ├── chat_prompt_loader.go    ChatPromptLoader: loads what the prompt needs, runs scripts
-│   ├── chat_storage.go          ChatStorage: ownership check, message writes with their touch
-│   ├── chat_memory_coverage.go  which messages chapters cover
-│   ├── chat_reply_params.go     chat settings to provider parameters
-│   ├── chat_greeting.go         greetings as versions of the first message
-│   ├── chat_provider_error.go   provider errors as API errors
-│   └── chat_message_images.go   which image URLs a message may carry
-├── llmprofile/                  llm_profile_service.go, llm_profile_connection_service.go, llm_profile_validation.go
-├── websearch/                   web_search_service.go: the user's key only
-├── character/                   character_service.go, character_validation.go, character_search.go
-├── script/                      script_service.go, script_validation.go
-└── auth, persona, prompt, upload, apperr   unchanged
+│   ├── index.go
+│   ├── chat_service.go                    start, list, open
+│   ├── chat_settings_service.go           per-chat settings
+│   ├── chat_message_service.go            edit, choose version, delete
+│   ├── chat_image_service.go              which images a message may carry
+│   ├── chat_reply_service.go              reply, regenerate, continue, preview
+│   ├── chat_prompt_service.go             loads what a prompt needs, runs scripts
+│   ├── chat_provider_service.go           chat settings and errors, to and from the provider
+│   ├── chat_nudge_service.go              the character texts first
+│   ├── chat_memory_service.go             view and save memory, what chapters cover
+│   ├── chat_memory_compaction_service.go  summarize and merge
+│   ├── chat_usage_service.go              tokens a chat has spent
+│   └── chat_storage_service.go            ownership check, message writes with their touch
+├── llmprofile/                  llm_profile_service.go, llm_profile_connection_service.go, llm_profile_validation_service.go
+├── character/                   character_service.go, character_search_service.go, character_validation_service.go
+├── script/                      script_service.go, script_validation_service.go
+└── auth, persona, prompt, upload, websearch: one <name>_service.go each
 ```
 
 Allowed directions: handler → chat, llmprofile, … → agent → external.
@@ -159,16 +188,16 @@ func (service *LLMService) ListModels(ctx, connection LLMConnection) ([]string, 
 func (replyModel ReplyModel) Options(params ReplyParams) []model.Option // vendor fields per provider.
 func ProviderError(err error) error // vendor errors to UpstreamError.
 
-type ChatStorage struct { Chats; Transactions } // Owned, AddMessage, UpdateMessage.
-type ChatPromptLoader struct { … }                 // Load(ctx, chat) (agent.PromptInput, error).
+type ChatStorageService struct { Chats; Transactions } // Owned, AddMessage, UpdateMessage.
+type ChatPromptService struct { … }                 // Load(ctx, chat) (agent.PromptInput, error).
 ```
 
 ### Call flow (after)
 
 ```
-handler → ChatReplyService.Reply → ChatPromptLoader.Load → agent.Build
+handler → ChatReplyService.Reply → ChatPromptService.Load → agent.Build
         → LLMProfileService.Active → external.LLMService.ReplyModel
-        → agent.RunReply → ChatStorage.AddMessage
+        → agent.RunReply → ChatStorageService.AddMessage
 ```
 
 ### Deleted
@@ -201,7 +230,7 @@ flowchart LR
 - `dependencies_test.go`: fails when `external` imports a service, when a
   vendor SDK is imported outside `external`, when a service other than
   `service/index.go` imports `chat`, when a handler imports `external`, or when
-  a `_service.go` file does not hold the matching type.
+  a file in `service/` breaks the naming rule.
 - The request sent to the provider is byte-identical before and after for one
   fixed chat (local fake provider), for a reply and for a silence message.
 - Old and new binaries run on the same database copy; every API answer below is
@@ -213,3 +242,8 @@ byte-identical. Eleven API answers (settings, reply, regenerate, continue,
 preview, summary, silence run, connection test, wrong key, model list, chat)
 are identical apart from timestamps. `chat_service.go` went from 818 to 168
 lines; the largest file in `service/chat/` is 430.
+
+Second round, 2026-12-22 (service names, request layer, models): all Go tests
+pass; the five provider requests are byte-identical again; 104 API calls over
+every route group, malformed bodies included, give the same status and body,
+except the Go type name inside six 400 messages.

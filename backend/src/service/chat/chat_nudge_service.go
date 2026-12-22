@@ -1,7 +1,7 @@
 package chat
 
 // Owns: the message a character writes on its own after a silence: which chats, once per silence, saving it.
-// Does not own: the schedule (vercel.json, .github/workflows/nudges.yml), the note's wording and place (service/agent/prompt_builder.go).
+// Does not own: the schedule (vercel.json, .github/workflows/nudges.yml), the note's wording and place (service/agent/prompt_service.go).
 
 import (
     "context"
@@ -18,8 +18,8 @@ import (
 
 type ChatNudgeService struct {
     Chats *repository.ChatRepository
-    Storage *ChatStorage
-    Prompt *ChatPromptLoader
+    Storage *ChatStorageService
+    Prompt *ChatPromptService
     LLM LLMSource
     Transactions *repository.Transactions
 }

@@ -2,9 +2,9 @@ package personasvc
 
 import (
     "context"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "net/http"
     "strings"
 )
@@ -28,7 +28,7 @@ func (service *PersonaService) List(ctx context.Context, userID int64) ([]model.
 func (service *PersonaService) Save(ctx context.Context, userID, id int64, input SaveInput) (model.Persona, error) {
     name := strings.TrimSpace(input.Name)
     if name == "" || len([]rune(name)) > 60 {
-        return model.Persona{}, &apperr.AppError{Message: "persona: name must be 1-60 characters", StatusCode: http.StatusBadRequest}
+        return model.Persona{}, &core.AppError{Message: "persona: name must be 1-60 characters", StatusCode: http.StatusBadRequest}
     }
 
     persona := model.Persona{UserID: userID}
@@ -39,7 +39,7 @@ func (service *PersonaService) Save(ctx context.Context, userID, id int64, input
         }
 
         if !ok {
-            return model.Persona{}, &apperr.AppError{Message: "persona: not found", StatusCode: http.StatusNotFound}
+            return model.Persona{}, &core.AppError{Message: "persona: not found", StatusCode: http.StatusNotFound}
         }
 
         persona = existing

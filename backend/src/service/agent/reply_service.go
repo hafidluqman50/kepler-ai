@@ -1,7 +1,7 @@
 package agent
 
 // Owns: one reply as an Eino compose.Graph: stream the model, run tool calls, loop until text.
-// Does not own: building the prompt (prompt_builder.go), saving the reply (service/chat), the provider (service/external).
+// Does not own: building the prompt (prompt_service.go), saving the reply (service/chat), the provider (service/external).
 
 import (
     "context"

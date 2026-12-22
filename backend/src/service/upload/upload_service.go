@@ -11,7 +11,7 @@ import (
     "encoding/hex"
     "errors"
     "fmt"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "image"
     _ "image/gif"
     _ "image/jpeg"
@@ -50,34 +50,34 @@ var extByType = map[string]string{
 
 func (service *UploadService) Image(ctx context.Context, userID int64, kind string, payload []byte) (Result, error) {
     if service.Store == nil {
-        return Result{}, &apperr.AppError{Message: "upload: uploads are not configured on this server", StatusCode: http.StatusServiceUnavailable}
+        return Result{}, &core.AppError{Message: "upload: uploads are not configured on this server", StatusCode: http.StatusServiceUnavailable}
     }
 
     if !Kinds[kind] {
-        return Result{}, &apperr.AppError{Message: "upload: kind must be avatar, cover, persona or script", StatusCode: http.StatusBadRequest}
+        return Result{}, &core.AppError{Message: "upload: kind must be avatar, cover, persona or script", StatusCode: http.StatusBadRequest}
     }
 
     if len(payload) == 0 {
-        return Result{}, &apperr.AppError{Message: "upload: file is empty", StatusCode: http.StatusBadRequest}
+        return Result{}, &core.AppError{Message: "upload: file is empty", StatusCode: http.StatusBadRequest}
     }
 
     if len(payload) > MaxBytes {
-        return Result{}, &apperr.AppError{Message: "upload: image must be at most 4 MB", StatusCode: http.StatusBadRequest}
+        return Result{}, &core.AppError{Message: "upload: image must be at most 4 MB", StatusCode: http.StatusBadRequest}
     }
 
     contentType := http.DetectContentType(payload)
     extension, ok := extByType[contentType]
     if !ok {
-        return Result{}, &apperr.AppError{Message: "upload: only PNG, JPEG, WebP or GIF images are allowed", StatusCode: http.StatusBadRequest}
+        return Result{}, &core.AppError{Message: "upload: only PNG, JPEG, WebP or GIF images are allowed", StatusCode: http.StatusBadRequest}
     }
 
     width, height, err := dimensions(contentType, payload)
     if err != nil {
-        return Result{}, &apperr.AppError{Message: "upload: the file is not a readable image", StatusCode: http.StatusBadRequest}
+        return Result{}, &core.AppError{Message: "upload: the file is not a readable image", StatusCode: http.StatusBadRequest}
     }
 
     if width <= 0 || height <= 0 || width > maxDimension || height > maxDimension {
-        return Result{}, &apperr.AppError{Message: "upload: image must be at most 4096 × 4096 pixels", StatusCode: http.StatusBadRequest}
+        return Result{}, &core.AppError{Message: "upload: image must be at most 4096 × 4096 pixels", StatusCode: http.StatusBadRequest}
     }
 
     key := fmt.Sprintf("u/%d/%s/%s.%s", userID, kind, randomID(), extension)

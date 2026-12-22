@@ -6,9 +6,9 @@ package chat
 import (
     "context"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "log/slog"
     "net/http"
     "strings"
@@ -20,7 +20,7 @@ const MaxMessageRunes = 16000
 type ChatMessageService struct {
     Chats *ChatService
     Messages *repository.ChatRepository
-    Storage *ChatStorage
+    Storage *ChatStorageService
     Media MediaSource
     Transactions *repository.Transactions
 }
@@ -37,16 +37,16 @@ func (service *ChatMessageService) Edit(ctx context.Context, userID int64, chatI
     }
 
     if !ok {
-        return model.ChatMessage{}, &apperr.AppError{Message: "chat: message not found", StatusCode: http.StatusNotFound}
+        return model.ChatMessage{}, &core.AppError{Message: "chat: message not found", StatusCode: http.StatusNotFound}
     }
 
     content = strings.TrimSpace(content)
     if content == "" && (message.Role != model.RoleUser || len(message.Images) == 0) {
-        return model.ChatMessage{}, &apperr.AppError{Message: "chat: message is empty", StatusCode: http.StatusBadRequest}
+        return model.ChatMessage{}, &core.AppError{Message: "chat: message is empty", StatusCode: http.StatusBadRequest}
     }
 
     if utf8.RuneCountInString(content) > MaxMessageRunes {
-        return model.ChatMessage{}, &apperr.AppError{Message: "chat: message is too long", StatusCode: http.StatusBadRequest}
+        return model.ChatMessage{}, &core.AppError{Message: "chat: message is too long", StatusCode: http.StatusBadRequest}
     }
 
     if message.Role == model.RoleAssistant {
@@ -75,11 +75,11 @@ func (service *ChatMessageService) SelectSwipe(ctx context.Context, userID int64
     }
 
     if !ok || last.ID != messageID || last.Role != model.RoleAssistant {
-        return model.ChatMessage{}, &apperr.AppError{Message: "chat: only the newest reply can be swiped", StatusCode: http.StatusBadRequest}
+        return model.ChatMessage{}, &core.AppError{Message: "chat: only the newest reply can be swiped", StatusCode: http.StatusBadRequest}
     }
 
     if index < 0 || index >= len(last.Swipes) {
-        return model.ChatMessage{}, &apperr.AppError{Message: "chat: swipe index out of range", StatusCode: http.StatusBadRequest}
+        return model.ChatMessage{}, &core.AppError{Message: "chat: swipe index out of range", StatusCode: http.StatusBadRequest}
     }
 
     last.Select(index)
@@ -119,7 +119,7 @@ func (service *ChatMessageService) deleteRows(ctx context.Context, chatID string
 
         deleted = messagesToDelete(messages, messageID, following)
         if len(deleted) == 0 {
-            return &apperr.AppError{Message: "chat: message not found", StatusCode: http.StatusNotFound}
+            return &core.AppError{Message: "chat: message not found", StatusCode: http.StatusNotFound}
         }
 
         ids := make([]int64, len(deleted))
@@ -186,4 +186,20 @@ func (service *ChatMessageService) deleteImages(ctx context.Context, userID int6
             }
         }
     }
+}
+
+func forgetChapters(chat *model.Chat, entries []model.MemoryEntry, fromID int64) []int64 {
+    coveredUntil := min(chat.CompactedUntil, fromID-1)
+    var chapterIDs []int64
+    for _, entry := range entries {
+        if entry.Kind != model.MemoryChapter || entry.FromMessage == nil || entry.ToMessage == nil || *entry.ToMessage < fromID {
+            continue
+        }
+
+        chapterIDs = append(chapterIDs, entry.ID)
+        coveredUntil = min(coveredUntil, *entry.FromMessage-1)
+    }
+
+    chat.CompactedUntil = coveredUntil
+    return chapterIDs
 }

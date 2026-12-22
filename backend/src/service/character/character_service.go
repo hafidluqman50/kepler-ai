@@ -2,9 +2,9 @@ package charactersvc
 
 import (
     "context"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     scriptsvc "github.com/hafidluqman50/keplerai-backend/src/service/script"
     "net/http"
     "strings"
@@ -19,25 +19,25 @@ type CharacterService struct {
 const maxScripts = 20
 
 type GreetingInput struct {
-    Content string `json:"content"`
+    Content string
 }
 
 type SaveInput struct {
-    Name string `json:"name"`
-    ChatName string `json:"chat_name"`
-    ContentRating string `json:"content_rating"`
-    Tagline string `json:"tagline"`
-    DescriptionMD string `json:"description_md"`
-    Personality string `json:"personality"`
-    Scenario string `json:"scenario"`
-    ExampleDialogue string `json:"example_dialogue"`
-    AvatarURL *string `json:"avatar_url"`
-    CoverURL *string `json:"cover_url"`
-    Tags []string `json:"tags"`
-    IsPublic bool `json:"is_public"`
-    DefinitionVisible bool `json:"definition_visible"`
-    Greetings []GreetingInput `json:"greetings"`
-    ScriptIDs []int64 `json:"script_ids"`
+    Name string
+    ChatName string
+    ContentRating string
+    Tagline string
+    DescriptionMD string
+    Personality string
+    Scenario string
+    ExampleDialogue string
+    AvatarURL *string
+    CoverURL *string
+    Tags []string
+    IsPublic bool
+    DefinitionVisible bool
+    Greetings []GreetingInput
+    ScriptIDs []int64
 }
 
 func (service *CharacterService) ListPublic(ctx context.Context, filter repository.CharacterFilter) ([]model.Character, error) {
@@ -62,7 +62,7 @@ func (service *CharacterService) Get(ctx context.Context, viewerID int64, id str
 
     owner := viewerID != 0 && character.CreatorID == viewerID
     if !ok || (!character.IsPublic && !owner) {
-        return model.Character{}, &apperr.AppError{Message: "character: not found", StatusCode: http.StatusNotFound}
+        return model.Character{}, &core.AppError{Message: "character: not found", StatusCode: http.StatusNotFound}
     }
 
     if !owner && !character.DefinitionVisible {
@@ -92,11 +92,11 @@ func (service *CharacterService) Save(ctx context.Context, userID int64, id stri
         }
 
         if !ok {
-            return model.Character{}, &apperr.AppError{Message: "character: not found", StatusCode: http.StatusNotFound}
+            return model.Character{}, &core.AppError{Message: "character: not found", StatusCode: http.StatusNotFound}
         }
 
         if existing.CreatorID != userID {
-            return model.Character{}, &apperr.AppError{Message: "character: forbidden", StatusCode: http.StatusForbidden}
+            return model.Character{}, &core.AppError{Message: "character: forbidden", StatusCode: http.StatusForbidden}
         }
 
         character = existing
@@ -147,7 +147,7 @@ func (service *CharacterService) checkScripts(ctx context.Context, userID int64,
     }
 
     if len(output) > maxScripts {
-        return nil, &apperr.AppError{Message: "character: a character can use at most 20 scripts", StatusCode: http.StatusBadRequest}
+        return nil, &core.AppError{Message: "character: a character can use at most 20 scripts", StatusCode: http.StatusBadRequest}
     }
 
     found, err := service.Scripts.FindMany(ctx, output)
@@ -167,7 +167,7 @@ func (service *CharacterService) checkScripts(ctx context.Context, userID int64,
 
     for _, id := range output {
         if !ok[id] {
-            return nil, &apperr.AppError{Message: "character: one of the scripts does not exist or is private", StatusCode: http.StatusBadRequest}
+            return nil, &core.AppError{Message: "character: one of the scripts does not exist or is private", StatusCode: http.StatusBadRequest}
         }
     }
 
@@ -181,7 +181,7 @@ func (service *CharacterService) Delete(ctx context.Context, userID int64, id st
     }
 
     if !deleted {
-        return &apperr.AppError{Message: "character: not found", StatusCode: http.StatusNotFound}
+        return &core.AppError{Message: "character: not found", StatusCode: http.StatusNotFound}
     }
 
     return nil

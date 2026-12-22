@@ -5,10 +5,10 @@ package llmprofilesvc
 
 import (
     "context"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/secret"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "net/http"
     "strings"
@@ -56,7 +56,7 @@ type SaveInput struct {
 func (service *LLMProfileService) Save(ctx context.Context, userID, id int64, input SaveInput) (View, error) {
     name := strings.TrimSpace(input.Name)
     if name == "" || utf8.RuneCountInString(name) > 60 {
-        return View{}, &apperr.AppError{Message: "llm_profile: name must be 1-60 characters", StatusCode: http.StatusBadRequest}
+        return View{}, &core.AppError{Message: "llm_profile: name must be 1-60 characters", StatusCode: http.StatusBadRequest}
     }
 
     base, err := normalizeURL(service.LLM.AllowPrivate, input.BaseURL)
@@ -66,7 +66,7 @@ func (service *LLMProfileService) Save(ctx context.Context, userID, id int64, in
 
     modelName := strings.TrimSpace(input.Model)
     if modelName == "" || len(modelName) > 200 {
-        return View{}, &apperr.AppError{Message: "llm_profile: model must be 1-200 characters", StatusCode: http.StatusBadRequest}
+        return View{}, &core.AppError{Message: "llm_profile: model must be 1-200 characters", StatusCode: http.StatusBadRequest}
     }
 
     profile := model.LLMProfile{UserID: userID}
@@ -77,7 +77,7 @@ func (service *LLMProfileService) Save(ctx context.Context, userID, id int64, in
         }
 
         if !ok {
-            return View{}, &apperr.AppError{Message: "llm_profile: not found", StatusCode: http.StatusNotFound}
+            return View{}, &core.AppError{Message: "llm_profile: not found", StatusCode: http.StatusNotFound}
         }
 
         profile = existing
@@ -88,7 +88,7 @@ func (service *LLMProfileService) Save(ctx context.Context, userID, id int64, in
         }
 
         if count >= maxProfiles {
-            return View{}, &apperr.AppError{Message: "llm_profile: you can keep at most 20 LLM profiles", StatusCode: http.StatusBadRequest}
+            return View{}, &core.AppError{Message: "llm_profile: you can keep at most 20 LLM profiles", StatusCode: http.StatusBadRequest}
         }
 
         if count == 0 {
@@ -99,7 +99,7 @@ func (service *LLMProfileService) Save(ctx context.Context, userID, id int64, in
     if input.APIKey != nil {
         key := strings.TrimSpace(*input.APIKey)
         if len(key) > 1000 {
-            return View{}, &apperr.AppError{Message: "llm_profile: API key is too long", StatusCode: http.StatusBadRequest}
+            return View{}, &core.AppError{Message: "llm_profile: API key is too long", StatusCode: http.StatusBadRequest}
         }
 
         if key == "" {
@@ -130,7 +130,7 @@ func (service *LLMProfileService) Activate(ctx context.Context, userID, id int64
     }
 
     if !ok {
-        return View{}, &apperr.AppError{Message: "llm_profile: not found", StatusCode: http.StatusNotFound}
+        return View{}, &core.AppError{Message: "llm_profile: not found", StatusCode: http.StatusNotFound}
     }
 
     profile.IsActive = true
@@ -184,7 +184,7 @@ func (service *LLMProfileService) Active(ctx context.Context, userID int64) (ext
     }
 
     if !ok {
-        return external.ReplyModel{}, &apperr.AppError{Message: "llm_profile: set up a proxy in Settings first", StatusCode: http.StatusPreconditionFailed}
+        return external.ReplyModel{}, &core.AppError{Message: "llm_profile: set up a proxy in Settings first", StatusCode: http.StatusPreconditionFailed}
     }
 
     key, err := openKey(service.Box, profile.APIKeyEnc, "")

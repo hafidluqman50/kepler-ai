@@ -1,15 +1,15 @@
 package chat
 
 // Owns: one reply turn: send, regenerate, continue, and the prompt preview.
-// Does not own: the model loop (service/agent), loading the prompt (chat_prompt_loader.go), HTTP/SSE framing (http/handlers/chat).
+// Does not own: the model loop (service/agent), loading the prompt (chat_prompt_service.go), HTTP/SSE framing (http/handlers/chat).
 
 import (
     "context"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/service/agent"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "net/http"
     "strings"
@@ -27,8 +27,8 @@ type WebSource interface {
 
 type ChatReplyService struct {
     Chats *repository.ChatRepository
-    Storage *ChatStorage
-    Prompt *ChatPromptLoader
+    Storage *ChatStorageService
+    Prompt *ChatPromptService
     LLM LLMSource
     Web WebSource
     Media MediaSource
@@ -140,7 +140,7 @@ func (service *ChatReplyService) generate(ctx context.Context, chat model.Chat, 
         }
     case modeContinue:
         if !hasLast {
-            return model.ChatMessage{}, &apperr.AppError{Message: "chat: there is no reply to continue", StatusCode: http.StatusBadRequest}
+            return model.ChatMessage{}, &core.AppError{Message: "chat: there is no reply to continue", StatusCode: http.StatusBadRequest}
         }
 
         input.Continue = true

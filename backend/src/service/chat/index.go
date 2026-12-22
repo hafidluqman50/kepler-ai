@@ -24,8 +24,8 @@ type Services struct {
 
 func NewServices(dependencies Dependencies) *Services {
     repos, transactions := dependencies.Repos, dependencies.Transactions
-    storage := &ChatStorage{Chats: repos.Chat, Transactions: transactions}
-    prompt := &ChatPromptLoader{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Scripts: repos.Script, Prompts: dependencies.Prompts}
+    storage := &ChatStorageService{Chats: repos.Chat, Transactions: transactions}
+    prompt := &ChatPromptService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Scripts: repos.Script, Prompts: dependencies.Prompts}
     memory := &ChatMemoryService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Storage: storage, LLM: dependencies.LLM, Transactions: transactions}
     chats := &ChatService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Storage: storage, Memory: memory, Transactions: transactions}
     return &Services{

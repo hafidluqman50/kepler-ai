@@ -87,7 +87,7 @@ sequenceDiagram
 
 ## How a reply is built
 
-`backend/src/service/agent/prompt_builder.go` (`Build`) is one pure function, covered by tests:
+`backend/src/service/agent/prompt_service.go` (`Build`) is one pure function, covered by tests:
 
 1. one **system** message: global prompt (or the profile's custom prompt), personality, scenario, persona ("About {{user}}"), active world info, memory (story so far, chapters, facts), example dialogue;
 2. the **history**: the chosen greeting as the first assistant message, then the turns;
@@ -140,8 +140,10 @@ backend/         Go API
   src/model/                GORM models
   src/repository/           queries (only place that touches *gorm.DB)
   src/scripting/            the JavaScript sandbox
+  src/config/               database, env, the HTTP client that refuses private addresses
   src/secret/               AES-256-GCM box for API keys
-  src/service/              one folder per domain; agent (prompt, reply graph), external (one file per outside system: LLM, Tavily, storage)
+  src/http/                 routes, middleware, request (body types), handlers, response
+  src/service/              services only: agent (the character), external (one file per outside system), one folder per domain
   migrations/               numbered SQL, applied in order
   test/                     all Go tests
 docs/plans/      work plans and changelogs

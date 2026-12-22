@@ -12,6 +12,7 @@ import (
     "net/http"
     "strings"
     "time"
+    "github.com/hafidluqman50/keplerai-backend/src/config"
 
     "github.com/cloudwego/eino-ext/components/model/openai"
     einomodel "github.com/cloudwego/eino/components/model"
@@ -48,7 +49,7 @@ type ReplyParams struct {
 func (service *LLMService) ReplyModel(ctx context.Context, connection LLMConnection) (ReplyModel, error) {
     chatModel, err := openai.NewChatModel(ctx, &openai.ChatModelConfig{
         APIKey: connection.APIKey, BaseURL: connection.BaseURL, Model: connection.Model,
-        HTTPClient: SafeHTTPClient(service.AllowPrivate, llmTimeout),
+        HTTPClient: config.NewSafeHTTPClient(service.AllowPrivate, llmTimeout),
     })
     if err != nil {
         return ReplyModel{}, fmt.Errorf("llm: build model: %w", err)
@@ -67,7 +68,7 @@ func (service *LLMService) ListModels(ctx context.Context, connection LLMConnect
         request.Header.Set("Authorization", "Bearer "+connection.APIKey)
     }
 
-    response, err := SafeHTTPClient(service.AllowPrivate, llmTimeout).Do(request)
+    response, err := config.NewSafeHTTPClient(service.AllowPrivate, llmTimeout).Do(request)
     if err != nil {
         return nil, fmt.Errorf("list models: %w", err)
     }

@@ -2,10 +2,11 @@ package scripthandler
 
 import (
     "github.com/hafidluqman50/keplerai-backend/src/http/middleware"
+    "github.com/hafidluqman50/keplerai-backend/src/http/request"
+    scriptrequest "github.com/hafidluqman50/keplerai-backend/src/http/request/script"
     "github.com/hafidluqman50/keplerai-backend/src/http/response"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     scriptsvc "github.com/hafidluqman50/keplerai-backend/src/service/script"
-    "strconv"
 
     "github.com/gin-gonic/gin"
 )
@@ -15,21 +16,9 @@ var scriptService *scriptsvc.ScriptService
 
 func Configure(configured *scriptsvc.ScriptService) { scriptService = configured }
 
-func idParam(ginContext *gin.Context) (int64, bool) {
-    id, err := strconv.ParseInt(ginContext.Param("id"), 10, 64)
-    if err != nil || id <= 0 {
-        response.BadRequest(ginContext, "id must be a positive integer")
-        return 0, false
-    }
-
-    return id, true
-}
-
 func ListPublic(ginContext *gin.Context) {
-    limit, _ := strconv.Atoi(ginContext.Query("limit"))
-    offset, _ := strconv.Atoi(ginContext.Query("offset"))
     list, err := scriptService.ListPublic(ginContext.Request.Context(), repository.ScriptFilter{
-        Query: ginContext.Query("q"), Kind: ginContext.Query("kind"), Limit: limit, Offset: offset,
+        Query: ginContext.Query("q"), Kind: ginContext.Query("kind"), Limit: request.QueryNumber(ginContext, "limit"), Offset: request.QueryNumber(ginContext, "offset"),
     })
 
     if err != nil {
@@ -51,7 +40,7 @@ func Mine(ginContext *gin.Context) {
 }
 
 func Get(ginContext *gin.Context) {
-    id, ok := idParam(ginContext)
+    id, ok := request.NumberParam(ginContext, "id", "id")
     if !ok {
         return
     }
@@ -66,13 +55,13 @@ func Get(ginContext *gin.Context) {
 }
 
 func save(ginContext *gin.Context, id int64) {
-    var input scriptsvc.SaveInput
-    if err := ginContext.ShouldBindJSON(&input); err != nil {
+    body, err := scriptrequest.NewScriptRequest(ginContext)
+    if err != nil {
         response.BadRequest(ginContext, err.Error())
         return
     }
 
-    script, err := scriptService.Save(ginContext.Request.Context(), middleware.UserID(ginContext), id, input)
+    script, err := scriptService.Save(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Input())
     if err != nil {
         response.FromError(ginContext, "scripts.save", err)
         return
@@ -89,13 +78,13 @@ func save(ginContext *gin.Context, id int64) {
 func Create(ginContext *gin.Context) { save(ginContext, 0) }
 
 func Update(ginContext *gin.Context) {
-    if id, ok := idParam(ginContext); ok {
+    if id, ok := request.NumberParam(ginContext, "id", "id"); ok {
         save(ginContext, id)
     }
 }
 
 func Delete(ginContext *gin.Context) {
-    id, ok := idParam(ginContext)
+    id, ok := request.NumberParam(ginContext, "id", "id")
     if !ok {
         return
     }
@@ -109,13 +98,13 @@ func Delete(ginContext *gin.Context) {
 }
 
 func Run(ginContext *gin.Context) {
-    var runInput scriptsvc.RunInput
-    if err := ginContext.ShouldBindJSON(&runInput); err != nil {
+    body, err := scriptrequest.NewRunRequest(ginContext)
+    if err != nil {
         response.BadRequest(ginContext, err.Error())
         return
     }
 
-    output, err := scriptService.Run(runInput)
+    output, err := scriptService.Run(body.Input())
     if err != nil {
         response.FromError(ginContext, "scripts.run", err)
         return

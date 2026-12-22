@@ -2,6 +2,7 @@ package authhandler
 
 import (
     "github.com/hafidluqman50/keplerai-backend/src/http/middleware"
+    authrequest "github.com/hafidluqman50/keplerai-backend/src/http/request/auth"
     "github.com/hafidluqman50/keplerai-backend/src/http/response"
     authsvc "github.com/hafidluqman50/keplerai-backend/src/service/auth"
 
@@ -13,24 +14,14 @@ var authService *authsvc.AuthService
 
 func Configure(configured *authsvc.AuthService) { authService = configured }
 
-type registerRequest struct {
-    Username string `json:"username" binding:"required"`
-    Email string `json:"email"    binding:"required"`
-    Password string `json:"password" binding:"required"`
-    IsAdult bool `json:"is_adult"`
-}
-
 func Register(ginContext *gin.Context) {
-    var body registerRequest
-    if err := ginContext.ShouldBindJSON(&body); err != nil {
+    body, err := authrequest.NewRegisterRequest(ginContext)
+    if err != nil {
         response.BadRequest(ginContext, err.Error())
         return
     }
 
-    session, err := authService.Register(ginContext.Request.Context(), authsvc.RegisterInput{
-        Username: body.Username, Email: body.Email, Password: body.Password, IsAdult: body.IsAdult,
-    })
-
+    session, err := authService.Register(ginContext.Request.Context(), body.Input())
     if err != nil {
         response.FromError(ginContext, "register", err)
         return
@@ -39,14 +30,9 @@ func Register(ginContext *gin.Context) {
     response.Created(ginContext, "registered", session)
 }
 
-type loginRequest struct {
-    Email string `json:"email"    binding:"required"`
-    Password string `json:"password" binding:"required"`
-}
-
 func Login(ginContext *gin.Context) {
-    var body loginRequest
-    if err := ginContext.ShouldBindJSON(&body); err != nil {
+    body, err := authrequest.NewLoginRequest(ginContext)
+    if err != nil {
         response.BadRequest(ginContext, err.Error())
         return
     }

@@ -16,17 +16,6 @@ import (
 
 const memoryTokens = 900
 
-const CompactionPrompt = `You summarize part of a roleplay chat so the story can continue without the full messages.
-Write in the same language as the messages.
-Return only JSON: {"chapter": "...", "facts": ["..."]}
-chapter: what happened in these messages, in past tense, in 3 to 8 sentences: events, decisions, changes in relationships, places, and anything promised or left unresolved. Use the characters' names. Add nothing that is not in the messages.
-facts: up to 5 short lasting facts introduced in these messages (names, relationships, promises, injuries, items, secrets) that are not already in the existing facts. Use an empty list when there are none.`
-
-const MergePrompt = `You merge summaries of a roleplay chat into one "story so far".
-Write in the same language as the summaries.
-Return only JSON: {"story": "..."}
-Keep every important event, relationship, promise and unresolved thread, in order, in at most 12 sentences. Keep what the existing story so far says, including details a person added to it. Add nothing that is not in the input.`
-
 type ChapterRequest struct {
     Story string
     Entries []model.MemoryEntry

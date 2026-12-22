@@ -6,9 +6,10 @@ package llmprofilesvc
 import (
     "context"
     "errors"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
+    "github.com/hafidluqman50/keplerai-backend/src/config"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/secret"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "net/http"
     "strings"
@@ -87,7 +88,7 @@ func (service *LLMProfileConnectionService) connection(ctx context.Context, user
 
     modelName := strings.TrimSpace(input.Model)
     if needModel && modelName == "" {
-        return external.LLMConnection{}, &apperr.AppError{Message: "llm_profile: choose a model first", StatusCode: http.StatusBadRequest}
+        return external.LLMConnection{}, &core.AppError{Message: "llm_profile: choose a model first", StatusCode: http.StatusBadRequest}
     }
 
     var sealed []byte
@@ -102,7 +103,7 @@ func (service *LLMProfileConnectionService) connection(ctx context.Context, user
         }
 
         if !ok {
-            return external.LLMConnection{}, &apperr.AppError{Message: "llm_profile: not found", StatusCode: http.StatusNotFound}
+            return external.LLMConnection{}, &core.AppError{Message: "llm_profile: not found", StatusCode: http.StatusNotFound}
         }
 
         sealed = profile.APIKeyEnc
@@ -120,12 +121,12 @@ func connectionError(err error) error {
     var upstreamError *external.UpstreamError
     switch {
     case errors.As(err, &upstreamError):
-        return &apperr.AppError{Message: "llm_profile: " + upstreamError.Error(), StatusCode: http.StatusBadRequest, Cause: err}
-    case errors.Is(err, external.ErrBlockedAddress):
-        return &apperr.AppError{Message: "llm_profile: " + external.ErrBlockedAddress.Error(), StatusCode: http.StatusBadRequest, Cause: err}
+        return &core.AppError{Message: "llm_profile: " + upstreamError.Error(), StatusCode: http.StatusBadRequest, Cause: err}
+    case errors.Is(err, config.ErrBlockedAddress):
+        return &core.AppError{Message: "llm_profile: " + config.ErrBlockedAddress.Error(), StatusCode: http.StatusBadRequest, Cause: err}
     case errors.Is(err, context.DeadlineExceeded):
-        return &apperr.AppError{Message: "llm_profile: the provider did not answer in time", StatusCode: http.StatusBadRequest}
+        return &core.AppError{Message: "llm_profile: the provider did not answer in time", StatusCode: http.StatusBadRequest}
     default:
-        return &apperr.AppError{Message: "llm_profile: could not reach the provider: check the base URL", StatusCode: http.StatusBadRequest}
+        return &core.AppError{Message: "llm_profile: could not reach the provider: check the base URL", StatusCode: http.StatusBadRequest}
     }
 }

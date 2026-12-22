@@ -5,10 +5,10 @@ package scriptsvc
 
 import (
     "context"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/scripting"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "net/http"
     "strings"
     "time"
@@ -23,26 +23,26 @@ type ScriptService struct {
 }
 
 type EntryInput struct {
-    Title string `json:"title"`
-    Keys []string `json:"keys"`
-    Content string `json:"content"`
-    AlwaysActive bool `json:"always_active"`
-    Enabled *bool `json:"enabled"`
-    Priority int `json:"priority"`
+    Title string
+    Keys []string
+    Content string
+    AlwaysActive bool
+    Enabled *bool
+    Priority int
 }
 
 type SaveInput struct {
-    Name string `json:"name"`
-    Kind string `json:"kind"`
-    Theme string `json:"theme"`
-    Description string `json:"description"`
-    ImageURL *string `json:"image_url"`
-    MessageDepth int `json:"message_depth"`
-    LorePlacement string `json:"lore_placement"`
-    InsertDepth *int `json:"insert_depth"`
-    Code string `json:"code"`
-    IsPublic bool `json:"is_public"`
-    Entries []EntryInput `json:"entries"`
+    Name string
+    Kind string
+    Theme string
+    Description string
+    ImageURL *string
+    MessageDepth int
+    LorePlacement string
+    InsertDepth *int
+    Code string
+    IsPublic bool
+    Entries []EntryInput
 }
 
 func (service *ScriptService) ListMine(ctx context.Context, userID int64) ([]model.Script, error) {
@@ -64,7 +64,7 @@ func (service *ScriptService) Get(ctx context.Context, viewerID, id int64) (mode
     }
 
     if !ok || (!script.IsPublic && script.OwnerID != viewerID) {
-        return model.Script{}, &apperr.AppError{Message: "script: not found", StatusCode: http.StatusNotFound}
+        return model.Script{}, &core.AppError{Message: "script: not found", StatusCode: http.StatusNotFound}
     }
 
     return script, nil
@@ -83,11 +83,11 @@ func (service *ScriptService) Save(ctx context.Context, userID, id int64, input 
         }
 
         if !ok {
-            return model.Script{}, &apperr.AppError{Message: "script: not found", StatusCode: http.StatusNotFound}
+            return model.Script{}, &core.AppError{Message: "script: not found", StatusCode: http.StatusNotFound}
         }
 
         if existing.OwnerID != userID {
-            return model.Script{}, &apperr.AppError{Message: "script: forbidden", StatusCode: http.StatusForbidden}
+            return model.Script{}, &core.AppError{Message: "script: forbidden", StatusCode: http.StatusForbidden}
         }
 
         script = existing
@@ -123,30 +123,30 @@ func (service *ScriptService) Delete(ctx context.Context, userID, id int64) erro
     }
 
     if !deleted {
-        return &apperr.AppError{Message: "script: not found", StatusCode: http.StatusNotFound}
+        return &core.AppError{Message: "script: not found", StatusCode: http.StatusNotFound}
     }
 
     return nil
 }
 
 type RunInput struct {
-    Code string `json:"code"`
-    MessageDepth int `json:"message_depth"`
-    CharName string `json:"char_name"`
-    UserName string `json:"user_name"`
-    Personality string `json:"personality"`
-    Scenario string `json:"scenario"`
-    Messages []scripting.Message `json:"messages"`
+    Code string
+    MessageDepth int
+    CharName string
+    UserName string
+    Personality string
+    Scenario string
+    Messages []scripting.Message
 }
 
 func (service *ScriptService) Run(runInput RunInput) (scripting.Output, error) {
     if len(runInput.Messages) > 20 {
-        return scripting.Output{}, &apperr.AppError{Message: "script: at most 20 sample messages", StatusCode: http.StatusBadRequest}
+        return scripting.Output{}, &core.AppError{Message: "script: at most 20 sample messages", StatusCode: http.StatusBadRequest}
     }
 
     for messageIndex, message := range runInput.Messages {
         if utf8.RuneCountInString(message.Text) > 4000 {
-            return scripting.Output{}, &apperr.AppError{Message: "script: sample messages must be at most 4000 characters", StatusCode: http.StatusBadRequest}
+            return scripting.Output{}, &core.AppError{Message: "script: sample messages must be at most 4000 characters", StatusCode: http.StatusBadRequest}
         }
 
         if message.Role != "user" && message.Role != "char" {
@@ -155,7 +155,7 @@ func (service *ScriptService) Run(runInput RunInput) (scripting.Output, error) {
     }
 
     if len(runInput.Personality) > 20000 || len(runInput.Scenario) > 20000 {
-        return scripting.Output{}, &apperr.AppError{Message: "script: sample personality and scenario must be at most 20000 characters", StatusCode: http.StatusBadRequest}
+        return scripting.Output{}, &core.AppError{Message: "script: sample personality and scenario must be at most 20000 characters", StatusCode: http.StatusBadRequest}
     }
 
     if runInput.MessageDepth < 1 || runInput.MessageDepth > 10 {

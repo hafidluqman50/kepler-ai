@@ -3,8 +3,8 @@ package chat_test
 import (
     "context"
     "errors"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "github.com/hafidluqman50/keplerai-backend/src/service/chat"
     "net/http"
     "strings"
@@ -12,7 +12,7 @@ import (
 )
 
 func statusOf(err error) int {
-    var appError *apperr.AppError
+    var appError *core.AppError
     if errors.As(err, &appError) {
         return appError.StatusCode
     }

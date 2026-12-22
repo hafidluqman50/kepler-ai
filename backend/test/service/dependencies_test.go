@@ -74,6 +74,8 @@ func TestServices_DependOnlyInOneDirection(t *testing.T) {
                 t.Errorf("%s: agent must not know service/%s", file.path, service)
             case service == "chat" && inside("service") && file.path != "service/index.go":
                 t.Errorf("%s: only service/index.go may import chat", file.path)
+            case inside("service") && (strings.Contains(imported, "gin-gonic") || strings.Contains(imported, "keplerai-backend/src/http")):
+                t.Errorf("%s: a service must not know HTTP framework %s", file.path, imported)
             case service == "external" && inside("http"):
                 t.Errorf("%s: handlers must not know service/external", file.path)
             }
@@ -81,33 +83,23 @@ func TestServices_DependOnlyInOneDirection(t *testing.T) {
     }
 }
 
-func TestServices_FilesAreNamedAfterTheirService(t *testing.T) {
-    snakeCase := regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*\.go$`)
+func TestServices_FolderHoldsServicesOnly(t *testing.T) {
+    allowed := regexp.MustCompile(`^([a-z][a-z0-9]*(_[a-z0-9]+)*_service|index|instructions)\.go$`)
     for _, file := range parseSources(t) {
         folder, name := filepath.Split(file.path)
         if !strings.HasPrefix(folder, "service/") {
             continue
         }
 
-        if !snakeCase.MatchString(name) {
-            t.Errorf("%s: expected lower snake case", file.path)
+        if !allowed.MatchString(name) {
+            t.Errorf("%s: expected <name>_service.go, index.go or instructions.go", file.path)
         }
 
-        var services []string
         for _, typeName := range file.types {
-            if strings.HasSuffix(typeName, "Service") {
-                services = append(services, strings.ToLower(typeName))
+            want := strings.ReplaceAll(strings.TrimSuffix(name, ".go"), "_", "")
+            if strings.HasSuffix(typeName, "Service") && strings.ToLower(typeName) != want {
+                t.Errorf("%s: %s belongs in the file with its name", file.path, typeName)
             }
-        }
-
-        stem, isServiceFile := strings.CutSuffix(name, "_service.go")
-        want := strings.ReplaceAll(stem, "_", "") + "service"
-        if isServiceFile && (len(services) != 1 || services[0] != want) {
-            t.Errorf("%s: expected exactly one type named like the file, got %v", file.path, services)
-        }
-
-        if !isServiceFile && len(services) > 0 {
-            t.Errorf("%s: %v belongs in its own _service.go file", file.path, services)
         }
     }
 }

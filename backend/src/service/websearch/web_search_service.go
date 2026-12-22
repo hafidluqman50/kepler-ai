@@ -1,15 +1,15 @@
 package websearchsvc
 
 // Owns: the user's Tavily key: saving, testing, and a client that uses it.
-// Does not own: the tools the model calls (service/agent/web_tools.go), Tavily itself (service/external/tavily_service.go).
+// Does not own: the tools the model calls (service/agent/tools_service.go), Tavily itself (service/external/tavily_service.go).
 
 import (
     "context"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/secret"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "net/http"
     "strings"
@@ -38,7 +38,7 @@ func (service *WebSearchService) Status(ctx context.Context, userID int64) (Stat
 func (service *WebSearchService) Save(ctx context.Context, userID int64, apiKey string) (Status, error) {
     apiKey = strings.TrimSpace(apiKey)
     if apiKey == "" || len(apiKey) > 200 {
-        return Status{}, &apperr.AppError{Message: "web_search: enter a Tavily API key", StatusCode: http.StatusBadRequest}
+        return Status{}, &core.AppError{Message: "web_search: enter a Tavily API key", StatusCode: http.StatusBadRequest}
     }
 
     sealed, err := service.Box.Seal(apiKey)
@@ -68,14 +68,14 @@ func (service *WebSearchService) Test(ctx context.Context, userID int64, apiKey 
         }
 
         if !ok {
-            return &apperr.AppError{Message: "web_search: save a Tavily API key first", StatusCode: http.StatusBadRequest}
+            return &core.AppError{Message: "web_search: save a Tavily API key first", StatusCode: http.StatusBadRequest}
         }
 
         apiKey = stored
     }
 
     if _, err := service.NewClient(apiKey).Search(ctx, external.TavilySearch{Query: "Kepler connection test", MaxResults: 1}); err != nil {
-        return &apperr.AppError{Message: "web_search: " + strings.TrimPrefix(err.Error(), "tavily: "), StatusCode: http.StatusBadRequest, Cause: err}
+        return &core.AppError{Message: "web_search: " + strings.TrimPrefix(err.Error(), "tavily: "), StatusCode: http.StatusBadRequest, Cause: err}
     }
 
     return nil

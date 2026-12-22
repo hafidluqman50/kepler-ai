@@ -1,7 +1,7 @@
 package external
 
 // Owns: Tavily search and page extraction, its request format and its errors.
-// Does not own: whose key is used (service/websearch), what the model may ask for (service/agent/web_tools.go).
+// Does not own: whose key is used (service/websearch), what the model may ask for (service/agent/tools_service.go).
 
 import (
     "bytes"

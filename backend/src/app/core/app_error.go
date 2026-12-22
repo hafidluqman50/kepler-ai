@@ -1,4 +1,4 @@
-package apperr
+package core
 
 type AppError struct {
     Message string

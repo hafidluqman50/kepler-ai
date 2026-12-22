@@ -2,9 +2,10 @@ package llmprofilehandler
 
 import (
     "github.com/hafidluqman50/keplerai-backend/src/http/middleware"
+    "github.com/hafidluqman50/keplerai-backend/src/http/request"
+    llmprofilerequest "github.com/hafidluqman50/keplerai-backend/src/http/request/llmprofile"
     "github.com/hafidluqman50/keplerai-backend/src/http/response"
     llmprofilesvc "github.com/hafidluqman50/keplerai-backend/src/service/llmprofile"
-    "strconv"
 
     "github.com/gin-gonic/gin"
 )
@@ -19,24 +20,6 @@ func Configure(profiles *llmprofilesvc.LLMProfileService, connections *llmprofil
     llmProfileService, connectionService = profiles, connections
 }
 
-func profileID(ginContext *gin.Context) (int64, bool) {
-    id, err := strconv.ParseInt(ginContext.Param("id"), 10, 64)
-    if err != nil || id <= 0 {
-        response.BadRequest(ginContext, "id must be a positive integer")
-        return 0, false
-    }
-
-    return id, true
-}
-
-type saveRequest struct {
-    Name string `json:"name"`
-    BaseURL string `json:"base_url"`
-    APIKey *string `json:"api_key"`
-    Model string `json:"model"`
-    IsActive bool `json:"is_active"`
-}
-
 func List(ginContext *gin.Context) {
     list, err := llmProfileService.List(ginContext.Request.Context(), middleware.UserID(ginContext))
     if err != nil {
@@ -48,17 +31,13 @@ func List(ginContext *gin.Context) {
 }
 
 func save(ginContext *gin.Context, id int64) {
-    var body saveRequest
-    if err := ginContext.ShouldBindJSON(&body); err != nil {
+    body, err := llmprofilerequest.NewProfileRequest(ginContext)
+    if err != nil {
         response.BadRequest(ginContext, err.Error())
         return
     }
 
-    view, err := llmProfileService.Save(ginContext.Request.Context(), middleware.UserID(ginContext), id, llmprofilesvc.SaveInput{
-        Name: body.Name, BaseURL: body.BaseURL, APIKey: body.APIKey, Model: body.Model,
-        IsActive: body.IsActive,
-    })
-
+    view, err := llmProfileService.Save(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Input())
     if err != nil {
         response.FromError(ginContext, "llm_profiles.save", err)
         return
@@ -70,13 +49,13 @@ func save(ginContext *gin.Context, id int64) {
 func Create(ginContext *gin.Context) { save(ginContext, 0) }
 
 func Update(ginContext *gin.Context) {
-    if id, ok := profileID(ginContext); ok {
+    if id, ok := request.NumberParam(ginContext, "id", "id"); ok {
         save(ginContext, id)
     }
 }
 
 func Activate(ginContext *gin.Context) {
-    id, ok := profileID(ginContext)
+    id, ok := request.NumberParam(ginContext, "id", "id")
     if !ok {
         return
     }
@@ -91,7 +70,7 @@ func Activate(ginContext *gin.Context) {
 }
 
 func Delete(ginContext *gin.Context) {
-    id, ok := profileID(ginContext)
+    id, ok := request.NumberParam(ginContext, "id", "id")
     if !ok {
         return
     }
@@ -104,25 +83,14 @@ func Delete(ginContext *gin.Context) {
     response.OK(ginContext, "deleted", nil)
 }
 
-type probeRequest struct {
-    ProfileID int64 `json:"profile_id"`
-    BaseURL string `json:"base_url"`
-    APIKey *string `json:"api_key"`
-    Model string `json:"model"`
-}
-
-func (probeRequest probeRequest) input() llmprofilesvc.ProbeInput {
-    return llmprofilesvc.ProbeInput{ProfileID: probeRequest.ProfileID, BaseURL: probeRequest.BaseURL, APIKey: probeRequest.APIKey, Model: probeRequest.Model}
-}
-
 func Test(ginContext *gin.Context) {
-    var body probeRequest
-    if err := ginContext.ShouldBindJSON(&body); err != nil {
+    body, err := llmprofilerequest.NewProbeRequest(ginContext)
+    if err != nil {
         response.BadRequest(ginContext, err.Error())
         return
     }
 
-    testResult, err := connectionService.Test(ginContext.Request.Context(), middleware.UserID(ginContext), body.input())
+    testResult, err := connectionService.Test(ginContext.Request.Context(), middleware.UserID(ginContext), body.Input())
     if err != nil {
         response.FromError(ginContext, "llm_profiles.test", err)
         return
@@ -132,13 +100,13 @@ func Test(ginContext *gin.Context) {
 }
 
 func Models(ginContext *gin.Context) {
-    var body probeRequest
-    if err := ginContext.ShouldBindJSON(&body); err != nil {
+    body, err := llmprofilerequest.NewProbeRequest(ginContext)
+    if err != nil {
         response.BadRequest(ginContext, err.Error())
         return
     }
 
-    ids, err := connectionService.Models(ginContext.Request.Context(), middleware.UserID(ginContext), body.input())
+    ids, err := connectionService.Models(ginContext.Request.Context(), middleware.UserID(ginContext), body.Input())
     if err != nil {
         response.FromError(ginContext, "llm_profiles.models", err)
         return

@@ -2,6 +2,7 @@ package websearchhandler
 
 import (
     "github.com/hafidluqman50/keplerai-backend/src/http/middleware"
+    websearchrequest "github.com/hafidluqman50/keplerai-backend/src/http/request/websearch"
     "github.com/hafidluqman50/keplerai-backend/src/http/response"
     websearchsvc "github.com/hafidluqman50/keplerai-backend/src/service/websearch"
 
@@ -12,10 +13,6 @@ import (
 var webSearchService *websearchsvc.WebSearchService
 
 func Configure(configured *websearchsvc.WebSearchService) { webSearchService = configured }
-
-type keyRequest struct {
-    APIKey string `json:"api_key"`
-}
 
 func Status(ginContext *gin.Context) {
     status, err := webSearchService.Status(ginContext.Request.Context(), middleware.UserID(ginContext))
@@ -28,8 +25,8 @@ func Status(ginContext *gin.Context) {
 }
 
 func Save(ginContext *gin.Context) {
-    var body keyRequest
-    if err := ginContext.ShouldBindJSON(&body); err != nil {
+    body, err := websearchrequest.NewKeyRequest(ginContext)
+    if err != nil {
         response.BadRequest(ginContext, "api_key is required")
         return
     }
@@ -53,8 +50,7 @@ func Remove(ginContext *gin.Context) {
 }
 
 func Test(ginContext *gin.Context) {
-    var body keyRequest
-    _ = ginContext.ShouldBindJSON(&body)
+    body, _ := websearchrequest.NewKeyRequest(ginContext)
     if err := webSearchService.Test(ginContext.Request.Context(), middleware.UserID(ginContext), body.APIKey); err != nil {
         response.FromError(ginContext, "web_search.test", err)
         return

@@ -2,12 +2,11 @@ package characterhandler
 
 import (
     "github.com/hafidluqman50/keplerai-backend/src/http/middleware"
+    "github.com/hafidluqman50/keplerai-backend/src/http/request"
+    characterrequest "github.com/hafidluqman50/keplerai-backend/src/http/request/character"
     "github.com/hafidluqman50/keplerai-backend/src/http/response"
-    "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     charactersvc "github.com/hafidluqman50/keplerai-backend/src/service/character"
-    "strconv"
-    "strings"
 
     "github.com/gin-gonic/gin"
 )
@@ -17,21 +16,9 @@ var characterService *charactersvc.CharacterService
 
 func Configure(configured *charactersvc.CharacterService) { characterService = configured }
 
-func idParam(ginContext *gin.Context) (string, bool) {
-    id := strings.ToLower(ginContext.Param("id"))
-    if !model.ValidUUID(id) {
-        response.BadRequest(ginContext, "id must be a UUID")
-        return "", false
-    }
-
-    return id, true
-}
-
 func ListPublic(ginContext *gin.Context) {
-    limit, _ := strconv.Atoi(ginContext.Query("limit"))
-    offset, _ := strconv.Atoi(ginContext.Query("offset"))
     list, err := characterService.ListPublic(ginContext.Request.Context(), repository.CharacterFilter{
-        Query: ginContext.Query("q"), Tags: append(ginContext.QueryArray("tags"), ginContext.QueryArray("tag")...), Limit: limit, Offset: offset,
+        Query: ginContext.Query("q"), Tags: append(ginContext.QueryArray("tags"), ginContext.QueryArray("tag")...), Limit: request.QueryNumber(ginContext, "limit"), Offset: request.QueryNumber(ginContext, "offset"),
         IncludeLimitless: middleware.UserID(ginContext) != 0 && ginContext.Query("rating") != "limited",
     })
 
@@ -44,8 +31,7 @@ func ListPublic(ginContext *gin.Context) {
 }
 
 func Tags(ginContext *gin.Context) {
-    limit, _ := strconv.Atoi(ginContext.Query("limit"))
-    list, err := characterService.PublicTags(ginContext.Request.Context(), middleware.UserID(ginContext) != 0, limit)
+    list, err := characterService.PublicTags(ginContext.Request.Context(), middleware.UserID(ginContext) != 0, request.QueryNumber(ginContext, "limit"))
     if err != nil {
         response.FromError(ginContext, "characters.tags", err)
         return
@@ -55,7 +41,7 @@ func Tags(ginContext *gin.Context) {
 }
 
 func Get(ginContext *gin.Context) {
-    id, ok := idParam(ginContext)
+    id, ok := request.UUIDParam(ginContext, "id")
     if !ok {
         return
     }
@@ -80,13 +66,13 @@ func Mine(ginContext *gin.Context) {
 }
 
 func save(ginContext *gin.Context, id string) {
-    var input charactersvc.SaveInput
-    if err := ginContext.ShouldBindJSON(&input); err != nil {
+    body, err := characterrequest.NewCharacterRequest(ginContext)
+    if err != nil {
         response.BadRequest(ginContext, err.Error())
         return
     }
 
-    character, err := characterService.Save(ginContext.Request.Context(), middleware.UserID(ginContext), id, input)
+    character, err := characterService.Save(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Input())
     if err != nil {
         response.FromError(ginContext, "characters.save", err)
         return
@@ -103,13 +89,13 @@ func save(ginContext *gin.Context, id string) {
 func Create(ginContext *gin.Context) { save(ginContext, "") }
 
 func Update(ginContext *gin.Context) {
-    if id, ok := idParam(ginContext); ok {
+    if id, ok := request.UUIDParam(ginContext, "id"); ok {
         save(ginContext, id)
     }
 }
 
 func Delete(ginContext *gin.Context) {
-    id, ok := idParam(ginContext)
+    id, ok := request.UUIDParam(ginContext, "id")
     if !ok {
         return
     }

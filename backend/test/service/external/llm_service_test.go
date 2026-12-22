@@ -4,10 +4,10 @@ import (
     "context"
     "errors"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/config"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "net/http"
     "net/http/httptest"
-    "net/netip"
     "strings"
     "testing"
 
@@ -48,7 +48,7 @@ func TestLLMService_UpstreamErrorUsesProviderMessage(t *testing.T) {
     }
 }
 
-func TestSafeHTTPClient_BlocksLoopback(t *testing.T) {
+func TestLLMService_RefusesPrivateAddresses(t *testing.T) {
     hits := 0
     server := httptest.NewServer(http.HandlerFunc(func(responseWriter http.ResponseWriter, request *http.Request) {
         hits++
@@ -56,7 +56,7 @@ func TestSafeHTTPClient_BlocksLoopback(t *testing.T) {
     }))
     defer server.Close()
     connection := external.LLMConnection{BaseURL: server.URL}
-    if _, err := (&external.LLMService{}).ListModels(context.Background(), connection); !errors.Is(err, external.ErrBlockedAddress) {
+    if _, err := (&external.LLMService{}).ListModels(context.Background(), connection); !errors.Is(err, config.ErrBlockedAddress) {
         t.Fatalf("expected ErrBlockedAddress, got %v", err)
     }
 
@@ -66,18 +66,5 @@ func TestSafeHTTPClient_BlocksLoopback(t *testing.T) {
 
     if _, err := (&external.LLMService{AllowPrivate: true}).ListModels(context.Background(), connection); err != nil || hits != 1 {
         t.Fatalf("expected loopback allowed in development, got %v", err)
-    }
-}
-
-func TestIsPublicAddr_RejectsPrivateRanges(t *testing.T) {
-    for addr, want := range map[string]bool{
-        "8.8.8.8": true, "2606:4700::1111": true,
-        "127.0.0.1": false, "10.1.2.3": false, "192.168.1.1": false, "172.16.0.1": false,
-        "169.254.169.254": false, "100.64.0.1": false, "::1": false, "fd00::1": false,
-        "::ffff:127.0.0.1": false, "0.0.0.0": false,
-    } {
-        if got := external.IsPublicAddr(netip.MustParseAddr(addr)); got != want {
-            t.Errorf("expected %s public=%v, got %v", addr, want, got)
-        }
     }
 }

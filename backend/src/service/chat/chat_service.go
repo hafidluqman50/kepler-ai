@@ -6,9 +6,9 @@ package chat
 import (
     "context"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "log/slog"
     "net/http"
     "strings"
@@ -18,7 +18,7 @@ type ChatService struct {
     Chats *repository.ChatRepository
     Characters *repository.CharacterRepository
     Personas *repository.PersonaRepository
-    Storage *ChatStorage
+    Storage *ChatStorageService
     Memory *ChatMemoryService
     Transactions *repository.Transactions
 }
@@ -36,13 +36,13 @@ func (service *ChatService) Start(ctx context.Context, userID int64, startInput 
     }
 
     if !ok || (!character.IsPublic && character.CreatorID != userID) {
-        return model.Chat{}, &apperr.AppError{Message: "chat: not found", StatusCode: http.StatusNotFound}
+        return model.Chat{}, &core.AppError{Message: "chat: not found", StatusCode: http.StatusNotFound}
     }
 
     personaID := startInput.PersonaID
     if personaID != nil {
         if _, ok, err := service.Personas.FindOwned(ctx, userID, *personaID); err != nil || !ok {
-            return model.Chat{}, &apperr.AppError{Message: "chat: persona not found", StatusCode: http.StatusBadRequest}
+            return model.Chat{}, &core.AppError{Message: "chat: persona not found", StatusCode: http.StatusBadRequest}
         }
     } else if defaultPersona, ok, err := service.Personas.FindDefault(ctx, userID); err == nil && ok {
         personaID = &defaultPersona.ID
@@ -92,7 +92,7 @@ func (service *ChatService) ChattedCharacters(ctx context.Context, userID int64,
     switch sort {
     case "", "latest", "most", "name":
     default:
-        return nil, &apperr.AppError{Message: "chat: sort must be latest, most or name", StatusCode: http.StatusBadRequest}
+        return nil, &core.AppError{Message: "chat: sort must be latest, most or name", StatusCode: http.StatusBadRequest}
     }
 
     return service.Chats.CharacterGroups(ctx, userID, query, sort)
@@ -165,4 +165,19 @@ func (service *ChatService) repairGreeting(ctx context.Context, chat model.Chat,
     }
 
     return []model.ChatMessage{*repaired}
+}
+
+func greetingMessage(greetings []model.CharacterGreeting, index int) *model.ChatMessage {
+    message := &model.ChatMessage{Role: model.RoleAssistant}
+    if len(greetings) == 1 {
+        message.Content = greetings[0].Content
+        return message
+    }
+
+    for _, greeting := range greetings {
+        message.Swipes = append(message.Swipes, model.Swipe{Content: greeting.Content})
+    }
+
+    message.Select(index)
+    return message
 }

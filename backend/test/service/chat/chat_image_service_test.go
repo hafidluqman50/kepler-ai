@@ -3,7 +3,7 @@ package chat_test
 import (
     "context"
     "errors"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/service/chat"
     "testing"
 )
@@ -29,7 +29,7 @@ func TestOwnImages_AcceptsOnlyTheUsersChatUploads(t *testing.T) {
         "https://media.example/kepler-media/u/7/chat/abc.webp?x=1",
     } {
         _, err := chat.OwnImages(fakeMedia{}, 7, []string{foreign})
-        var appError *apperr.AppError
+        var appError *core.AppError
         if !errors.As(err, &appError) || appError.StatusCode != 400 {
             t.Fatalf("expected %s rejected with 400, got %v", foreign, err)
         }

@@ -6,7 +6,7 @@ import (
     "fmt"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     personasvc "github.com/hafidluqman50/keplerai-backend/src/service/persona"
     promptsvc "github.com/hafidluqman50/keplerai-backend/src/service/prompt"
     "net/http"
@@ -74,7 +74,7 @@ func TestPromptService_KeepsOneActivePrompt(t *testing.T) {
 
     missing := second.ID + 1_000_000
     err = service.SetActive(ctx, user.ID, &missing)
-    var appError *apperr.AppError
+    var appError *core.AppError
     if !errors.As(err, &appError) || appError.StatusCode != http.StatusNotFound {
         t.Fatalf("expected a 404 AppError, got %v", err)
     }

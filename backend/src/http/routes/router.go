@@ -9,9 +9,9 @@ import (
     llmprofilehandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/llmprofile"
     personahandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/persona"
     prompthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/prompt"
-    websearchhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/websearch"
     scripthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/script"
     uploadhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/upload"
+    websearchhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/websearch"
     "github.com/hafidluqman50/keplerai-backend/src/http/middleware"
 
     "github.com/gin-gonic/gin"

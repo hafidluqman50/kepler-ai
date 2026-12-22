@@ -6,8 +6,8 @@ package chat
 import (
     "context"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "net/http"
     "strings"
 )
@@ -25,11 +25,11 @@ func OwnImages(media MediaSource, userID int64, urls []string) (model.Images, er
     }
 
     if len(urls) > maxImages {
-        return nil, &apperr.AppError{Message: fmt.Sprintf("chat: attach at most %d images", maxImages), StatusCode: http.StatusBadRequest}
+        return nil, &core.AppError{Message: fmt.Sprintf("chat: attach at most %d images", maxImages), StatusCode: http.StatusBadRequest}
     }
 
     if media == nil {
-        return nil, &apperr.AppError{Message: "chat: image uploads are not configured", StatusCode: http.StatusServiceUnavailable}
+        return nil, &core.AppError{Message: "chat: image uploads are not configured", StatusCode: http.StatusServiceUnavailable}
     }
 
     prefix := media.PublicURL(fmt.Sprintf("u/%d/chat/", userID))
@@ -37,7 +37,7 @@ func OwnImages(media MediaSource, userID int64, urls []string) (model.Images, er
     for _, imageURL := range urls {
         imageURL = strings.TrimSpace(imageURL)
         if !strings.HasPrefix(imageURL, prefix) || strings.ContainsAny(imageURL[len(prefix):], "/?#") {
-            return nil, &apperr.AppError{Message: "chat: images must be your own chat uploads", StatusCode: http.StatusBadRequest}
+            return nil, &core.AppError{Message: "chat: images must be your own chat uploads", StatusCode: http.StatusBadRequest}
         }
 
         images = append(images, imageURL)

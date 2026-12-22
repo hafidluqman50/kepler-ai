@@ -3,9 +3,9 @@ package promptsvc
 import (
     "context"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "net/http"
     "strings"
     "unicode/utf8"
@@ -34,11 +34,11 @@ func (service *PromptService) List(ctx context.Context, userID int64) ([]model.P
 func Validate(input SaveInput) (title, content string, err error) {
     title, content = strings.TrimSpace(input.Title), strings.TrimSpace(input.Content)
     if count := utf8.RuneCountInString(title); count == 0 || count > MaxTitle {
-        return "", "", &apperr.AppError{StatusCode: http.StatusBadRequest, Message: fmt.Sprintf("prompt: title must be 1-%d characters", MaxTitle)}
+        return "", "", &core.AppError{StatusCode: http.StatusBadRequest, Message: fmt.Sprintf("prompt: title must be 1-%d characters", MaxTitle)}
     }
 
     if count := utf8.RuneCountInString(content); count == 0 || count > MaxContent {
-        return "", "", &apperr.AppError{StatusCode: http.StatusBadRequest, Message: fmt.Sprintf("prompt: content must be 1-%d characters", MaxContent)}
+        return "", "", &core.AppError{StatusCode: http.StatusBadRequest, Message: fmt.Sprintf("prompt: content must be 1-%d characters", MaxContent)}
     }
 
     return title, content, nil
@@ -58,7 +58,7 @@ func (service *PromptService) Save(ctx context.Context, userID, id int64, input 
         }
 
         if !ok {
-            return model.Prompt{}, &apperr.AppError{Message: "prompt: not found", StatusCode: http.StatusNotFound}
+            return model.Prompt{}, &core.AppError{Message: "prompt: not found", StatusCode: http.StatusNotFound}
         }
 
         prompt = existing
@@ -98,7 +98,7 @@ func (service *PromptService) SetActive(ctx context.Context, userID int64, id *i
         }
 
         if !activated {
-            return &apperr.AppError{Message: "prompt: not found", StatusCode: http.StatusNotFound}
+            return &core.AppError{Message: "prompt: not found", StatusCode: http.StatusNotFound}
         }
 
         return nil

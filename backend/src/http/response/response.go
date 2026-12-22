@@ -2,8 +2,8 @@ package response
 
 import (
     "errors"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "log/slog"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
 
     "github.com/gin-gonic/gin"
 )
@@ -36,7 +36,7 @@ func InternalError(ginContext *gin.Context, message string) {
 }
 
 func FromError(ginContext *gin.Context, operation string, err error) {
-    var appError *apperr.AppError
+    var appError *core.AppError
     if errors.As(err, &appError) {
         abort(ginContext, appError.StatusCode, appError.Message)
         return

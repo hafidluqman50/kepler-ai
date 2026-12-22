@@ -4,7 +4,7 @@ import (
     "bytes"
     "context"
     "errors"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     uploadsvc "github.com/hafidluqman50/keplerai-backend/src/service/upload"
     "image"
     "image/color"
@@ -91,6 +91,6 @@ func TestUploadService_IsDisabledWithoutStore(t *testing.T) {
 }
 
 func isStatus(err error, statusCode int) bool {
-    var appError *apperr.AppError
+    var appError *core.AppError
     return errors.As(err, &appError) && appError.StatusCode == statusCode
 }

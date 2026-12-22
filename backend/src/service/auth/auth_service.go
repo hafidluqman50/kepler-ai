@@ -3,10 +3,10 @@ package authsvc
 import (
     "context"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/auth"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "net/http"
     "net/mail"
     "regexp"
@@ -37,19 +37,19 @@ type Session struct {
 func (service *AuthService) Register(ctx context.Context, registerInput RegisterInput) (Session, error) {
     registerInput.Username, registerInput.Email = strings.TrimSpace(registerInput.Username), strings.TrimSpace(registerInput.Email)
     if !usernamePattern.MatchString(registerInput.Username) {
-        return Session{}, &apperr.AppError{Message: "auth: username must be 3-32 letters, digits, dot or underscore", StatusCode: http.StatusBadRequest}
+        return Session{}, &core.AppError{Message: "auth: username must be 3-32 letters, digits, dot or underscore", StatusCode: http.StatusBadRequest}
     }
 
     if _, err := mail.ParseAddress(registerInput.Email); err != nil {
-        return Session{}, &apperr.AppError{Message: "auth: email is not valid", StatusCode: http.StatusBadRequest}
+        return Session{}, &core.AppError{Message: "auth: email is not valid", StatusCode: http.StatusBadRequest}
     }
 
     if len(registerInput.Password) < 8 {
-        return Session{}, &apperr.AppError{Message: "auth: password must be at least 8 characters", StatusCode: http.StatusBadRequest}
+        return Session{}, &core.AppError{Message: "auth: password must be at least 8 characters", StatusCode: http.StatusBadRequest}
     }
 
     if !registerInput.IsAdult {
-        return Session{}, &apperr.AppError{Message: "auth: you must confirm you are 18 or older", StatusCode: http.StatusBadRequest}
+        return Session{}, &core.AppError{Message: "auth: you must confirm you are 18 or older", StatusCode: http.StatusBadRequest}
     }
 
     taken, err := service.Users.ExistsByUsernameOrEmail(ctx, registerInput.Username, registerInput.Email)
@@ -58,7 +58,7 @@ func (service *AuthService) Register(ctx context.Context, registerInput Register
     }
 
     if taken {
-        return Session{}, &apperr.AppError{Message: "auth: already exists", StatusCode: http.StatusConflict}
+        return Session{}, &core.AppError{Message: "auth: already exists", StatusCode: http.StatusConflict}
     }
 
     hash, err := auth.HashPassword(registerInput.Password)
@@ -90,7 +90,7 @@ func (service *AuthService) Login(ctx context.Context, email, password string) (
     }
 
     if !ok || !auth.CheckPassword(user.PasswordHash, password) {
-        return Session{}, &apperr.AppError{Message: "auth: email or password is incorrect", StatusCode: http.StatusBadRequest}
+        return Session{}, &core.AppError{Message: "auth: email or password is incorrect", StatusCode: http.StatusBadRequest}
     }
 
     return service.session(user)
@@ -103,7 +103,7 @@ func (service *AuthService) Me(ctx context.Context, userID int64) (model.User, e
     }
 
     if !ok {
-        return model.User{}, &apperr.AppError{Message: "auth: not found", StatusCode: http.StatusNotFound}
+        return model.User{}, &core.AppError{Message: "auth: not found", StatusCode: http.StatusNotFound}
     }
 
     return user, nil

@@ -1,16 +1,16 @@
 package chat
 
 // Owns: loading everything one prompt needs, and running the character's scripts on it.
-// Does not own: the layout of the prompt (service/agent/prompt_builder.go).
+// Does not own: the layout of the prompt (service/agent/prompt_service.go).
 
 import (
     "context"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/scripting"
     "github.com/hafidluqman50/keplerai-backend/src/service/agent"
-    "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "log/slog"
     "net/http"
 )
@@ -19,7 +19,7 @@ type PromptSource interface {
     Active(ctx context.Context, userID int64) (title, content string, ok bool, err error)
 }
 
-type ChatPromptLoader struct {
+type ChatPromptService struct {
     Chats *repository.ChatRepository
     Characters *repository.CharacterRepository
     Personas *repository.PersonaRepository
@@ -27,10 +27,10 @@ type ChatPromptLoader struct {
     Prompts PromptSource
 }
 
-func (loader *ChatPromptLoader) Load(ctx context.Context, chat model.Chat) (agent.PromptInput, error) {
+func (service *ChatPromptService) Load(ctx context.Context, chat model.Chat) (agent.PromptInput, error) {
     var promptTitle, globalPrompt string
-    if loader.Prompts != nil {
-        title, content, ok, err := loader.Prompts.Active(ctx, chat.UserID)
+    if service.Prompts != nil {
+        title, content, ok, err := service.Prompts.Active(ctx, chat.UserID)
         if err != nil {
             return agent.PromptInput{}, fmt.Errorf("load active prompt: %w", err)
         }
@@ -40,13 +40,13 @@ func (loader *ChatPromptLoader) Load(ctx context.Context, chat model.Chat) (agen
         }
     }
 
-    character, ok, err := loader.Characters.FindWithDefinition(ctx, chat.CharacterID)
+    character, ok, err := service.Characters.FindWithDefinition(ctx, chat.CharacterID)
     if err != nil {
         return agent.PromptInput{}, err
     }
 
     if !ok {
-        return agent.PromptInput{}, &apperr.AppError{Message: "chat: not found", StatusCode: http.StatusNotFound}
+        return agent.PromptInput{}, &core.AppError{Message: "chat: not found", StatusCode: http.StatusNotFound}
     }
 
     input := agent.PromptInput{
@@ -58,17 +58,17 @@ func (loader *ChatPromptLoader) Load(ctx context.Context, chat model.Chat) (agen
     }
 
     if chat.PersonaID != nil {
-        if persona, ok, err := loader.Personas.FindOwned(ctx, chat.UserID, *chat.PersonaID); err == nil && ok {
+        if persona, ok, err := service.Personas.FindOwned(ctx, chat.UserID, *chat.PersonaID); err == nil && ok {
             input.UserName, input.PersonaText = persona.Name, persona.Description
         }
     }
 
-    mem, err := loader.Chats.Memories(ctx, chat.ID)
+    mem, err := service.Chats.Memories(ctx, chat.ID)
     if err != nil {
         return agent.PromptInput{}, err
     }
 
-    msgs, err := loader.Chats.Messages(ctx, chat.ID)
+    msgs, err := service.Chats.Messages(ctx, chat.ID)
     if err != nil {
         return agent.PromptInput{}, err
     }
@@ -91,7 +91,7 @@ func (loader *ChatPromptLoader) Load(ctx context.Context, chat model.Chat) (agen
         input.History = append(input.History, agent.HistoryMessage{Role: message.Role, Content: message.Content, Images: message.Images})
     }
 
-    scripts, err := loader.Scripts.ForCharacter(ctx, character.ID)
+    scripts, err := service.Scripts.ForCharacter(ctx, character.ID)
     if err != nil {
         return agent.PromptInput{}, err
     }

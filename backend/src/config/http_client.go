@@ -1,7 +1,7 @@
-package external
+package config
 
 // Owns: the HTTP client for user-supplied URLs, blocking private and metadata addresses.
-// Does not own: what is sent (llm_service.go, tavily_service.go).
+// Does not own: what is sent (service/external).
 
 import (
     "errors"
@@ -38,7 +38,7 @@ func IsPublicAddr(ip netip.Addr) bool {
     return true
 }
 
-func SafeHTTPClient(allowPrivate bool, timeout time.Duration) *http.Client {
+func NewSafeHTTPClient(allowPrivate bool, timeout time.Duration) *http.Client {
     dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
     if !allowPrivate {
         dialer.Control = func(_, address string, _ syscall.RawConn) error {
