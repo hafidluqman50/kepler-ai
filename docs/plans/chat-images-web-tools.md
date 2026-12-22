@@ -2,13 +2,15 @@
 
 | | |
 |---|---|
-| **Version** | 1.7 |
+| **Version** | 1.9 |
 | **Status** | Done |
 | **Date Created** | 2026-12-21 |
-| **Last Updated** | 2026-12-21 |
+| **Last Updated** | 2026-12-22 |
 
 | Version | Date | Change |
 |---|---|---|
+| 1.9 | 2026-12-22 | Section "Drag, drop and paste (1.8)": results recorded; a paste that also carries text (copied from a document) pastes the text only |
+| 1.8 | 2026-12-22 | Owner's request: photos can be dropped anywhere in the chat window, and pasted into the composer, without the paperclip. New section "Drag, drop and paste (1.8)" at the end holds its definition of done, impacted files, code shape, flow and verification |
 | 1.7 | 2026-12-21 | Header: status Done. Code Shape (UNVERIFIED 1) resolved in production: through Command Code's `/chat/completions`, the owner's chat `a2e7f1c1…` ran two `web_search` calls (both done, cards saved on message 27) and every reply with medium thinking finished untruncated. UNVERIFIED 2 (image URLs) still waits for the owner's first photo |
 | 1.6 | 2026-12-21 | Verification Plan: migration 008 applied to the Neon test branch, then to `main` with the owner's approval (22 messages kept, columns defaulted); code pushed and deployed |
 | 1.5 | 2026-12-21 | Code Shape and Impacted Files corrected to match the implementation. `Build` keeps its own `PromptMessage {Role, Content, Images}` instead of `[]*schema.Message`, so the prompt preview JSON stays the same and `Build` stays free of Eino; `chat.SchemaMessages` converts it before the graph. `Toolbox.Run` returns a `ToolOutcome` only (a failed call is a failed card, never an error), and `ChatService.Reply` takes `SendInput` and `ReplyEvents`. The image check is the pure `chat.OwnImages(media, userID, urls)` behind a consumer interface `chat.MediaSource` (implemented by `external.ObjectStorage`). Development only: `TAVILY_BASE_URL` (honoured when `APP_ENV=development`) points the Tavily client at a local stand-in for end-to-end runs. UI/UX: saved tool cards sit above the reply text (positions inside the text are not stored); the Web pill links to Settings → Tools while no key is saved. Verification Plan: `TestOwnImages_*`, `TestChatMessage_SwipeKeepsItsToolCards`, `TestTavilyClient_ExtractReportsFailedPage` and the live `web_search_service_live_test.go` added; live Command Code test still pending (UNVERIFIED 1, 2) |
@@ -524,3 +526,40 @@ flowchart TD
 - Grep gates: no `LLMClient.Stream`, no `external.Delta`; no `<a href`; no
   `lLMProfile`.
 - `code-review` skill checklist before reporting done.
+
+## Drag, drop and paste (1.8)
+
+**Definition of Done**
+
+- Dragging files over the chat page shows an overlay, "Drop photos to attach".
+  Dropping anywhere in the window attaches them as previews in the composer
+  and focuses it, so Enter or Send sends them. Nothing is uploaded before Send.
+- Pasting an image into the composer attaches it. Pasted text is unaffected.
+- Same rules as the paperclip: PNG, JPG, WebP or GIF, up to 4. Anything else
+  is skipped with a message; a dropped file never makes the browser leave the chat.
+- Dragging text or a link does nothing. While photos are uploading, drops are ignored.
+- Photos can be attached while a reply is streaming; Send waits as before.
+
+**Impacted Files**
+
+- [NEW] `frontend/components/chat/ImageDropZone.tsx`: window drag listeners and the overlay.
+  - Reuse check: `ImageField` uploads one image at once for a form field; chat
+    photos stay local until Send, so it cannot serve.
+- [MODIFY] `frontend/app/chats/[id]/ChatRoom.tsx`: render it, paste handler, type check in `pick`.
+
+**Code Shape**
+
+```tsx
+interface ImageDropZoneProps { disabled: boolean; onFiles: (files: FileList) => void }
+const ImageDropZone = (props: ImageDropZoneProps) => …   // overlay only while files are dragged
+```
+
+**Call flow:** drop / paste / paperclip → `pick(files)` → previews → Send → upload → message.
+
+**Verification:** Playwright with real `DataTransfer` files at 1440 and 390 px:
+overlay, drop outside the column, five files, a PDF, dragged text, paste, no
+`/uploads` request before Send, and the image in the sent message.
+
+**Results (1.9):** every case above passed at 1440 and 390 px with synthetic
+drag and paste events; two photos were uploaded only after Send and saved on
+the message; no page errors. `tsc`, `eslint`, `prettier`, `next build` pass.

@@ -21,6 +21,7 @@ import { api, ApiError } from '@/http/client';
 import type { Character, Chat, ChatMessage, ChatTotals, MemoryState, Persona, ReplyLength, ToolActivity as ToolActivityData } from '@/http/types';
 import { ContextUsage } from '@/components/chat/ContextUsage';
 import { MessageEditor } from '@/components/chat/MessageEditor';
+import { ImageDropZone } from '@/components/chat/ImageDropZone';
 import { DeleteMessageSheet } from '@/components/chat/DeleteMessageSheet';
 import { cva } from 'class-variance-authority';
 
@@ -29,6 +30,8 @@ const thinkToggleStyle = cva('flex h-9 shrink-0 items-center gap-1.5 rounded-ful
 });
 
 const maxImages = 4;
+
+const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 type PickedImage = { file: File; preview: string };
 
@@ -277,11 +280,11 @@ const ChatRoom = () => {
     function pick(files: FileList | null) {
         if (!files) return;
         const room = maxImages - picked.length;
-        const chosen = Array.from(files)
-            .filter((file) => file.type.startsWith('image/'))
-            .slice(0, room)
-            .map((file) => ({ file, preview: URL.createObjectURL(file) }));
-        if (files.length > room) setError(`You can attach up to ${maxImages} images.`);
+        const images = Array.from(files).filter((file) => imageTypes.includes(file.type));
+        const chosen = images.slice(0, room).map((file) => ({ file, preview: URL.createObjectURL(file) }));
+        if (images.length < files.length) setError('Only PNG, JPG, WebP and GIF images can be attached.');
+        else if (images.length > room) setError(`You can attach up to ${maxImages} images.`);
+        else setError(null);
         setPicked((current) => [...current, ...chosen]);
         if (fileInput.current) fileInput.current.value = '';
     }
@@ -545,6 +548,13 @@ const ChatRoom = () => {
                     onClose={() => setDeletingIndex(null)}
                 />
             )}
+            <ImageDropZone
+                disabled={uploading}
+                onFiles={(files) => {
+                    pick(files);
+                    document.getElementById('composer')?.focus();
+                }}
+            />
             <form onSubmit={submit} className="shrink-0 border-t border-hairline-soft p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <div className="flex flex-col gap-2 rounded-[20px] border border-hairline-soft bg-surface-control p-2">
                     {picked.length > 0 && (
@@ -560,6 +570,12 @@ const ChatRoom = () => {
                         rows={1}
                         value={draft}
                         onChange={(event) => setDraft(event.target.value)}
+                        onPaste={(event) => {
+                            if (event.clipboardData.files.length === 0 || uploading) return;
+                            if (event.clipboardData.types.includes('text/plain')) return;
+                            event.preventDefault();
+                            pick(event.clipboardData.files);
+                        }}
                         onKeyDown={(event) => {
                             if (event.key === 'Enter' && !event.shiftKey) {
                                 event.preventDefault();
@@ -621,14 +637,7 @@ const ChatRoom = () => {
                             {lengths[lengthIdx].label}
                         </button>
                         <span className="min-w-0 flex-1" />
-                        <input
-                            ref={fileInput}
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp,image/gif"
-                            multiple
-                            hidden
-                            onChange={(event) => pick(event.target.files)}
-                        />
+                        <input ref={fileInput} type="file" accept={imageTypes.join(',')} multiple hidden onChange={(event) => pick(event.target.files)} />
                         <Button
                             type="button"
                             variant="ghost"
