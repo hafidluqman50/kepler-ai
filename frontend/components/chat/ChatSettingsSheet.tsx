@@ -385,8 +385,8 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
                                     ))}
                                 </div>
                                 <span className="text-xs text-ink-muted">
-                                    If you go quiet this long, the character writes once from where the scene stopped, then waits for you. Checked every hour
-                                    from 8 AM to 10 PM (WIB). It uses your proxy.
+                                    If you go quiet this long, the character writes once from where the scene stopped, then waits for you. It usually arrives
+                                    within half an hour after that, day or night. It uses your proxy.
                                 </span>
                             </div>
                             <div className="flex flex-col gap-2">

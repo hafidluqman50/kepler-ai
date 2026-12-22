@@ -2,7 +2,7 @@ name: Character texts first
 
 on:
   schedule:
-    - cron: '17 1-15 * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 
 permissions: {}
