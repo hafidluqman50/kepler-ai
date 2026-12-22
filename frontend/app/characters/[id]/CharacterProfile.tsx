@@ -229,7 +229,7 @@ const CharacterProfile = () => {
                                     </div>
                                 )}
                             </div>
-                            <Markdown>{greetings[greeting].content}</Markdown>
+                            <Markdown variant="story">{greetings[greeting].content}</Markdown>
                         </section>
                     )}
                 </div>

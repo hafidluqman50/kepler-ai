@@ -518,7 +518,7 @@ const CharacterEditor = ({ character }: { character?: Character }) => {
                                 </div>
                                 {greetPreview ? (
                                     <div className="min-h-40 rounded-md bg-surface-control p-4">
-                                        <Markdown>{draft.greetings[greeting] || '_Empty_'}</Markdown>
+                                        <Markdown variant="story">{draft.greetings[greeting] || '_Empty_'}</Markdown>
                                     </div>
                                 ) : (
                                     <Textarea

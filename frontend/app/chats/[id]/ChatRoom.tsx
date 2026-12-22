@@ -397,8 +397,8 @@ const ChatRoom = () => {
                                 {editing
                                     ? editorFor(message, index)
                                     : message.content && (
-                                          <div className="rounded-[20px] bg-surface px-4 py-3 [&_p]:text-ink">
-                                              <Markdown>{message.content}</Markdown>
+                                          <div className="rounded-[20px] bg-surface px-4 py-3">
+                                              <Markdown variant="story">{message.content}</Markdown>
                                           </div>
                                       )}
                                 {!editing && !busy && (
@@ -435,7 +435,7 @@ const ChatRoom = () => {
                             {editing ? (
                                 editorFor(message, index)
                             ) : (
-                                <Markdown>{show(live ? joinLive(message.content, streaming ?? '') : message.content)}</Markdown>
+                                <Markdown variant="story">{show(live ? joinLive(message.content, streaming ?? '') : message.content)}</Markdown>
                             )}
                             {live && !streaming && !thinking && <TypingDots />}
                             {!newest && !busy && !editing && (
@@ -517,7 +517,7 @@ const ChatRoom = () => {
                         {liveTools.map((activity) => (
                             <ToolActivity key={activity.id} activity={activity} characterName={name} />
                         ))}
-                        {streaming ? <Markdown>{show(streaming)}</Markdown> : !thinking && liveTools.length === 0 && <TypingDots />}
+                        {streaming ? <Markdown variant="story">{show(streaming)}</Markdown> : !thinking && liveTools.length === 0 && <TypingDots />}
                     </div>
                 )}
                 {needsLLM && (
