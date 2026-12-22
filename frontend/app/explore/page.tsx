@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Loader2, Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { TopNav } from '@/components/layout/TopNav';
 import { Badge } from '@/components/ui/badge';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { CharacterArt } from '@/components/character/CharacterArt';
@@ -116,158 +117,161 @@ export default function ExplorePage() {
     const filtering = filter.q.trim() !== '' || filter.tags.length > 0;
 
     return (
-        <main className="px-5 pb-28 md:px-8 xl:px-12 2xl:px-16">
-            <header className="flex flex-col gap-4 pt-5 pb-6 md:pt-8">
-                <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-                    <h1 className="display text-5xl">Explore</h1>
-                    <label className="relative order-last block w-full lg:order-none lg:w-auto lg:max-w-2xl lg:flex-1">
-                        <span className="sr-only">Search characters</span>
-                        <Search aria-hidden className="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-muted" />
-                        <input
-                            type="search"
-                            value={filter.q}
-                            onChange={(event) => update({ ...filter, q: event.target.value })}
-                            onKeyDown={(event) => {
-                                const value = filter.q.trim();
-                                if (event.key === 'Enter' && value.startsWith('#') && value.length > 1) {
-                                    event.preventDefault();
-                                    const tag = value.slice(1).trim();
-                                    const known = tags.find((tagCount) => same(tagCount.tag, tag))?.tag ?? tag;
-                                    if (!filter.tags.some((text) => same(text, known)) && filter.tags.length < MAX_TAGS) {
-                                        update({ q: '', tags: [...filter.tags, known] });
-                                    } else update({ ...filter, q: '' });
-                                }
-                            }}
-                            placeholder="Search characters, #tags or @creator"
-                            className="h-12 w-full rounded-full border border-hairline-soft bg-surface-control pr-4 pl-11 text-base outline-none placeholder:text-ink-muted/70 focus-visible:border-ink-soft"
-                        />
-                    </label>
-                    <Button asChild variant="create" size="sm">
-                        <Link href="/characters/new">
-                            <Plus aria-hidden /> Create
-                        </Link>
-                    </Button>
-                </div>
-                <div
-                    role="group"
-                    aria-label="Filter by tag"
-                    className="no-scrollbar -mx-5 flex items-center gap-1.5 overflow-x-auto px-5 md:mx-0 md:max-h-[78px] md:flex-wrap md:overflow-hidden md:px-0"
-                >
-                    {filter.tags.map((text) => (
-                        <button
-                            key={text}
-                            onClick={() => toggleTag(text)}
-                            aria-pressed
-                            aria-label={`Remove tag ${text}`}
-                            className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary pr-2.5 pl-4 text-sm font-medium text-on-primary"
-                        >
-                            {text} <X className="size-3.5" aria-hidden />
-                        </button>
-                    ))}
-                    {filtering && (
-                        <button
-                            onClick={() => update({ q: '', tags: [] })}
-                            className="h-9 shrink-0 rounded-full px-3 text-sm text-ink-soft underline-offset-4 hover:underline"
-                        >
-                            Clear
-                        </button>
-                    )}
-                    {otherTags.map((tagCount) => (
-                        <button
-                            key={tagCount.tag}
-                            onClick={() => toggleTag(tagCount.tag)}
-                            aria-pressed={false}
-                            disabled={filter.tags.length >= MAX_TAGS}
-                            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-hairline-soft px-3.5 text-sm text-ink-soft hover:bg-surface-control disabled:opacity-40"
-                        >
-                            {tagCount.tag} <span className="font-mono text-xs text-ink-muted">{tagCount.count}</span>
-                        </button>
-                    ))}
-                </div>
-            </header>
-
-            {recent.length > 0 && !filtering && (
-                <section aria-labelledby="my-chats" className="mb-8 flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                        <h2 id="my-chats" className="text-sm font-medium text-ink-muted">
-                            My chats
-                        </h2>
-                        <Link href="/chats" className="text-sm text-ink-soft underline-offset-4 hover:underline">
-                            See all
-                        </Link>
+        <>
+            <TopNav />
+            <main className="px-5 pb-28 md:px-8 xl:px-12 2xl:px-16">
+                <header className="flex flex-col gap-4 pt-5 pb-6 md:pt-8">
+                    <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+                        <h1 className="display text-5xl">Explore</h1>
+                        <label className="relative order-last block w-full lg:order-none lg:w-auto lg:max-w-2xl lg:flex-1">
+                            <span className="sr-only">Search characters</span>
+                            <Search aria-hidden className="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-muted" />
+                            <input
+                                type="search"
+                                value={filter.q}
+                                onChange={(event) => update({ ...filter, q: event.target.value })}
+                                onKeyDown={(event) => {
+                                    const value = filter.q.trim();
+                                    if (event.key === 'Enter' && value.startsWith('#') && value.length > 1) {
+                                        event.preventDefault();
+                                        const tag = value.slice(1).trim();
+                                        const known = tags.find((tagCount) => same(tagCount.tag, tag))?.tag ?? tag;
+                                        if (!filter.tags.some((text) => same(text, known)) && filter.tags.length < MAX_TAGS) {
+                                            update({ q: '', tags: [...filter.tags, known] });
+                                        } else update({ ...filter, q: '' });
+                                    }
+                                }}
+                                placeholder="Search characters, #tags or @creator"
+                                className="h-12 w-full rounded-full border border-hairline-soft bg-surface-control pr-4 pl-11 text-base outline-none placeholder:text-ink-muted/70 focus-visible:border-ink-soft"
+                            />
+                        </label>
+                        <Button asChild variant="create" size="sm" className="md:hidden">
+                            <Link href="/characters/new">
+                                <Plus aria-hidden /> Create
+                            </Link>
+                        </Button>
                     </div>
-                    <div className="no-scrollbar -mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:grid lg:grid-cols-4 lg:gap-5 lg:overflow-visible lg:px-0 2xl:grid-cols-6">
-                        {recent.map((chat, index) => (
-                            <ChatCard key={chat.id} chat={chat} className={recentCardStyle({ wideOnly: index >= 4 })} />
+                    <div
+                        role="group"
+                        aria-label="Filter by tag"
+                        className="no-scrollbar -mx-5 flex items-center gap-1.5 overflow-x-auto px-5 md:mx-0 md:max-h-[78px] md:flex-wrap md:overflow-hidden md:px-0"
+                    >
+                        {filter.tags.map((text) => (
+                            <button
+                                key={text}
+                                onClick={() => toggleTag(text)}
+                                aria-pressed
+                                aria-label={`Remove tag ${text}`}
+                                className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary pr-2.5 pl-4 text-sm font-medium text-on-primary"
+                            >
+                                {text} <X className="size-3.5" aria-hidden />
+                            </button>
+                        ))}
+                        {filtering && (
+                            <button
+                                onClick={() => update({ q: '', tags: [] })}
+                                className="h-9 shrink-0 rounded-full px-3 text-sm text-ink-soft underline-offset-4 hover:underline"
+                            >
+                                Clear
+                            </button>
+                        )}
+                        {otherTags.map((tagCount) => (
+                            <button
+                                key={tagCount.tag}
+                                onClick={() => toggleTag(tagCount.tag)}
+                                aria-pressed={false}
+                                disabled={filter.tags.length >= MAX_TAGS}
+                                className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-hairline-soft px-3.5 text-sm text-ink-soft hover:bg-surface-control disabled:opacity-40"
+                            >
+                                {tagCount.tag} <span className="font-mono text-xs text-ink-muted">{tagCount.count}</span>
+                            </button>
                         ))}
                     </div>
-                </section>
-            )}
+                </header>
 
-            {error && (
-                <p role="alert" className="mb-4 rounded-xl bg-surface-plan p-4 text-sm text-ink-soft">
-                    Couldn’t load characters: {error}
-                </p>
-            )}
-            {items === null && !error && <ExploreGridSkeleton />}
-            {items &&
-                items.length === 0 &&
-                !error &&
-                (filtering ? (
-                    <div className="flex flex-col items-center gap-3 rounded-[24px] bg-surface-plan px-6 py-12 text-center">
-                        <p className="display text-3xl">Nothing matches.</p>
-                        <p className="max-w-sm text-sm text-ink-muted">
-                            {filter.q.trim() ? <>No characters match “{filter.q.trim()}”</> : <>No characters</>}
-                            {filter.tags.length > 0 && <> tagged {filter.tags.join(' + ')}</>}.
-                        </p>
-                        <Button variant="outline" onClick={() => update({ q: '', tags: [] })}>
-                            Clear search
+                {recent.length > 0 && !filtering && (
+                    <section aria-labelledby="my-chats" className="mb-8 flex flex-col gap-3">
+                        <div className="flex items-center justify-between">
+                            <h2 id="my-chats" className="text-sm font-medium text-ink-muted">
+                                My chats
+                            </h2>
+                            <Link href="/chats" className="text-sm text-ink-soft underline-offset-4 hover:underline">
+                                See all
+                            </Link>
+                        </div>
+                        <div className="no-scrollbar -mx-5 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 md:-mx-8 md:scroll-px-8 md:px-8 lg:mx-0 lg:grid lg:grid-cols-4 lg:gap-5 lg:overflow-visible lg:px-0 2xl:grid-cols-6">
+                            {recent.map((chat, index) => (
+                                <ChatCard key={chat.id} chat={chat} className={recentCardStyle({ wideOnly: index >= 4 })} />
+                            ))}
+                        </div>
+                    </section>
+                )}
+
+                {error && (
+                    <p role="alert" className="mb-4 rounded-xl bg-surface-plan p-4 text-sm text-ink-soft">
+                        Couldn’t load characters: {error}
+                    </p>
+                )}
+                {items === null && !error && <ExploreGridSkeleton />}
+                {items &&
+                    items.length === 0 &&
+                    !error &&
+                    (filtering ? (
+                        <div className="flex flex-col items-center gap-3 rounded-[24px] bg-surface-plan px-6 py-12 text-center">
+                            <p className="display text-3xl">Nothing matches.</p>
+                            <p className="max-w-sm text-sm text-ink-muted">
+                                {filter.q.trim() ? <>No characters match “{filter.q.trim()}”</> : <>No characters</>}
+                                {filter.tags.length > 0 && <> tagged {filter.tags.join(' + ')}</>}.
+                            </p>
+                            <Button variant="outline" onClick={() => update({ q: '', tags: [] })}>
+                                Clear search
+                            </Button>
+                        </div>
+                    ) : (
+                        <div className="flex flex-col items-center gap-4 rounded-[24px] bg-surface-plan px-6 py-14 text-center">
+                            <p className="display text-3xl">No characters here yet.</p>
+                            <Button asChild>
+                                <Link href="/characters/new">Create the first one</Link>
+                            </Button>
+                        </div>
+                    ))}
+                <ul className={characterGridStyle}>
+                    {(items ?? []).map((character) => (
+                        <li key={character.id}>
+                            <Link href={`/characters/${character.id}`} className="group flex flex-col gap-2">
+                                <CharacterArt
+                                    name={character.name}
+                                    src={character.avatar_url}
+                                    className="aspect-[4/5] w-full rounded-[20px] transition-transform group-hover:scale-[1.02]"
+                                />
+                                <div className="flex flex-col gap-1 px-1">
+                                    <span className="text-base font-medium leading-6">{character.chat_name || character.name}</span>
+                                    <span className="line-clamp-2 text-sm text-ink-muted">{character.tagline}</span>
+                                    {character.creator_name && <span className="truncate text-xs text-ink-muted">@{character.creator_name}</span>}
+                                    {character.tags.length > 0 && (
+                                        <span className="mt-1 flex flex-wrap gap-1">
+                                            {character.tags.slice(0, 2).map((text) => (
+                                                <Badge key={text} className={tagStyle({ selected: filter.tags.some((textItem) => same(textItem, text)) })}>
+                                                    {text}
+                                                </Badge>
+                                            ))}
+                                        </span>
+                                    )}
+                                </div>
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+                {hasMore && items && (
+                    <div className="mt-8 flex justify-center">
+                        <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+                            {loadingMore && <Loader2 className="animate-spin" />} Load more
                         </Button>
                     </div>
-                ) : (
-                    <div className="flex flex-col items-center gap-4 rounded-[24px] bg-surface-plan px-6 py-14 text-center">
-                        <p className="display text-3xl">No characters here yet.</p>
-                        <Button asChild>
-                            <Link href="/characters/new">Create the first one</Link>
-                        </Button>
-                    </div>
-                ))}
-            <ul className={characterGridStyle}>
-                {(items ?? []).map((character) => (
-                    <li key={character.id}>
-                        <Link href={`/characters/${character.id}`} className="group flex flex-col gap-2">
-                            <CharacterArt
-                                name={character.name}
-                                src={character.avatar_url}
-                                className="aspect-[4/5] w-full rounded-[20px] transition-transform group-hover:scale-[1.02]"
-                            />
-                            <div className="flex flex-col gap-1 px-1">
-                                <span className="text-base font-medium leading-6">{character.chat_name || character.name}</span>
-                                <span className="line-clamp-2 text-sm text-ink-muted">{character.tagline}</span>
-                                {character.creator_name && <span className="truncate text-xs text-ink-muted">@{character.creator_name}</span>}
-                                {character.tags.length > 0 && (
-                                    <span className="mt-1 flex flex-wrap gap-1">
-                                        {character.tags.slice(0, 2).map((text) => (
-                                            <Badge key={text} className={tagStyle({ selected: filter.tags.some((textItem) => same(textItem, text)) })}>
-                                                {text}
-                                            </Badge>
-                                        ))}
-                                    </span>
-                                )}
-                            </div>
-                        </Link>
-                    </li>
-                ))}
-            </ul>
-            {hasMore && items && (
-                <div className="mt-8 flex justify-center">
-                    <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
-                        {loadingMore && <Loader2 className="animate-spin" />} Load more
-                    </Button>
-                </div>
-            )}
-            <BottomNav />
-        </main>
+                )}
+                <BottomNav />
+            </main>
+        </>
     );
 }
 
