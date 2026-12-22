@@ -13,7 +13,7 @@ Never violate the repository directory structure or place files in unauthorized 
 - **`backend/src/`**: **STRICTLY PRODUCTION CODE ONLY**.
   - **ABSOLUTELY FORBIDDEN** to place test files (`*_test.go`), temporary scripts, scratch tests, or mock files inside `backend/src/` (including `backend/src/service/...`, `backend/src/http/...`, `backend/src/repository/...`, `backend/src/scripting/...`, etc.).
   - There are zero exceptions for any reason.
-- **`backend/test/`**: **ALL TESTS LIVE HERE**, mirroring the package path (`backend/test/service/chat/prompt_builder_test.go` tests `src/service/chat`).
+- **`backend/test/`**: **ALL TESTS LIVE HERE**, mirroring the package path (`backend/test/service/agent/prompt_builder_test.go` tests `src/service/agent`).
 - **`backend/migrations/`**: numbered SQL files (`005_…sql`), applied in order. **Never edit a migration that has been applied** (Neon production included); add a new one.
 
 ### 1.2 Frontend (`frontend/`)
@@ -50,9 +50,9 @@ Never violate the repository directory structure or place files in unauthorized 
 
 ## 4. Prompt Assembly Is One Pure Function
 
-- `backend/src/service/chat/prompt_builder.go` (`Build`) is the **only** place that decides prompt order, `{{char}}` / `{{user}}` replacement, lore activation and placement (whole-word keys, per-script message depth, 2 recursion rounds, priority, the 25 % lore budget, world info or in-chat depth, the canon line; the activation itself lives in `lore_activation.go` and is called only by `Build`), the author's note position, and truncation. History is the messages after `chats.compacted_until`; older ones reach the model only through the memory layers (story so far, chapters, facts), which compaction (`memory_compactor.go`, outside `Build`) writes.
-- `Build` does **no I/O**. Loading data and running scripts happen before it, in `chat_service.go`.
-- Any change to prompt behaviour updates `backend/test/service/chat/` in the same change.
+- `backend/src/service/agent/prompt_builder.go` (`Build`) is the **only** place that decides prompt order, `{{char}}` / `{{user}}` replacement, lore activation and placement (whole-word keys, per-script message depth, 2 recursion rounds, priority, the 25 % lore budget, world info or in-chat depth, the canon line; the activation itself lives in `lore_activation.go` and is called only by `Build`), the author's note position, and truncation. History is the messages after `chats.compacted_until`; older ones reach the model only through the memory layers (story so far, chapters, facts), which compaction (`service/chat/chat_memory_service.go`, outside `Build`) writes.
+- `Build` does **no I/O**. Loading data and running scripts happen before it, in `service/chat/chat_prompt_loader.go`.
+- Any change to prompt behaviour updates `backend/test/service/agent/` in the same change.
 - The global prompt describes format and role only. **Never add prompts meant to bypass a model provider's usage policies.** Characters under 18 are never allowed.
 
 ---
@@ -88,8 +88,11 @@ Advanced scripts are user-written JavaScript that runs on the server for every r
   - `http/handlers/<area>/handler.go` parse and respond; **no business logic**.
   - `service/<area>/` owns business rules and returns `service/apperr` errors.
   - `repository/` owns GORM queries. **Only repositories touch `*gorm.DB`.**
-  - `service/external/` owns clients for outside services (LLM, safe HTTP).
-- All JSON responses are `{ status_code, message, data }`. Chat replies stream as SSE (`reasoning`, `delta`, `tool`, `done` with `message`, `memory_due` and `totals`, `error` with `code`). One reply is an Eino `compose.Graph` (`service/chat/reply_graph.go`): one LLM is the agent; tools run in Go, never in the script sandbox.
+  - **`service/external/`: one file per system outside Kepler** (`llm_service.go`, `tavily_service.go`, `storage_service.go`). It owns URLs, wire formats, vendor SDKs and vendor errors, and imports no other service. Vendor SDKs are imported nowhere else. "External" never means "helper".
+  - `service/agent/`: the character agent (prompt, lore, reply graph, web tools, memory writer). No database, no HTTP; it may import `external` only.
+  - `service/chat/`: one service per workflow (`chat_reply_service.go`, `chat_message_service.go`, …), wired in `chat/index.go`. Only `service/index.go` imports it.
+  - Direction: handler → domain service → `agent` → `external`, never back. Handlers never import `external`. `backend/test/service/dependencies_test.go` enforces this and the file names.
+- All JSON responses are `{ status_code, message, data }`. Chat replies stream as SSE (`reasoning`, `delta`, `tool`, `done` with `message`, `memory_due` and `totals`, `error` with `code`). One reply is an Eino `compose.Graph` (`service/agent/reply_graph.go`): one LLM is the agent; tools run in Go, never in the script sandbox.
 
 ### 7.2 Frontend (`frontend/`)
 - Next.js 16 (App Router, cacheComponents) + Tailwind 4 + shadcn/ui.
@@ -143,7 +146,7 @@ When asked to create an implementation plan (Planning Mode), follow these rules 
 
 ## 9. Package Rules
 
-1. **One file, one owner.** The file name states its scope. When the boundary is not obvious, the file opens with `// Owns:` and `// Does not own:`.
+1. **One file, one owner.** File names are `<domain>_<role>.go` in lower snake case. A `_service.go` file holds exactly one `…Service` type, named like the file; other files name their stage (`_validation`, `_storage`, `_loader`, `_search`). `index.go` only wires. When the boundary is not obvious, the file opens with `// Owns:` and `// Does not own:`.
 2. **Interfaces live with the consumer** (for example `chat.LLMSource` is declared in `service/chat`, implemented by `service/llmprofile`).
 3. **New state names its tier** in the doc comment: per-request, per-process, DB (`repository`), or client (browser). Never add a package-level map without stating its lifetime.
 4. **No silent failures.** A swallowed error must `slog` with enough context to reproduce it (chat id, script id).

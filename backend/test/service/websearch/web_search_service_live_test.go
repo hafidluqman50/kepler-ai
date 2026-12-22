@@ -7,6 +7,7 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/secret"
+    "github.com/hafidluqman50/keplerai-backend/src/service/agent"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     websearchsvc "github.com/hafidluqman50/keplerai-backend/src/service/websearch"
     "net/http"
@@ -48,17 +49,17 @@ func newService(t *testing.T, tavilyURL string) (*websearchsvc.WebSearchService,
     return &websearchsvc.WebSearchService{
         Keys: repositories.WebSearchKey,
         Box: box,
-        NewClient: func(apiKey string) *external.TavilyClient {
-            return external.NewTavilyClientWith(apiKey, tavilyURL, http.DefaultClient)
+        NewClient: func(apiKey string) *external.TavilyService {
+            return external.NewTavilyServiceWith(apiKey, tavilyURL, http.DefaultClient)
         },
     }, user
 }
 
-func TestWebSearchService_NoKeyMeansNoTools(t *testing.T) {
+func TestWebSearchService_NoKeyMeansNoClient(t *testing.T) {
     service, user := newService(t, "http://127.0.0.1:1")
-    toolbox, err := service.Tools(context.Background(), user.ID)
-    if err != nil || len(toolbox.Definitions) != 0 || toolbox.Run != nil {
-        t.Fatalf("expected no tools without a key, got %+v (%v)", toolbox, err)
+    client, ok, err := service.Client(context.Background(), user.ID)
+    if err != nil || ok || client != nil {
+        t.Fatalf("expected no client without a key, got %v (%v)", ok, err)
     }
 }
 
@@ -92,12 +93,17 @@ func TestWebSearchService_RunsSearchWithStoredKey(t *testing.T) {
         t.Fatalf("expected the key saved, got %v", err)
     }
 
-    toolbox, err := service.Tools(context.Background(), user.ID)
-    if err != nil || len(toolbox.Definitions) != 2 {
+    client, ok, err := service.Client(context.Background(), user.ID)
+    if err != nil || !ok {
+        t.Fatalf("expected a client, got %v (%v)", ok, err)
+    }
+
+    toolbox := agent.WebToolbox(client)
+    if len(toolbox.Definitions) != 2 {
         t.Fatalf("expected two tools, got %+v (%v)", toolbox, err)
     }
 
-    outcome := toolbox.Run(context.Background(), schema.ToolCall{ID: "call_1", Function: schema.FunctionCall{Name: websearchsvc.ToolWebSearch, Arguments: `{"query":"BBCA","topic":"finance"}`}})
+    outcome := toolbox.Run(context.Background(), schema.ToolCall{ID: "call_1", Function: schema.FunctionCall{Name: agent.ToolWebSearch, Arguments: `{"query":"BBCA","topic":"finance"}`}})
     if authorization != "Bearer tvly-dev-abcdefghijklmnop1234" {
         t.Fatalf("expected the stored key used, got %q", authorization)
     }
@@ -110,7 +116,7 @@ func TestWebSearchService_RunsSearchWithStoredKey(t *testing.T) {
         t.Fatalf("expected the result wrapped as data, got %q", outcome.Content)
     }
 
-    bad := toolbox.Run(context.Background(), schema.ToolCall{ID: "call_2", Function: schema.FunctionCall{Name: websearchsvc.ToolReadPage, Arguments: `{"url":"file:///etc/passwd"}`}})
+    bad := toolbox.Run(context.Background(), schema.ToolCall{ID: "call_2", Function: schema.FunctionCall{Name: agent.ToolReadPage, Arguments: `{"url":"file:///etc/passwd"}`}})
     if bad.Activity.Status != model.ToolFailed {
         t.Fatalf("expected a non-http URL refused, got %+v", bad.Activity)
     }

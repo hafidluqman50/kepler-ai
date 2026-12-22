@@ -24,8 +24,9 @@ type Registry struct {
     Character *charactersvc.CharacterService
     Persona *personasvc.PersonaService
     Prompt *promptsvc.PromptService
-    Chat *chat.ChatService
+    Chat *chat.Services
     LLM *llmprofilesvc.LLMProfileService
+    LLMConnection *llmprofilesvc.LLMProfileConnectionService
     Script *scriptsvc.ScriptService
     Upload *uploadsvc.UploadService
     WebSearch *websearchsvc.WebSearchService
@@ -36,7 +37,7 @@ type Config struct {
     JwtConfig auth.Config
     SecretBox *secret.Box
     AllowPrivateLLM bool
-    Storage *external.ObjectStorage
+    Storage *external.StorageService
     TavilyBaseURL string
 }
 
@@ -49,33 +50,30 @@ func NewRegistry(config Config) *Registry {
     }
 
     prompts := &promptsvc.PromptService{Prompts: registry.Prompt, Transactions: transactions}
-    newTavilyClient := external.NewTavilyClient
+    newTavilyService := external.NewTavilyService
     if config.TavilyBaseURL != "" {
-        newTavilyClient = func(apiKey string) *external.TavilyClient {
-            return external.NewTavilyClientWith(apiKey, config.TavilyBaseURL, &http.Client{Timeout: 15 * time.Second})
+        newTavilyService = func(apiKey string) *external.TavilyService {
+            return external.NewTavilyServiceWith(apiKey, config.TavilyBaseURL, &http.Client{Timeout: 15 * time.Second})
         }
     }
 
-    webSearch := &websearchsvc.WebSearchService{Keys: registry.WebSearchKey, Box: config.SecretBox, NewClient: newTavilyClient}
-    chatService := &chat.ChatService{
-        Chats: registry.Chat, Characters: registry.Character, Personas: registry.Persona, Scripts: registry.Script,
-        Prompts: prompts, Tools: webSearch, Transactions: transactions,
-    }
-
+    webSearch := &websearchsvc.WebSearchService{Keys: registry.WebSearchKey, Box: config.SecretBox, NewClient: newTavilyService}
+    provider := &external.LLMService{AllowPrivate: config.AllowPrivateLLM}
+    llm := &llmprofilesvc.LLMProfileService{Profiles: registry.LLM, Transactions: transactions, Box: config.SecretBox, LLM: provider}
+    dependencies := chat.Dependencies{Repos: registry, Transactions: transactions, LLM: llm, Web: webSearch, Prompts: prompts}
     if config.Storage != nil {
-        chatService.Media = config.Storage
+        dependencies.Media = config.Storage
     }
 
-    llm := &llmprofilesvc.LLMProfileService{Profiles: registry.LLM, Transactions: transactions, Box: config.SecretBox, AllowPrivate: config.AllowPrivateLLM}
-    chatService.LLM = llm
     return &Registry{
         Repos: registry,
         Auth: &authsvc.AuthService{Users: registry.User, Personas: registry.Persona, Transactions: transactions, JwtConfig: config.JwtConfig},
         Character: &charactersvc.CharacterService{Characters: registry.Character, Scripts: registry.Script, Transactions: transactions},
         Persona: &personasvc.PersonaService{Personas: registry.Persona, Transactions: transactions},
-        Chat: chatService,
+        Chat: chat.NewServices(dependencies),
         Prompt: prompts,
         LLM: llm,
+        LLMConnection: &llmprofilesvc.LLMProfileConnectionService{Profiles: registry.LLM, Box: config.SecretBox, LLM: provider},
         Script: &scriptsvc.ScriptService{Scripts: registry.Script, Transactions: transactions},
         Upload: upload,
         WebSearch: webSearch,

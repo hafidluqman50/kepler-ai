@@ -9,9 +9,9 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/http/response"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
+    "github.com/hafidluqman50/keplerai-backend/src/service/agent"
     "github.com/hafidluqman50/keplerai-backend/src/service/apperr"
     "github.com/hafidluqman50/keplerai-backend/src/service/chat"
-    "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "log/slog"
     "net/http"
     "strconv"
@@ -21,9 +21,9 @@ import (
 )
 
 // Tier: per-process, set once by Configure.
-var chatService *chat.ChatService
+var chatServices *chat.Services
 
-func Configure(configured *chat.ChatService) { chatService = configured }
+func Configure(configured *chat.Services) { chatServices = configured }
 
 func chatID(ginContext *gin.Context) (string, bool) {
     id := strings.ToLower(ginContext.Param("id"))
@@ -54,7 +54,7 @@ func Start(ginContext *gin.Context) {
         return
     }
 
-    created, err := chatService.Start(ginContext.Request.Context(), middleware.UserID(ginContext), chat.StartInput{
+    created, err := chatServices.Chats.Start(ginContext.Request.Context(), middleware.UserID(ginContext), chat.StartInput{
         CharacterID: body.CharacterID, PersonaID: body.PersonaID, GreetingIndex: body.GreetingIndex,
     })
 
@@ -78,7 +78,7 @@ func List(ginContext *gin.Context) {
         return
     }
 
-    list, err := chatService.List(ginContext.Request.Context(), middleware.UserID(ginContext), filter)
+    list, err := chatServices.Chats.List(ginContext.Request.Context(), middleware.UserID(ginContext), filter)
     if err != nil {
         response.FromError(ginContext, "chats.list", err)
         return
@@ -93,7 +93,7 @@ func Get(ginContext *gin.Context) {
         return
     }
 
-    detail, err := chatService.Get(ginContext.Request.Context(), middleware.UserID(ginContext), id)
+    detail, err := chatServices.Chats.Get(ginContext.Request.Context(), middleware.UserID(ginContext), id)
     if err != nil {
         response.FromError(ginContext, "chats.get", err)
         return
@@ -114,7 +114,7 @@ func UpdateSettings(ginContext *gin.Context) {
         return
     }
 
-    updated, err := chatService.UpdateSettings(ginContext.Request.Context(), middleware.UserID(ginContext), id, settingsInput)
+    updated, err := chatServices.Settings.Update(ginContext.Request.Context(), middleware.UserID(ginContext), id, settingsInput)
     if err != nil {
         response.FromError(ginContext, "chats.settings", err)
         return
@@ -135,7 +135,7 @@ func SaveMemory(ginContext *gin.Context) {
         return
     }
 
-    state, err := chatService.SaveMemory(ginContext.Request.Context(), middleware.UserID(ginContext), id, body)
+    state, err := chatServices.Memory.Save(ginContext.Request.Context(), middleware.UserID(ginContext), id, body)
     if err != nil {
         response.FromError(ginContext, "chats.memory", err)
         return
@@ -162,7 +162,7 @@ func CompactMemory(ginContext *gin.Context) {
         }
     }
 
-    state, err := chatService.Compact(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Force)
+    state, err := chatServices.Memory.Compact(ginContext.Request.Context(), middleware.UserID(ginContext), id, body.Force)
     if err != nil {
         response.FromError(ginContext, "chats.compact", err)
         return
@@ -177,7 +177,7 @@ func Preview(ginContext *gin.Context) {
         return
     }
 
-    built, err := chatService.Preview(ginContext.Request.Context(), middleware.UserID(ginContext), id)
+    built, err := chatServices.Replies.Preview(ginContext.Request.Context(), middleware.UserID(ginContext), id)
     if err != nil {
         response.FromError(ginContext, "chats.preview", err)
         return
@@ -192,7 +192,7 @@ type messageRequest struct {
 }
 
 func Characters(ginContext *gin.Context) {
-    list, err := chatService.ChattedCharacters(ginContext.Request.Context(), middleware.UserID(ginContext), ginContext.Query("q"), ginContext.Query("sort"))
+    list, err := chatServices.Chats.ChattedCharacters(ginContext.Request.Context(), middleware.UserID(ginContext), ginContext.Query("q"), ginContext.Query("sort"))
     if err != nil {
         response.FromError(ginContext, "chats.characters", err)
         return
@@ -227,7 +227,7 @@ func EditMessage(ginContext *gin.Context) {
         return
     }
 
-    message, err := chatService.EditMessage(ginContext.Request.Context(), middleware.UserID(ginContext), id, messageID, *body.Content)
+    message, err := chatServices.Messages.Edit(ginContext.Request.Context(), middleware.UserID(ginContext), id, messageID, *body.Content)
     if err != nil {
         response.FromError(ginContext, "chats.edit", err)
         return
@@ -248,7 +248,7 @@ func DeleteMessage(ginContext *gin.Context) {
         return
     }
 
-    detail, err := chatService.DeleteMessages(ginContext.Request.Context(), middleware.UserID(ginContext), id, messageID, ginContext.Query("following") == "true")
+    detail, err := chatServices.Messages.Delete(ginContext.Request.Context(), middleware.UserID(ginContext), id, messageID, ginContext.Query("following") == "true")
     if err != nil {
         response.FromError(ginContext, "chats.delete_message", err)
         return
@@ -275,7 +275,7 @@ func SelectSwipe(ginContext *gin.Context) {
         return
     }
 
-    message, err := chatService.SelectSwipe(ginContext.Request.Context(), middleware.UserID(ginContext), id, messageID, *body.Index)
+    message, err := chatServices.Messages.SelectSwipe(ginContext.Request.Context(), middleware.UserID(ginContext), id, messageID, *body.Index)
     if err != nil {
         response.FromError(ginContext, "chats.swipe", err)
         return
@@ -290,8 +290,8 @@ func Continue(ginContext *gin.Context) {
         return
     }
 
-    stream(ginContext, func(events chat.ReplyEvents) (model.ChatMessage, error) {
-        return chatService.Continue(ginContext.Request.Context(), middleware.UserID(ginContext), id, events)
+    stream(ginContext, func(events agent.ReplyEvents) (model.ChatMessage, error) {
+        return chatServices.Replies.Continue(ginContext.Request.Context(), middleware.UserID(ginContext), id, events)
     })
 }
 
@@ -307,8 +307,8 @@ func SendMessage(ginContext *gin.Context) {
         return
     }
 
-    stream(ginContext, func(events chat.ReplyEvents) (model.ChatMessage, error) {
-        return chatService.Reply(ginContext.Request.Context(), middleware.UserID(ginContext), id, chat.SendInput{Content: body.Content, Images: body.Images}, events)
+    stream(ginContext, func(events agent.ReplyEvents) (model.ChatMessage, error) {
+        return chatServices.Replies.Reply(ginContext.Request.Context(), middleware.UserID(ginContext), id, chat.SendInput{Content: body.Content, Images: body.Images}, events)
     })
 }
 
@@ -318,12 +318,12 @@ func Regenerate(ginContext *gin.Context) {
         return
     }
 
-    stream(ginContext, func(events chat.ReplyEvents) (model.ChatMessage, error) {
-        return chatService.Regenerate(ginContext.Request.Context(), middleware.UserID(ginContext), id, events)
+    stream(ginContext, func(events agent.ReplyEvents) (model.ChatMessage, error) {
+        return chatServices.Replies.Regenerate(ginContext.Request.Context(), middleware.UserID(ginContext), id, events)
     })
 }
 
-func stream(ginContext *gin.Context, run func(chat.ReplyEvents) (model.ChatMessage, error)) {
+func stream(ginContext *gin.Context, run func(agent.ReplyEvents) (model.ChatMessage, error)) {
     headers := ginContext.Writer.Header()
     headers.Set("Content-Type", "text/event-stream")
     headers.Set("Cache-Control", "no-cache")
@@ -341,8 +341,8 @@ func stream(ginContext *gin.Context, run func(chat.ReplyEvents) (model.ChatMessa
         return nil
     }
 
-    message, err := run(chat.ReplyEvents{
-        OnDelta: func(delta chat.Delta) error {
+    message, err := run(agent.ReplyEvents{
+        OnDelta: func(delta agent.Delta) error {
             if delta.Reasoning != "" {
                 if err := send("reasoning", gin.H{"text": delta.Reasoning}); err != nil {
                     return err
@@ -367,14 +367,11 @@ func stream(ginContext *gin.Context, run func(chat.ReplyEvents) (model.ChatMessa
 
         text, code := "chat: failed to generate a reply", ""
         var appError *apperr.AppError
-        var upstream *external.UpstreamError
         switch {
         case errors.As(err, &appError) && appError.StatusCode == http.StatusPreconditionFailed:
             text, code = appError.Message, "llm_not_configured"
-        case errors.As(err, &upstream):
-            text, code = upstream.Error(), "llm_provider"
-        case errors.Is(err, external.ErrBlockedAddress):
-            text, code = external.ErrBlockedAddress.Error(), "llm_provider"
+        case errors.As(err, &appError) && appError.StatusCode == http.StatusBadGateway:
+            text, code = appError.Message, "llm_provider"
         case errors.As(err, &appError):
             text = appError.Message
         default:
@@ -385,6 +382,6 @@ func stream(ginContext *gin.Context, run func(chat.ReplyEvents) (model.ChatMessa
         return
     }
 
-    memoryDue, totals := chatService.AfterReply(context.WithoutCancel(ginContext.Request.Context()), middleware.UserID(ginContext), ginContext.Param("id"))
+    memoryDue, totals := chatServices.Memory.AfterReply(context.WithoutCancel(ginContext.Request.Context()), middleware.UserID(ginContext), ginContext.Param("id"))
     _ = send("done", gin.H{"message": message, "memory_due": memoryDue, "totals": totals})
 }

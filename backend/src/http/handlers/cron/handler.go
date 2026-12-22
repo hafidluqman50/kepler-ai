@@ -12,12 +12,12 @@ import (
 
 // Tier: per-process, set once by Configure.
 var (
-    chatService *chat.ChatService
+    nudgeService *chat.ChatNudgeService
     cronSecret string
 )
 
-func Configure(configured *chat.ChatService, secret string) {
-    chatService, cronSecret = configured, secret
+func Configure(configured *chat.ChatNudgeService, secret string) {
+    nudgeService, cronSecret = configured, secret
 }
 
 func Nudges(ginContext *gin.Context) {
@@ -29,7 +29,7 @@ func Nudges(ginContext *gin.Context) {
 
     started := time.Now()
     ctx := ginContext.Request.Context()
-    report, err := chatService.SendNudges(ctx, started)
+    report, err := nudgeService.Send(ctx, started)
     if err != nil {
         response.FromError(ginContext, "cron: nudges", err)
         return

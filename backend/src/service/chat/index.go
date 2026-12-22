@@ -1,0 +1,39 @@
+package chat
+
+import (
+    "github.com/hafidluqman50/keplerai-backend/src/repository"
+)
+
+type Dependencies struct {
+    Repos *repository.Registry
+    Transactions *repository.Transactions
+    LLM LLMSource
+    Web WebSource
+    Prompts PromptSource
+    Media MediaSource
+}
+
+type Services struct {
+    Chats *ChatService
+    Settings *ChatSettingsService
+    Messages *ChatMessageService
+    Replies *ChatReplyService
+    Memory *ChatMemoryService
+    Nudges *ChatNudgeService
+}
+
+func NewServices(dependencies Dependencies) *Services {
+    repos, transactions := dependencies.Repos, dependencies.Transactions
+    storage := &ChatStorage{Chats: repos.Chat, Transactions: transactions}
+    prompt := &ChatPromptLoader{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Scripts: repos.Script, Prompts: dependencies.Prompts}
+    memory := &ChatMemoryService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Storage: storage, LLM: dependencies.LLM, Transactions: transactions}
+    chats := &ChatService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Storage: storage, Memory: memory, Transactions: transactions}
+    return &Services{
+        Chats: chats,
+        Settings: &ChatSettingsService{Chats: repos.Chat, Personas: repos.Persona, Storage: storage},
+        Messages: &ChatMessageService{Chats: chats, Messages: repos.Chat, Storage: storage, Media: dependencies.Media, Transactions: transactions},
+        Replies: &ChatReplyService{Chats: repos.Chat, Storage: storage, Prompt: prompt, LLM: dependencies.LLM, Web: dependencies.Web, Media: dependencies.Media},
+        Memory: memory,
+        Nudges: &ChatNudgeService{Chats: repos.Chat, Storage: storage, Prompt: prompt, LLM: dependencies.LLM, Transactions: transactions},
+    }
+}

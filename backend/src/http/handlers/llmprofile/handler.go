@@ -10,9 +10,14 @@ import (
 )
 
 // Tier: per-process, set once by Configure.
-var llmProfileService *llmprofilesvc.LLMProfileService
+var (
+    llmProfileService *llmprofilesvc.LLMProfileService
+    connectionService *llmprofilesvc.LLMProfileConnectionService
+)
 
-func Configure(configured *llmprofilesvc.LLMProfileService) { llmProfileService = configured }
+func Configure(profiles *llmprofilesvc.LLMProfileService, connections *llmprofilesvc.LLMProfileConnectionService) {
+    llmProfileService, connectionService = profiles, connections
+}
 
 func profileID(ginContext *gin.Context) (int64, bool) {
     id, err := strconv.ParseInt(ginContext.Param("id"), 10, 64)
@@ -117,7 +122,7 @@ func Test(ginContext *gin.Context) {
         return
     }
 
-    testResult, err := llmProfileService.Test(ginContext.Request.Context(), middleware.UserID(ginContext), body.input())
+    testResult, err := connectionService.Test(ginContext.Request.Context(), middleware.UserID(ginContext), body.input())
     if err != nil {
         response.FromError(ginContext, "llm_profiles.test", err)
         return
@@ -133,7 +138,7 @@ func Models(ginContext *gin.Context) {
         return
     }
 
-    ids, err := llmProfileService.Models(ginContext.Request.Context(), middleware.UserID(ginContext), body.input())
+    ids, err := connectionService.Models(ginContext.Request.Context(), middleware.UserID(ginContext), body.input())
     if err != nil {
         response.FromError(ginContext, "llm_profiles.models", err)
         return

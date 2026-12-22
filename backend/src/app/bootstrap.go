@@ -70,7 +70,7 @@ func buildHandler() (*gin.Engine, func(), error) {
         return nil, nil, fmt.Errorf("encryption key: %w", err)
     }
 
-    storage, err := external.NewObjectStorage(external.StorageConfig{
+    storage, err := external.NewStorageService(external.StorageConfig{
         Endpoint: config.GetEnv("STORAGE_ENDPOINT"),
         Region: config.GetEnv("STORAGE_REGION"),
         Bucket: config.GetEnv("STORAGE_BUCKET"),
@@ -102,8 +102,8 @@ func buildHandler() (*gin.Engine, func(), error) {
     personahandler.Configure(svcs.Persona)
     prompthandler.Configure(svcs.Prompt)
     chathandler.Configure(svcs.Chat)
-    cronhandler.Configure(svcs.Chat, config.GetEnv("CRON_SECRET"))
-    llmprofilehandler.Configure(svcs.LLM)
+    cronhandler.Configure(svcs.Chat.Nudges, config.GetEnv("CRON_SECRET"))
+    llmprofilehandler.Configure(svcs.LLM, svcs.LLMConnection)
     scripthandler.Configure(svcs.Script)
     uploadhandler.Configure(svcs.Upload)
     websearchhandler.Configure(svcs.WebSearch)
