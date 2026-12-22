@@ -29,6 +29,9 @@ type Chat struct {
     Reasoning string `gorm:"column:reasoning" json:"reasoning"`
     WebTools bool `gorm:"column:web_tools" json:"web_tools"`
     AutoMemory bool `gorm:"column:auto_memory" json:"auto_memory"`
+    NudgeAfterHours int `gorm:"column:nudge_after_hours" json:"nudge_after_hours"`
+    NudgedFor int64 `gorm:"column:nudged_for" json:"-"`
+    ReadUntil int64 `gorm:"column:read_until" json:"-"`
     CompactedUntil int64 `gorm:"column:compacted_until" json:"-"`
     MemoryUsage TokenUsage `gorm:"column:memory_usage;type:jsonb" json:"-"`
     CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
@@ -54,6 +57,7 @@ type ChatMessage struct {
     Images Images `gorm:"column:images;type:jsonb" json:"images"`
     Tools ToolActivities `gorm:"column:tools;type:jsonb" json:"tools"`
     Usage TokenUsage `gorm:"column:usage;type:jsonb" json:"usage"`
+    SilenceHours int `gorm:"column:silence_hours" json:"silence_hours"`
     CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 }
 

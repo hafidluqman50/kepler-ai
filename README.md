@@ -179,7 +179,7 @@ Production: **https://kepler-ai-app.vercel.app** (web) and
 
 | Vercel project | Root Directory | Environment variables |
 |---|---|---|
-| `kepler-api` | `backend` | `DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CORS_ALLOWED_ORIGINS`, `APP_ENV=production`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` |
+| `kepler-api` | `backend` | `DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET`, `CORS_ALLOWED_ORIGINS`, `APP_ENV=production`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` |
 | `kepler-web` | `frontend` | `NEXT_PUBLIC_API_URL` |
 
 - The API listens on `PORT` (Vercel sets it); `LISTEN_ADDR` is for local runs.

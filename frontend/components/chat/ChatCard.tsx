@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Avatar } from '@/components/character/CharacterArt';
+import { UnreadDot } from '@/components/chat/UnreadDot';
 import { fillNames } from '@/lib/utils';
 import { timeAgo } from '@/lib/time';
 import type { ChatSummary } from '@/http/types';
@@ -26,10 +27,11 @@ const ChatCard = ({ chat, className }: { chat: ChatSummary; className?: string }
         >
             <span className="flex items-center gap-3">
                 <Avatar name={name} src={chat.character.avatar_url} size={44} />
-                <span className="flex min-w-0 flex-col">
+                <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium">{name}</span>
                     <span className="text-xs text-ink-muted">{timeAgo(chat.updated_at)}</span>
                 </span>
+                {chat.unread && <UnreadDot />}
             </span>
             <span className="line-clamp-2 min-h-[2.75em] text-sm leading-snug text-ink-soft">
                 {chat.last_role === 'user' && <span className="text-ink-muted">You: </span>}

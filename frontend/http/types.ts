@@ -124,6 +124,7 @@ export type Chat = {
     reasoning: ReasoningLevel;
     web_tools: boolean;
     auto_memory: boolean;
+    nudge_after_hours: number;
     updated_at: string;
 };
 
@@ -166,6 +167,7 @@ export type ChatMessage = {
     images?: string[];
     tools?: ToolActivity[];
     usage?: TokenUsage;
+    silence_hours?: number;
     created_at: string;
 };
 
@@ -190,6 +192,7 @@ export type ChatSummary = {
     message_count: number;
     last_message: string;
     last_role: 'user' | 'assistant' | '';
+    unread: boolean;
 };
 
 export type CharacterChats = ChatCharacterRef & {
@@ -197,6 +200,7 @@ export type CharacterChats = ChatCharacterRef & {
     message_count: number;
     last_chat_at: string;
     latest_chat_id: string;
+    unread: boolean;
 };
 export type MemoryEntry = {
     id: number;

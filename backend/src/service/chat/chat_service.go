@@ -149,6 +149,12 @@ func (service *ChatService) Get(ctx context.Context, userID int64, chatID string
     }
 
     msgs = service.repairGreeting(ctx, chat, msgs)
+    if len(msgs) > 0 && msgs[len(msgs)-1].ID > chat.ReadUntil {
+        if err := service.Chats.MarkRead(ctx, chat.ID, msgs[len(msgs)-1].ID); err != nil {
+            slog.WarnContext(ctx, "chat: mark read failed", "chat_id", chat.ID, "error", err)
+        }
+    }
+
     memory, err := service.MemoryState(ctx, chat, msgs)
     if err != nil {
         return ChatDetail{}, err
@@ -223,6 +229,7 @@ type SettingsInput struct {
     Reasoning *string `json:"reasoning"`
     WebTools *bool `json:"web_tools"`
     AutoMemory *bool `json:"auto_memory"`
+    NudgeAfterHours *int `json:"nudge_after_hours"`
 }
 
 func (service *ChatService) UpdateSettings(ctx context.Context, userID int64, chatID string, settingsInput SettingsInput) (model.Chat, error) {
@@ -307,6 +314,15 @@ func (service *ChatService) UpdateSettings(ctx context.Context, userID int64, ch
 
     if settingsInput.AutoMemory != nil {
         chat.AutoMemory = *settingsInput.AutoMemory
+    }
+
+    if settingsInput.NudgeAfterHours != nil {
+        switch *settingsInput.NudgeAfterHours {
+        case 0, 6, 24, 72:
+            chat.NudgeAfterHours = *settingsInput.NudgeAfterHours
+        default:
+            return model.Chat{}, &apperr.AppError{Message: "chat: nudge_after_hours must be 0, 6, 24 or 72", StatusCode: http.StatusBadRequest}
+        }
     }
 
     if err := service.Chats.Update(ctx, &chat); err != nil {
@@ -480,11 +496,6 @@ func (service *ChatService) generate(ctx context.Context, chat model.Chat, event
         return model.ChatMessage{}, err
     }
 
-    input, err := service.promptInput(ctx, chat)
-    if err != nil {
-        return model.ChatMessage{}, err
-    }
-
     var last model.ChatMessage
     hasLast := false
     if mode != modeReply {
@@ -493,6 +504,20 @@ func (service *ChatService) generate(ctx context.Context, chat model.Chat, event
         }
 
         hasLast = hasLast && last.Role == model.RoleAssistant
+    }
+
+    rewritesNudge := mode == modeRegenerate && hasLast && last.SilenceHours > 0
+    if rewritesNudge {
+        chat = nudgeLimits(chat)
+    }
+
+    input, err := service.promptInput(ctx, chat)
+    if err != nil {
+        return model.ChatMessage{}, err
+    }
+
+    if rewritesNudge {
+        input.SilenceHours = last.SilenceHours
     }
 
     switch mode {

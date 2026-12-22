@@ -56,6 +56,7 @@ type ChatSummary struct {
     MessageCount int `json:"message_count"`
     LastMessage string `json:"last_message"`
     LastRole string `json:"last_role"`
+    Unread bool `json:"unread"`
 }
 
 type summaryRow struct {
@@ -70,6 +71,7 @@ type summaryRow struct {
     PersonaAvatarURL *string
     MessageCount int
     LastMessage, LastRole *string
+    Unread bool
 }
 
 func likePattern(query string) string {
@@ -91,12 +93,13 @@ func (repository *ChatRepository) Summaries(ctx context.Context, userID int64, f
       ch.avatar_url AS char_avatar_url, ch.is_public AS char_is_public,
       p.name AS persona_name, p.avatar_url AS persona_avatar_url,
       (SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = c.id) AS message_count,
-      lm.content AS last_message, lm.role AS last_role
+      lm.content AS last_message, lm.role AS last_role,
+      COALESCE(lm.silence_hours > 0 AND lm.id > c.read_until, FALSE) AS unread
     FROM chats c
     JOIN characters ch ON ch.id = c.character_id
     LEFT JOIN personas p ON p.id = c.persona_id
     LEFT JOIN LATERAL (
-      SELECT LEFT(m.content, 240) AS content, m.role FROM chat_messages m
+      SELECT LEFT(m.content, 240) AS content, m.role, m.id, m.silence_hours FROM chat_messages m
       WHERE m.chat_id = c.id ORDER BY m.id DESC LIMIT 1
     ) lm ON true
     WHERE c.user_id = ?`
@@ -124,7 +127,7 @@ func (repository *ChatRepository) Summaries(ctx context.Context, userID int64, f
     for rowIndex, row := range rows {
         summary := ChatSummary{
             ID: row.ID, CharacterID: row.CharacterID, PersonaID: row.PersonaID, Title: row.Title,
-            CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, MessageCount: row.MessageCount,
+            CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, MessageCount: row.MessageCount, Unread: row.Unread,
             Character: ChatCharacter{ID: row.CharacterID, Name: row.CharName, ChatName: row.CharChatName,
                 Tagline: row.CharTagline, AvatarURL: row.CharAvatarURL, IsPublic: row.CharIsPublic},
         }
@@ -153,6 +156,7 @@ type CharacterChats struct {
     MessageCount int `json:"message_count"`
     LastChatAt time.Time `json:"last_chat_at"`
     LatestChatID string `json:"latest_chat_id"`
+    Unread bool `json:"unread"`
 }
 
 func (repository *ChatRepository) CharacterGroups(ctx context.Context, userID int64, query, sort string) ([]CharacterChats, error) {
@@ -168,7 +172,8 @@ func (repository *ChatRepository) CharacterGroups(ctx context.Context, userID in
       COUNT(c.id) AS chat_count,
       COALESCE(SUM((SELECT COUNT(*) FROM chat_messages m WHERE m.chat_id = c.id)), 0) AS message_count,
       MAX(c.updated_at) AS last_chat_at,
-      (ARRAY_AGG(c.id ORDER BY c.updated_at DESC, c.id DESC))[1] AS latest_chat_id
+      (ARRAY_AGG(c.id ORDER BY c.updated_at DESC, c.id DESC))[1] AS latest_chat_id,
+      BOOL_OR(EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = c.id AND m.silence_hours > 0 AND m.id > c.read_until)) AS unread
     FROM chats c JOIN characters ch ON ch.id = c.character_id
     WHERE c.user_id = ?`
     arguments := []any{userID}
@@ -191,6 +196,7 @@ func (repository *ChatRepository) CharacterGroups(ctx context.Context, userID in
         MessageCount int
         LastChatAt time.Time
         LatestChatID string
+        Unread bool
     }
 
     if err := repository.DB.WithContext(ctx).Raw(sql, arguments...).Scan(&rows).Error; err != nil {
@@ -201,7 +207,7 @@ func (repository *ChatRepository) CharacterGroups(ctx context.Context, userID in
     for rowIndex, row := range rows {
         output[rowIndex] = CharacterChats{
             ChatCharacter: ChatCharacter{ID: row.ID, Name: row.Name, ChatName: row.ChatName, Tagline: row.Tagline, AvatarURL: row.AvatarURL, IsPublic: row.IsPublic},
-            ChatCount: row.ChatCount, MessageCount: row.MessageCount, LastChatAt: row.LastChatAt, LatestChatID: row.LatestChatID,
+            ChatCount: row.ChatCount, MessageCount: row.MessageCount, LastChatAt: row.LastChatAt, LatestChatID: row.LatestChatID, Unread: row.Unread,
         }
     }
 
@@ -215,7 +221,7 @@ func (repository *ChatRepository) FindOwned(ctx context.Context, userID int64, i
 }
 
 func (repository *ChatRepository) Update(ctx context.Context, chat *model.Chat) error {
-    return repository.DB.WithContext(ctx).Omit("compacted_until", "memory_usage", "memory_summary").Save(chat).Error
+    return repository.DB.WithContext(ctx).Omit("compacted_until", "memory_usage", "memory_summary", "nudged_for", "read_until").Save(chat).Error
 }
 
 func (repository *ChatRepository) Messages(ctx context.Context, chatID string) ([]model.ChatMessage, error) {
@@ -292,4 +298,40 @@ func (repository *ChatRepository) CreateMemories(ctx context.Context, entries []
     }
 
     return repository.DB.WithContext(ctx).Create(&entries).Error
+}
+
+type NudgeCandidate struct {
+    ChatID string
+    UserID int64
+    MessageID int64
+    MessageAt time.Time
+}
+
+func (repository *ChatRepository) NudgeCandidates(ctx context.Context, now time.Time, limit int) ([]NudgeCandidate, error) {
+    var candidates []NudgeCandidate
+    err := repository.DB.WithContext(ctx).Raw(`SELECT c.id AS chat_id, c.user_id, lm.id AS message_id, lm.created_at AS message_at
+    FROM chats c
+    JOIN LATERAL (
+      SELECT m.id, m.role, m.silence_hours, m.created_at FROM chat_messages m
+      WHERE m.chat_id = c.id ORDER BY m.id DESC LIMIT 1
+    ) lm ON true
+    WHERE c.nudge_after_hours > 0
+      AND c.updated_at <= ?::timestamptz - make_interval(hours => c.nudge_after_hours)
+      AND lm.role = 'assistant' AND lm.silence_hours = 0 AND c.nudged_for <> lm.id
+      AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = c.id AND m.role = 'user')
+    ORDER BY c.updated_at ASC, c.id ASC LIMIT ?`, now, limit).Scan(&candidates).Error
+    return candidates, err
+}
+
+func (repository *ChatRepository) ClaimNudge(ctx context.Context, chatID string, messageID int64) (bool, error) {
+    result := repository.DB.WithContext(ctx).Model(&model.Chat{}).
+        Where("id = ? AND nudge_after_hours > 0 AND nudged_for <> ?", chatID, messageID).
+        UpdateColumn("nudged_for", messageID)
+    return result.RowsAffected == 1, result.Error
+}
+
+func (repository *ChatRepository) MarkRead(ctx context.Context, chatID string, messageID int64) error {
+    return repository.DB.WithContext(ctx).Model(&model.Chat{}).
+        Where("id = ? AND read_until < ?", chatID, messageID).
+        UpdateColumn("read_until", messageID).Error
 }

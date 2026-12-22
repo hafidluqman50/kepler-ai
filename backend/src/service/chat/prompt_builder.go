@@ -4,6 +4,7 @@ package chat
 // Does not own: any I/O.
 
 import (
+    "fmt"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "regexp"
     "sort"
@@ -95,6 +96,7 @@ type PromptInput struct {
     LoreScanMessages int
     Scripts []ScriptReport
     Continue bool
+    SilenceHours int
     ToolsOffered bool
     ShowDefinition bool
 }
@@ -110,6 +112,21 @@ func RedactDefinition(input *PromptInput) {
 }
 
 const ContinueInstruction = "Your previous reply was cut off. Continue it exactly where it stopped, in the same language and style. Do not repeat what is already written and do not start over."
+
+func SilenceNote(hours int) string {
+    span := fmt.Sprintf("about %d hours", hours)
+    if hours >= 48 {
+        span = fmt.Sprintf("about %d days", hours/24)
+    } else if hours >= 24 {
+        span = "about a day"
+    }
+
+    return "[Note from the app, not a message from {{user}}] {{user}} has not answered for " + span + ". " +
+        "Write the next short message {{char}} sends on their own because of that silence. " +
+        "React to being left hanging at exactly the point where the last scene stopped, with the mood, place and stakes it had. " +
+        "Write 1 to 3 sentences, in the language and style of the conversation. " +
+        "Stay in character. Do not write for {{user}}, do not move the story forward or resolve the scene, and do not mention this note, an app or a chat."
+}
 
 type PromptSection struct {
     Name string `json:"name"`
@@ -383,6 +400,12 @@ func Build(input PromptInput) BuiltPrompt {
     if input.Continue {
         messages = append(messages, PromptMessage{Role: "system", Content: ContinueInstruction})
         sections = append(sections, PromptSection{Name: "continue", Tokens: EstimateTokens(ContinueInstruction)})
+    }
+
+    if input.SilenceHours > 0 {
+        silence := fill(SilenceNote(input.SilenceHours), char, user)
+        messages = append(messages, PromptMessage{Role: "user", Content: silence})
+        sections = append(sections, PromptSection{Name: "silence", Tokens: EstimateTokens(silence)})
     }
 
     historyTokens := used - fixed

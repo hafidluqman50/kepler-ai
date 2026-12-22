@@ -75,7 +75,7 @@ Advanced scripts are user-written JavaScript that runs on the server for every r
 - LLM settings are **per user in the database** (`llm_profiles`, `service/llmprofile`). There are no `LLM_*` environment variables.
 - API keys are encrypted with `src/secret` (AES-256-GCM) and never serialised (`json:"-"`). The API returns only `api_key_hint`. The frontend sends a key once, on save.
 - Base URLs come from users: **always** call them through `external.SafeHTTPClient`, which blocks private, loopback, link-local and metadata addresses outside `APP_ENV=development`.
-- Server secrets (`DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`) live in `backend/.env` locally and in Vercel environment variables (type *sensitive*) in production. **Never change `ENCRYPTION_KEY`** once keys are stored.
+- Server secrets (`DATABASE_URL`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET`) live in `backend/.env` locally and in Vercel environment variables (type *sensitive*) in production. **Never change `ENCRYPTION_KEY`** once keys are stored.
 - `.env` files are git-ignored; keep `.env.example` current.
 
 ---
@@ -98,6 +98,7 @@ Advanced scripts are user-written JavaScript that runs on the server for every r
 
 ### 7.3 Deployment
 - Two Vercel projects from one repo, region `sin1`: `kepler-api` (root `backend`, Go preset, listens on `PORT`) and `kepler-web` (root `frontend`).
+- Four daily crons in `backend/vercel.json` call `/api/v1/cron/nudges` (the character texts first). The free plan allows one run per cron per day; a more frequent expression fails the deploy.
 - Neon Postgres in `aws-ap-southeast-1`. Run new migrations against Neon before deploying code that needs them.
 
 ---

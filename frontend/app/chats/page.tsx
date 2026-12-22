@@ -11,6 +11,7 @@ import { BottomNav } from '@/components/layout/BottomNav';
 import { CharacterArt } from '@/components/character/CharacterArt';
 import { ChatCard } from '@/components/chat/ChatCard';
 import { ChatRow } from '@/components/chat/ChatRow';
+import { UnreadDot } from '@/components/chat/UnreadDot';
 import { api, ApiError } from '@/http/client';
 import type { CharacterChats, ChatSummary } from '@/http/types';
 import { compact, timeAgo } from '@/lib/time';
@@ -196,6 +197,7 @@ const CharacterRow = ({ group }: { group: CharacterChats }) => {
                         {group.chat_count} {group.chat_count === 1 ? 'chat' : 'chats'} · {compact(group.message_count)} messages · {timeAgo(group.last_chat_at)}
                     </span>
                 </span>
+                {group.unread && <UnreadDot />}
                 <ChevronDown aria-hidden className={chevronStyle({ open: open })} />
             </button>
             {open && (

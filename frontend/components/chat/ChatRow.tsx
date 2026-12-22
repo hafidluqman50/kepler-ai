@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { cva } from 'class-variance-authority';
 import { Avatar } from '@/components/character/CharacterArt';
+import { UnreadDot } from '@/components/chat/UnreadDot';
 import { fillNames } from '@/lib/utils';
 import { timeAgo } from '@/lib/time';
 import type { ChatSummary } from '@/http/types';
@@ -37,6 +38,7 @@ const ChatRow = ({ chat, characterName, current = false, onOpen }: ChatRowProps)
                     {timeAgo(chat.updated_at)} · {chat.message_count} messages · as {user}
                 </span>
             </span>
+            {chat.unread && !current && <UnreadDot />}
             <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-muted" />
         </Link>
     );

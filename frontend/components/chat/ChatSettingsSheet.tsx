@@ -38,6 +38,13 @@ const reasoningLevels: { value: ReasoningLevel; label: string }[] = [
     { value: 'high', label: 'High' },
 ];
 
+const silenceOptions: { value: number; label: string }[] = [
+    { value: 0, label: 'Off' },
+    { value: 6, label: '6 hours' },
+    { value: 24, label: '1 day' },
+    { value: 72, label: '3 days' },
+];
+
 type SettingsTab = 'gen' | 'mem' | 'prompt' | 'proxy' | 'prompts';
 
 interface ChatSettingsSheetProps {
@@ -154,8 +161,32 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
 
     async function save() {
         setSaving(true);
-        const { temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note, reasoning, auto_memory } = local;
-        await onPatch({ temperature, max_tokens, context_size, top_p, top_k, repetition_penalty, frequency_penalty, author_note, reasoning, auto_memory });
+        const {
+            temperature,
+            max_tokens,
+            context_size,
+            top_p,
+            top_k,
+            repetition_penalty,
+            frequency_penalty,
+            author_note,
+            reasoning,
+            auto_memory,
+            nudge_after_hours,
+        } = local;
+        await onPatch({
+            temperature,
+            max_tokens,
+            context_size,
+            top_p,
+            top_k,
+            repetition_penalty,
+            frequency_penalty,
+            author_note,
+            reasoning,
+            auto_memory,
+            nudge_after_hours,
+        });
         await onSaveMemory({
             story,
             chapters: chapters.map(({ id, content }) => ({ id, content })),
@@ -334,6 +365,29 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
                                         is followed less closely.
                                     </span>
                                 )}
+                            </div>
+                            <div className="flex flex-col gap-2">
+                                <span id="l-nudge" className="text-sm font-medium">
+                                    Text me first
+                                </span>
+                                <div role="radiogroup" aria-labelledby="l-nudge" className="grid grid-cols-4 gap-1 rounded-full bg-surface-control p-1">
+                                    {silenceOptions.map((option) => (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={local.nudge_after_hours === option.value}
+                                            onClick={() => setLocal({ ...local, nudge_after_hours: option.value })}
+                                            className={reasoningOptionStyle({ active: local.nudge_after_hours === option.value })}
+                                        >
+                                            {option.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <span className="text-xs text-ink-muted">
+                                    If you go quiet this long, the character writes once from where the scene stopped, then waits for you. Checked around 9 AM,
+                                    1 PM, 7 PM and 10 PM (WIB). It uses your proxy.
+                                </span>
                             </div>
                             <div className="flex flex-col gap-2">
                                 <Label htmlFor="an">Author’s note</Label>

@@ -5,6 +5,7 @@ import (
     authhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/auth"
     characterhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/character"
     chathandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/chat"
+    cronhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/cron"
     llmprofilehandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/llmprofile"
     personahandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/persona"
     prompthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/prompt"
@@ -37,6 +38,8 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
 
     api.POST("/auth/register", authhandler.Register)
     api.POST("/auth/login", authhandler.Login)
+
+    api.GET("/cron/nudges", cronhandler.Nudges)
 
     public := api.Group("/public", middleware.OptionalUser(jwtConfig))
     public.GET("/characters", characterhandler.ListPublic)

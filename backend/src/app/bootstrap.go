@@ -8,6 +8,7 @@ import (
     authhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/auth"
     characterhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/character"
     chathandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/chat"
+    cronhandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/cron"
     llmprofilehandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/llmprofile"
     personahandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/persona"
     prompthandler "github.com/hafidluqman50/keplerai-backend/src/http/handlers/prompt"
@@ -101,6 +102,7 @@ func buildHandler() (*gin.Engine, func(), error) {
     personahandler.Configure(svcs.Persona)
     prompthandler.Configure(svcs.Prompt)
     chathandler.Configure(svcs.Chat)
+    cronhandler.Configure(svcs.Chat, config.GetEnv("CRON_SECRET"))
     llmprofilehandler.Configure(svcs.LLM)
     scripthandler.Configure(svcs.Script)
     uploadhandler.Configure(svcs.Upload)

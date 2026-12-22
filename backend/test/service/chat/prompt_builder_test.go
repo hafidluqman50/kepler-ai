@@ -285,3 +285,18 @@ func TestBuild_ReplacesSingleAndDoubleBraceNames(t *testing.T) {
         t.Fatalf("expected single and double brace names replaced only, got %q", system)
     }
 }
+
+func TestBuild_SilenceNoteIsLastAndOnlyAfterASilence(t *testing.T) {
+    input := chat.PromptInput{CharName: "Mira", UserName: "Raka", ContextTokens: 8000, History: []chat.HistoryMessage{{Role: "user", Content: "Draw your sword."}, {Role: "assistant", Content: "*She lunges.*"}}}
+    plain := chat.Build(input)
+    if last := plain.Messages[len(plain.Messages)-1]; last.Content != "*She lunges.*" {
+        t.Fatalf("expected no note without a silence, got %q", last.Content)
+    }
+
+    input.SilenceHours = 26
+    built := chat.Build(input)
+    last := built.Messages[len(built.Messages)-1]
+    if last.Role != "user" || !strings.Contains(last.Content, "Raka has not answered for about a day") || !strings.Contains(last.Content, "Mira sends") {
+        t.Fatalf("expected the silence note last with names filled, got %+v", last)
+    }
+}

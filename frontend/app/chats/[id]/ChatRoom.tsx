@@ -94,6 +94,21 @@ const ChatRoom = () => {
             });
     }, [chatId, router]);
 
+    const refreshWhenVisible = useEffectEvent(async () => {
+        if (document.visibilityState !== 'visible' || !chat || mode || editingIndex !== null || deletingIndex !== null) return;
+        const detail = await api.chat(chatId).catch(() => null);
+        if (!detail || abort.current || detail.messages.at(-1)?.id === messages.at(-1)?.id) return;
+        setMessages(detail.messages);
+        setMemory(detail.memory);
+        setTotals(detail.totals);
+    });
+
+    useEffect(() => {
+        const refresh = () => void refreshWhenVisible();
+        document.addEventListener('visibilitychange', refresh);
+        return () => document.removeEventListener('visibilitychange', refresh);
+    }, []);
+
     const lastUsage = [...messages].reverse().find((message) => message.role === 'assistant')?.usage ?? null;
     const needsEstimate = !!chat && !lastUsage?.context;
     useEffect(() => {
@@ -421,7 +436,10 @@ const ChatRoom = () => {
                     const position = (message.swipe_index ?? 0) + 1;
                     return (
                         <div key={message.id} className="flex flex-col gap-2">
-                            <span className="text-xs font-medium text-ink-muted">{name}</span>
+                            <span className="text-xs font-medium text-ink-muted">
+                                {name}
+                                {!!message.silence_hours && <span className="font-normal"> · While you were away</span>}
+                            </span>
                             {(message.reasoning || (live && thinking)) && (
                                 <Thinking
                                     text={live && thinking ? `${message.reasoning ?? ''}${message.reasoning ? '\n\n' : ''}${thinking}` : message.reasoning!}

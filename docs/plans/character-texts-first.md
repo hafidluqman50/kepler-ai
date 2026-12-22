@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
-| **Status** | Draft — waiting for owner approval |
+| **Version** | 1.3 |
+| **Status** | Phase 1 approved 2026-12-22 (default Off), implemented and tested locally, waiting for approval of migration 011 on Neon main; phase 2 not started |
 | **Date Created** | 2026-12-22 |
 | **Last Updated** | 2026-12-22 |
 
@@ -11,6 +11,8 @@
 |---|---|---|
 | 1.0 | 2026-12-22 | Initial plan from the owner's idea: after a long silence the character writes first, continuing the scene that was left hanging |
 | 1.1 | 2026-12-22 | Review fixes. Definition of Done: one attempt per silence even when the model call fails, a message is discarded if the user replied meanwhile, push endpoints go through `SafeHTTPClient`. Regenerate keeps the silence note. Reasoning and web tools are off for these messages. Feature split into two phases so phase 1 ships without new dependencies |
+| 1.2 | 2026-12-22 | Owner approved phase 1. From reading the code. Impacted Files and Code Shape: `chat_messages.silence_hours` replaces the `nudge` flag, so another version reuses the same silence without a second lookup. Definition of Done: silence counts from the chat's last activity; the cap is 1000 tokens because some models think even with reasoning off; the note is a user-role message because several providers reject or hoist a trailing system message; unread covers only these messages, so existing chats do not all get a dot; an open tab reloads the chat when it becomes visible again |
+| 1.3 | 2026-12-22 | Header: status. Impacted Files: `frontend/components/chat/UnreadDot.tsx` added, the dot is shared by three lists. Verification Plan: results recorded |
 
 ## Problem Statement
 
@@ -29,8 +31,9 @@
   (default), after 6 hours, after 1 day, after 3 days. Off by default because
   it spends the user's own tokens while they are away.
 - A chat qualifies when the setting is on, the last message is the
-  character's, the user has written at least one message, and the silence is
-  longer than the setting.
+  character's, the user has written at least one message, and the chat has had
+  no activity (message, edit, new version, settings change) for longer than
+  the setting.
 - **Content** is written by the user's active model from the same prompt as a
   normal reply (definition, persona, memory, lore, history) plus one format
   note: the user has been silent for about N; write the character's next
@@ -46,12 +49,15 @@
 - It is a normal message: versions, edit, delete, memory and totals work.
   "Write another version" on it uses the same note. A small label shows
   "While you were away".
-- Limits: at most 300 output tokens, reasoning and web tools off.
+- Limits: at most 1000 output tokens (the note keeps it to 1 to 3 sentences),
+  reasoning and web tools off, 55 seconds per message.
 - **Schedule**: four fixed runs a day, 09:00, 13:00, 19:00 and 22:00 WIB, so
   nothing arrives at night. A message therefore comes at the first run after
   the chosen silence, not to the minute.
-- **Unread**: the chat card and My chats show a dot until the chat is opened;
-  the chat moves to the top of the list.
+- **Unread**: the chat card, the character row in My chats and the chat list
+  show a dot until the chat is opened; the chat moves to the top of the list.
+  Only these messages count as unread. A tab left open reloads the chat when it
+  becomes visible again.
 
 ### Phase 2: the notification
 
@@ -78,7 +84,7 @@ overlapping runs cannot both write.
 ## Impacted Files
 
 - [NEW] `docs/plans/character-texts-first.md`: this plan.
-- [NEW] `backend/migrations/011_character_texts_first.sql`: `chats.nudge_after_hours` SMALLINT default 0, `chats.nudged_for` BIGINT default 0, `chats.read_until` BIGINT default 0, `chat_messages.nudge` BOOLEAN default false. Phase 2: `012_push_subscriptions.sql`.
+- [NEW] `backend/migrations/011_character_texts_first.sql`: `chats.nudge_after_hours` SMALLINT default 0, `chats.nudged_for` BIGINT default 0, `chats.read_until` BIGINT default 0, `chat_messages.silence_hours` INT default 0 (above 0 = written after a silence). Phase 2: `012_push_subscriptions.sql`.
   - Reuse check: settings and progress marks belong on `chats` like
     `auto_memory` and `compacted_until`; no table holds devices, so
     subscriptions need one.
@@ -86,11 +92,12 @@ overlapping runs cannot both write.
   - Reuse check: `generate` streams to a waiting user and always saves; this
     path has other limits and a discard rule, but reuses `promptInput`,
     `Build` and `RunReply`.
-- [MODIFY] `backend/src/service/chat/prompt_builder.go`: `PromptInput.Silence`, written as the last system message.
+- [MODIFY] `backend/src/service/chat/prompt_builder.go`: `PromptInput.SilenceHours`, written as the last message.
 - [MODIFY] `backend/src/service/chat/chat_service.go`: setting, `generate` passes the note when regenerating a nudge, `Get` marks as read.
 - [MODIFY] `backend/src/model/chat.go`, `backend/src/repository/chat_repository.go`.
 - [NEW] `backend/src/http/handlers/cron/handler.go`; [MODIFY] `routes/router.go`, `config`, `.env.example` (`CRON_SECRET`), `backend/vercel.json`.
 - [NEW] `backend/test/service/chat/nudge_live_test.go`; [MODIFY] `prompt_builder_test.go`.
+- [NEW] `frontend/components/chat/UnreadDot.tsx`: the dot, used by three lists; no badge component without text exists.
 - [MODIFY] `frontend/components/chat/ChatSettingsSheet.tsx`, `ChatCard.tsx`, `ChatRow.tsx`, `app/chats/[id]/ChatRoom.tsx`, `http/types.ts`.
 - Phase 2: [NEW] `service/push/`, `service/external/web_push_client.go`, `frontend/public/sw.js`, `frontend/app/manifest.ts`, `frontend/lib/push.ts`; secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
 - `README.md`, `AGENTS.md` §6 (new secrets) and §7.3 (crons). Every new secret is written to Vercel and to the owner's local `backend/.env`.
@@ -102,16 +109,16 @@ overlapping runs cannot both write.
 ```go
 const (
     NudgeBatch = 10
-    nudgeTokens = 300
+    nudgeTokens = 1000
 )
 
 type NudgeReport struct { Written, Skipped, Failed int }
 func (service *ChatService) SendNudges(ctx context.Context, now time.Time) (NudgeReport, error) // one cron run.
 func (service *ChatService) nudge(ctx context.Context, candidate repository.NudgeCandidate) error // one chat: generate, re-check, save.
-func silenceNote(silence time.Duration) string // format-only instruction.
+func SilenceNote(hours int) string // prompt_builder.go, format-only instruction.
 
 func (repository *ChatRepository) NudgeCandidates(ctx context.Context, now time.Time, limit int) ([]NudgeCandidate, error)
-func (repository *ChatRepository) ClaimNudge(ctx context.Context, chatID string, messageID int64) (bool, error)
+func (repository *ChatRepository) ClaimNudge(ctx context.Context, chatID string, messageID int64) (bool, error) // one conditional UPDATE.
 func (repository *ChatRepository) MarkRead(ctx context.Context, chatID string, messageID int64) error
 ```
 
@@ -121,7 +128,7 @@ func (repository *ChatRepository) MarkRead(ctx context.Context, chatID string, m
 // Before
 type PromptInput struct { /* … */ Continue bool; ToolsOffered bool }
 // After
-type PromptInput struct { /* … */ Continue bool; ToolsOffered bool; Silence time.Duration } // 0 = no note
+type PromptInput struct { /* … */ Continue bool; ToolsOffered bool; SilenceHours int } // 0 = no note
 ```
 
 ### Call flow (after)
@@ -129,8 +136,8 @@ type PromptInput struct { /* … */ Continue bool; ToolsOffered bool; Silence ti
 ```
 Vercel cron → GET /api/v1/cron/nudges (Bearer CRON_SECRET)
 └─ SendNudges → NudgeCandidates → ClaimNudge
-   └─ nudge → promptInput → Build(Silence) → RunReply
-      └─ Transactions.Run: LockChat → last message unchanged? → save message (nudge = true)
+   └─ nudge → promptInput → Build(SilenceHours) → RunReply
+      └─ Transactions.Run: LockChat → chat unchanged since the claim? → save message (silence_hours > 0)
          └─ phase 2: push to the user's devices
 ```
 
@@ -179,7 +186,12 @@ flowchart TD
   greeting), once per silence, again after the user writes, two runs at once
   write one message, provider error not retried, reply during generation
   discards it.
-- `prompt_builder_test.go`: the note is last, only when `Silence` > 0.
+- `prompt_builder_test.go`: the note is last, only when `SilenceHours` > 0.
 - Handler: missing or wrong secret is 401; an unset `CRON_SECRET` refuses every call.
 - Go tests, `tsc`, `eslint`, `prettier`, `next build`, Playwright 390 / 1440.
 - Production, after approval of migration 011: one real run on the owner's chat.
+
+Results, 2026-12-22: all Go tests pass, live ones included; `tsc`, `eslint`,
+`prettier` and `next build` pass; Playwright at 390 and 1440 px passes (setting,
+one message per silence, dots, label, open tab refresh). The model was a local
+fake, so the wording of a real model is checked with the production run.

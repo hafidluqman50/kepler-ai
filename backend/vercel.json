@@ -2,5 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "go",
   "regions": ["sin1"],
-  "buildCommand": "GOFLAGS=-mod=mod go build -ldflags '-s -w' -o server ."
+  "buildCommand": "GOFLAGS=-mod=mod go build -ldflags '-s -w' -o server .",
+  "crons": [
+    { "path": "/api/v1/cron/nudges", "schedule": "0 2 * * *" },
+    { "path": "/api/v1/cron/nudges", "schedule": "0 6 * * *" },
+    { "path": "/api/v1/cron/nudges", "schedule": "0 12 * * *" },
+    { "path": "/api/v1/cron/nudges", "schedule": "0 15 * * *" }
+  ]
 }
