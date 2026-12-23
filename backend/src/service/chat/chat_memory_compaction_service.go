@@ -34,7 +34,7 @@ func (service *ChatMemoryService) Compact(ctx context.Context, userID int64, cha
         candidates = len(uncovered) - KeepRawMessages
     }
 
-    if !force && len(uncovered) < CompactAt {
+    if !force && !service.due(ctx, chat, len(uncovered), CompactTargetShare) {
         return service.State(ctx, chat, messages)
     }
 
@@ -120,7 +120,7 @@ func (service *ChatMemoryService) Compact(ctx context.Context, userID int64, cha
         slog.Warn("memory merge failed", "chat_id", chatID, "error", err)
     }
 
-    return service.State(ctx, chat, messages)
+    return service.stateAt(ctx, chat, messages, CompactTargetShare)
 }
 
 func (service *ChatMemoryService) mergeIfNeeded(ctx context.Context, chat *model.Chat, replyModel external.ReplyModel) error {

@@ -2,14 +2,20 @@ package chat_test
 
 import (
     "github.com/hafidluqman50/keplerai-backend/src/model"
+    "github.com/hafidluqman50/keplerai-backend/src/service/agent"
     "github.com/hafidluqman50/keplerai-backend/src/service/chat"
     "testing"
 )
 
-func TestCompactionDue_AtFortyUncoveredWithAutoOn(t *testing.T) {
-    on, off := model.Chat{AutoMemory: true}, model.Chat{}
-    if chat.CompactionDue(on, chat.CompactAt-1) || !chat.CompactionDue(on, chat.CompactAt) || chat.CompactionDue(off, 100) {
-        t.Fatal("expected due only at 40 uncovered messages with auto summary on")
+func TestContextShare_LeavesRoomForTheReplyAndCountsDropsAsFull(t *testing.T) {
+    chatRow := model.Chat{ContextSize: 10000, MaxTokens: 2000}
+    for _, sample := range []struct {
+        built agent.BuiltPrompt
+        want float64
+    }{{agent.BuiltPrompt{TotalTokens: 6000}, 0.75}, {agent.BuiltPrompt{TotalTokens: 4000}, 0.5}, {agent.BuiltPrompt{TotalTokens: 4000, DroppedMessages: 1}, 1}} {
+        if share := chat.ContextShare(sample.built, chatRow); share != sample.want {
+            t.Fatalf("expected %v for %+v, got %v", sample.want, sample.built, share)
+        }
     }
 }
 

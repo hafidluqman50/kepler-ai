@@ -8,13 +8,16 @@ import (
     "fmt"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
+    "github.com/hafidluqman50/keplerai-backend/src/service/agent"
     "log/slog"
     "strings"
 )
 
 const (
     KeepRawMessages = 20
-    CompactAt = 40
+    MinCompactMessages = 10
+    CompactShare = 0.75
+    CompactTargetShare = 0.5
     CompactBlock = 20
     MaxChapters = 8
     ChapterBudgetShare = 0.15
@@ -28,6 +31,7 @@ type ChatMemoryService struct {
     Characters *repository.CharacterRepository
     Personas *repository.PersonaRepository
     Storage *ChatStorageService
+    Prompt *ChatPromptService
     LLM LLMSource
     Transactions *repository.Transactions
 }
@@ -68,6 +72,10 @@ type MemoryState struct {
 }
 
 func (service *ChatMemoryService) State(ctx context.Context, chat model.Chat, messages []model.ChatMessage) (MemoryState, error) {
+    return service.stateAt(ctx, chat, messages, CompactShare)
+}
+
+func (service *ChatMemoryService) stateAt(ctx context.Context, chat model.Chat, messages []model.ChatMessage, share float64) (MemoryState, error) {
     entries, err := service.Chats.Memories(ctx, chat.ID)
     if err != nil {
         return MemoryState{}, err
@@ -77,7 +85,7 @@ func (service *ChatMemoryService) State(ctx context.Context, chat model.Chat, me
     return MemoryState{
         Story: chat.MemorySummary, Entries: MemoryViews(entries, messages),
         CoveredMessages: len(messages) - len(uncovered), CoveredUntil: chat.CompactedUntil, AutoMemory: chat.AutoMemory,
-        MemoryDue: CompactionDue(chat, len(uncovered)),
+        MemoryDue: service.due(ctx, chat, len(uncovered), share),
     }, nil
 }
 
@@ -164,7 +172,7 @@ func (service *ChatMemoryService) AfterReply(ctx context.Context, userID int64, 
         return false, ChatTotals{}
     }
 
-    return CompactionDue(chat, len(uncoveredMessages(chat, messages))), Totals(messages, chat.MemoryUsage)
+    return service.due(ctx, chat, len(uncoveredMessages(chat, messages)), CompactShare), Totals(messages, chat.MemoryUsage)
 }
 
 func MemoryViews(entries []model.MemoryEntry, messages []model.ChatMessage) []MemoryView {
@@ -201,8 +209,27 @@ func uncoveredMessages(chat model.Chat, messages []model.ChatMessage) []model.Ch
     return nil
 }
 
-func CompactionDue(chat model.Chat, uncovered int) bool {
-    return chat.AutoMemory && uncovered >= CompactAt
+func (service *ChatMemoryService) due(ctx context.Context, chat model.Chat, uncovered int, share float64) bool {
+    if !chat.AutoMemory || uncovered < KeepRawMessages+MinCompactMessages {
+        return false
+    }
+
+    input, err := service.Prompt.Load(ctx, chat)
+    if err != nil {
+        slog.WarnContext(ctx, "chat: context size check failed", "chat_id", chat.ID, "error", err)
+        return false
+    }
+
+    return ContextShare(agent.Build(input), chat) >= share
+}
+
+func ContextShare(built agent.BuiltPrompt, chat model.Chat) float64 {
+    budget := chat.ContextSize - ReplyTokenLimit(chat)
+    if built.DroppedMessages > 0 || budget <= 0 {
+        return 1
+    }
+
+    return float64(built.TotalTokens) / float64(budget)
 }
 
 func chapterRange(entry model.MemoryEntry, messages []model.ChatMessage) string {

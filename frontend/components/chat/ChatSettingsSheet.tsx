@@ -54,6 +54,7 @@ interface ChatSettingsSheetProps {
     onPatch: (patch: Partial<Chat>) => Promise<void>;
     onSaveMemory: (input: MemoryInput) => Promise<void>;
     onSummarize: () => Promise<MemoryState>;
+    summaryError: string | null;
     initialTab?: SettingsTab;
 }
 
@@ -96,14 +97,14 @@ const advanced: typeof sliders = [
     { key: 'frequency_penalty', label: 'Freq. penalty', min: 0, max: 2, step: 0.05, hint: '', fmt: (value) => value.toFixed(2) },
 ];
 
-const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSummarize, initialTab = 'gen' }: ChatSettingsSheetProps) => {
+const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSummarize, summaryError, initialTab = 'gen' }: ChatSettingsSheetProps) => {
     const [local, setLocal] = useState(chat);
     const [story, setStory] = useState(memory?.story ?? chat.memory_summary);
     const [chapters, setChapters] = useState<ChapterDraft[]>(chaptersOf(memory));
     const [facts, setFacts] = useState<FactDraft[]>(factsOf(memory));
     const [covered, setCovered] = useState(memory?.covered_messages ?? 0);
     const [summarizing, setSummarizing] = useState(false);
-    const [memoryNote, setMemoryNote] = useState<string | null>(null);
+    const [memoryNote, setMemoryNote] = useState(summaryError && `Auto summary failed: ${summaryError}. It tries again after 10 more messages.`);
     const [preview, setPreview] = useState<PromptPreview | null>(null);
     const [saving, setSaving] = useState(false);
     const [proxies, setProxies] = useState<LLMProfile[] | null>(null);
@@ -409,7 +410,7 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
                                 <div className="flex flex-1 flex-col gap-0.5">
                                     <Label htmlFor="auto-memory">Auto summary</Label>
                                     <span className="text-xs text-ink-muted">
-                                        The latest 20 messages stay in full. Every 20 messages after that, the oldest become a chapter.
+                                        When the chat fills 75% of its Context length, the oldest messages become chapters. The latest 20 always stay in full.
                                     </span>
                                 </div>
                                 <Switch

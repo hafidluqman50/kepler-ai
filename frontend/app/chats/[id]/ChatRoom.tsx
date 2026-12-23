@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Copy, Pencil, RotateCcw, Split, StepForward,
 import { Button } from '@/components/ui/button';
 import { Avatar } from '@/components/character/CharacterArt';
 import { Markdown } from '@/components/character/Markdown';
+import { readSummaryFailure, summaryPaused, writeSummaryFailure } from '@/lib/summary';
 import { fillNames } from '@/lib/utils';
 import { ChatSettingsSheet, type SettingsTab } from '@/components/chat/ChatSettingsSheet';
 import { ChatMenu } from '@/components/chat/ChatMenu';
@@ -25,6 +26,8 @@ import { DeleteChatSheet } from '@/components/chat/DeleteChatSheet';
 import { DeleteMessageSheet } from '@/components/chat/DeleteMessageSheet';
 import { ForkSheet } from '@/components/chat/ForkSheet';
 import { cva } from 'class-variance-authority';
+
+const maxSummaryRounds = 40;
 
 const ChatRoom = () => {
     const { id } = useParams<{ id: string }>();
@@ -55,7 +58,7 @@ const ChatRoom = () => {
     const [starting, setStarting] = useState(false);
     const [liveTools, setLiveTools] = useState<ToolActivityData[]>([]);
     const summarizingRef = useRef(false);
-    const summarizeOnLoad = useEffectEvent(() => void summarize());
+    const summarizeOnLoad = useEffectEvent((messageCount: number) => void summarize(messageCount));
 
     useEffect(() => {
         api.chat(chatId)
@@ -64,7 +67,7 @@ const ChatRoom = () => {
                 setMessages(detail.messages);
                 setMemory(detail.memory);
                 setTotals(detail.totals);
-                if (detail.memory.memory_due) summarizeOnLoad();
+                if (detail.memory.memory_due) summarizeOnLoad(detail.messages.length);
                 setCharacter(await api.character(detail.chat.character_id));
                 setPersonas(await api.personas());
             })
@@ -105,22 +108,23 @@ const ChatRoom = () => {
 
     const persona = personas.find((candidate) => candidate.id === chat?.persona_id);
 
-    async function summarize() {
-        if (summarizingRef.current) return;
+    async function summarize(messageCount: number) {
+        if (summarizingRef.current || summaryPaused(chatId, messageCount)) return;
         summarizingRef.current = true;
         setSummarizing(true);
         try {
-            for (let round = 0; round < 6; round++) {
+            for (let round = 0; round < maxSummaryRounds; round++) {
                 const state = await api.compactMemory(chatId);
                 setMemory(state);
+                writeSummaryFailure(chatId, null);
                 if (!state.memory_due) break;
             }
 
             const detail = await api.chat(chatId);
             setMemory(detail.memory);
             setTotals(detail.totals);
-        } catch {
-            // The next reply asks again; a failed summary never blocks the chat.
+        } catch (failure) {
+            writeSummaryFailure(chatId, { messageCount, error: failure instanceof Error ? failure.message : 'unknown error' });
         } finally {
             summarizingRef.current = false;
             setSummarizing(false);
@@ -136,7 +140,8 @@ const ChatRoom = () => {
         setMode(kind);
         const ctrl = new AbortController();
         abort.current = ctrl;
-        if (kind === 'send' && (content || images.length > 0)) {
+        const sentMessage = kind === 'send' && (content !== '' || images.length > 0);
+        if (sentMessage) {
             setMessages((current) => [...current, { id: -Date.now(), role: 'user', content, images, created_at: new Date().toISOString() }]);
         }
 
@@ -165,7 +170,7 @@ const ChatRoom = () => {
                     return [...current, message];
                 });
                 if (nextTotals) setTotals(nextTotals);
-                if (memoryDue) void summarize();
+                if (memoryDue) void summarize(messages.length + (kind === 'send' ? 1 : 0) + (sentMessage ? 1 : 0));
             },
             onError: (message: string, code: string) => {
                 if (code === 'llm_not_configured') setNeedsLLM(true);
@@ -559,10 +564,12 @@ const ChatRoom = () => {
                     initialTab={settingsOpen}
                     chat={chat}
                     memory={memory}
+                    summaryError={readSummaryFailure(chat.id)?.error ?? null}
                     onPatch={patch}
                     onSaveMemory={async (input) => setMemory(await api.saveMemory(chat.id, input))}
                     onSummarize={async () => {
                         const state = await api.compactMemory(chat.id, true);
+                        writeSummaryFailure(chat.id, null);
                         setMemory(state);
                         return state;
                     }}

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.7 |
+| **Version** | 1.9 |
 | **Status** | Done |
 | **Date Created** | 2026-12-21 |
 | **Last Updated** | 2026-12-23 |
@@ -17,6 +17,8 @@
 | 1.5 | 2026-12-21 | Implemented. Code Shape: `Compact` takes at most 20 messages per call and the web app repeats it while `memory_due` stays true (up to 6 calls), so chats older than this feature catch up; `UpdateSettings` no longer writes `compacted_until`, `memory_usage` or `memory_summary` (a settings save cannot rewind a compaction); `UpdateMessage` also writes `tools` and `usage`. Verification Plan: results recorded |
 | 1.6 | 2026-12-21 | Status: Done. Results: migration 010 applied on Neon main after owner approval (4 existing chats, all with Auto summary on), then deployed |
 | 1.7 | 2026-12-23 | Bug fix. Definition of Done "Model": output limit 900 → 8,192 tokens because thinking models spend it on reasoning first (production: `gemini-3.8-flash` left 109 characters of broken JSON as a chapter); an answer cut off by the limit, or JSON that cannot be read, is an error and saves nothing. Results (1.7) added |
+| 1.8 | 2026-12-23 | Owner request. Definition of Done "Compaction", "When it runs", "Per chat toggle" and "Model": summaries start when the prompt fills 75 % of the chat's context (was: 40 uncovered messages) and stop at 50 %; a summary cut off at 8,192 tokens, or refused because of that limit, is asked once more without a limit; a failed automatic summary waits for 10 more messages and shows its error in the Memory tab. Code Shape, Flowchart and Verification Plan updated |
+| 1.9 | 2026-12-23 | Status: Done. Results (1.9) recorded |
 
 ## Problem Statement
 
@@ -46,10 +48,13 @@
      each labelled with its message range.
   3. **Facts** — short lasting facts (names, relationships, promises, injuries,
      items). Each is marked `auto` (written by compaction) or `user`.
-- **Compaction.** The latest **20 messages are always sent in full**. When a
-  chat has **40 or more messages not yet covered** by a chapter, the oldest
-  20 of them become one chapter; messages covered by a chapter are no longer
-  sent to the model. A chat therefore sends 20–39 raw messages plus memory.
+- **Compaction.** The latest **20 messages are always sent in full**. When the
+  next prompt would fill **75 %** of the chat's context (context length minus
+  the room kept for the reply), or would already drop messages, the oldest
+  messages become chapters of at most 20 messages each until the prompt is
+  below **50 %**. The size is the one Prompt preview shows. It needs at least
+  10 messages older than the latest 20. Messages covered by a chapter are no
+  longer sent to the model. Context length is the only setting.
 - **Merge.** When there are more than **8 chapters**, or chapters together
   exceed **15 %** of the prompt budget, the oldest 4 chapters are merged into
   the story so far (the current story so far is part of the input, so user
@@ -65,10 +70,15 @@
   the latest 20, any count ≥ 2).
 - **Per chat toggle.** `Auto summary` (default on). Off: no `memory_due`, no
   automatic calls; Summarize now still works.
+- **After a failure.** The web app stores the error and the message count for
+  that chat in the browser, tries again only after 10 more messages, and shows
+  the error in the Memory tab. Summarize now always works; a success clears it.
 - **Model.** Compaction uses the chat's active proxy profile and model, not
   streamed, no reasoning effort sent, temperature 0.3, at most 8,192 output
   tokens (thinking models reason anyway and count it here). An answer that
-  stops at that limit, or broken JSON, is a failure and is never saved. The
+  stops at that limit, or broken JSON, is never saved. When the limit is the
+  cause (cut off there, or the provider answers 400 or 422), the request is sent
+  once more without a limit from Kepler. The
   summary is written in the language of the chat. A failure returns an English
   API error, is logged with chat id, changes nothing, and never affects
   replies. Two compactions of one chat never run at once (row lock).
@@ -221,7 +231,9 @@ func (service *ChatService) AfterReply(ctx context.Context, userID int64, chatID
 ```go
 const (
     KeepRawMessages = 20
-    CompactAt = 40
+    MinCompactMessages = 10
+    CompactShare = 0.75
+    CompactTargetShare = 0.5
     MaxChapters = 8
     ChapterBudgetShare = 0.15
     MergeChapters = 4
@@ -330,7 +342,7 @@ This chat      input 1.24M · output 18.3k · 3 summary calls
 
 ```mermaid
 flowchart TD
-    A[Reply done] --> B{Auto summary on and uncovered ≥ 40?}
+    A[Reply done] --> B{Auto summary on and context ≥ 75 %?}
     B -- no --> Z[Nothing]
     B -- yes --> C[done event: memory_due]
     C --> D[POST memory/compact]
@@ -391,3 +403,59 @@ flowchart TD
 - Live (local Postgres, fake provider): `finish_reason: length` and broken JSON
   both return 502 and leave `compacted_until`, chapters and facts unchanged;
   the request carries `max_tokens: 8192`.
+
+### Code Shape (1.8)
+
+Before:
+
+```go
+const CompactAt = 40
+func CompactionDue(chat model.Chat, uncovered int) bool
+```
+
+After:
+
+```go
+// service/chat/chat_memory_service.go
+const ( MinCompactMessages = 10; CompactShare = 0.75; CompactTargetShare = 0.5 )
+func (service *ChatMemoryService) due(ctx, chat, uncovered int, share float64) bool // auto summary on, enough old messages, prompt at or above share
+func ContextShare(built agent.BuiltPrompt, chat model.Chat) float64                 // 1 when messages were dropped
+
+// service/agent/memory_service.go
+func generateMemory(...) // tries memoryTokens, then no limit
+```
+
+```ts
+// frontend/lib/summary.ts
+readSummaryFailure(chatId): SummaryFailure | null
+writeSummaryFailure(chatId, failure | null): void
+```
+
+Call flow: `AfterReply` / `State` → `due(0.75)` → `Prompt.Load` → `agent.Build`
+→ `ContextShare`. `Compact` runs while `due(0.5)`, so the web app's existing
+loop over `memory_due` goes on until the target; its cap is 40 rounds.
+
+Deleted: `CompactAt`, `CompactionDue`.
+
+Reuse check: `lib/summary.ts` is new because the failure belongs to the browser
+that makes the automatic calls; a column would need a migration for a value
+that only this loop reads.
+
+### Verification (1.8)
+
+- Live tests (local Postgres, fake provider): not due at 25 long messages, due
+  at 45; many short messages are not due; compaction repeats down to 50 %;
+  auto summary off is never due; cut off or refused at the limit → second
+  request without `max_tokens` is saved; both cut off → 502, nothing saved.
+- Playwright 390 / 1440: a failed automatic summary is not repeated by the next
+  reply, the Memory tab shows the error, Summarize now clears it.
+
+### Results (1.9)
+
+- All Go tests pass, including the live tests listed under Verification (1.8).
+- Playwright 390 / 1440, no page errors: after a failed automatic summary the
+  next reply and a reload made no further call; 10 messages later it was tried
+  again and saved; the Memory tab showed the error; Summarize now cleared it; a
+  45-message chat with 128K context made no call.
+- Production: the 8,192-token limit from 1.7 produced a complete chapter with
+  `gemini-3.8-flash` (863 characters).

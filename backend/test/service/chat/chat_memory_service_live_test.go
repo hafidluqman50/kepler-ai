@@ -12,6 +12,7 @@ import (
     "net/http"
     "net/http/httptest"
     "os"
+    "slices"
     "strings"
     "sync"
     "testing"
@@ -27,8 +28,9 @@ type summaryProvider struct {
     mutex sync.Mutex
     requests []string
     replies []string
-    maxTokens int
-    finish string
+    maxTokens []int
+    finish []string
+    refuseLimit bool
     fail bool
     delay time.Duration
 }
@@ -58,17 +60,23 @@ func (provider *summaryProvider) ServeHTTP(responseWriter http.ResponseWriter, r
         reply = provider.replies[index]
     }
 
-    provider.maxTokens = body.MaxTokens
-    finish := provider.finish
-    if finish == "" {
-        finish = "stop"
+    provider.maxTokens = append(provider.maxTokens, body.MaxTokens)
+    finish := "stop"
+    if index := len(provider.requests) - 1; index < len(provider.finish) {
+        finish = provider.finish[index]
     }
 
+    refused := provider.refuseLimit && body.MaxTokens > 0
     fail, delay := provider.fail, provider.delay
     provider.mutex.Unlock()
     time.Sleep(delay)
     if fail {
         http.Error(responseWriter, `{"error":{"message":"upstream down"}}`, http.StatusBadGateway)
+        return
+    }
+
+    if refused {
+        http.Error(responseWriter, `{"error":{"message":"max_tokens is too large"}}`, http.StatusBadRequest)
         return
     }
 
@@ -138,7 +146,7 @@ func newCompactionFixture(t *testing.T, messageCount int) compactionFixture {
 
     var messages []model.ChatMessage
     for index := 0; index < messageCount; index++ {
-        message := model.ChatMessage{ChatID: chatRow.ID, Role: model.RoleUser, Content: fmt.Sprintf("message %d", index+1)}
+        message := model.ChatMessage{ChatID: chatRow.ID, Role: model.RoleUser, Content: fmt.Sprintf("message %d\n", index+1) + strings.Repeat("word ", 480)}
         if index%2 == 1 {
             message.Role = model.RoleAssistant
         }
@@ -317,10 +325,17 @@ func TestCompact_ProviderErrorChangesNothing(t *testing.T) {
 }
 
 func TestCompact_UnfinishedSummaryChangesNothing(t *testing.T) {
-    broken := "```json\n{\n  \"chapter\": \"Raka helped Mira at the"
-    for _, provided := range []struct{ reply, finish string }{{broken, "length"}, {broken, "stop"}, {`{"chapter":"Whole.","facts":[]}`, "length"}} {
+    broken, whole := "```json\n{\n  \"chapter\": \"Raka helped Mira at the", `{"chapter":"Whole.","facts":[]}`
+    for _, provided := range []struct {
+        replies, finish []string
+        maxTokens []int
+    }{
+        {[]string{broken}, []string{"stop"}, []int{8192}},
+        {[]string{broken, broken}, []string{"length", "length"}, []int{8192, 0}},
+        {[]string{whole, whole}, []string{"length", "length"}, []int{8192, 0}},
+    } {
         fixture := newCompactionFixture(t, 40)
-        fixture.provider.replies, fixture.provider.finish = []string{provided.reply}, provided.finish
+        fixture.provider.replies, fixture.provider.finish = provided.replies, provided.finish
         if _, err := fixture.services.Memory.Compact(context.Background(), fixture.user.ID, fixture.chat.ID, false); statusOf(err) != http.StatusBadGateway {
             t.Fatalf("expected 502 for %+v, got %v", provided, err)
         }
@@ -329,9 +344,98 @@ func TestCompact_UnfinishedSummaryChangesNothing(t *testing.T) {
             t.Fatalf("expected nothing saved, got %d", row.CompactedUntil)
         }
 
-        if fixture.provider.maxTokens != 8192 {
-            t.Fatalf("expected room for thinking, got %d", fixture.provider.maxTokens)
+        if !slices.Equal(fixture.provider.maxTokens, provided.maxTokens) {
+            t.Fatalf("expected limits %v, got %v", provided.maxTokens, fixture.provider.maxTokens)
         }
+    }
+}
+
+func TestCompact_AsksAgainWithoutALimit(t *testing.T) {
+    for _, refuse := range []bool{false, true} {
+        fixture := newCompactionFixture(t, 40)
+        fixture.provider.refuseLimit = refuse
+        fixture.provider.replies, fixture.provider.finish = []string{`{"chapter": "Cut`}, []string{"length"}
+        if _, err := fixture.services.Memory.Compact(context.Background(), fixture.user.ID, fixture.chat.ID, false); err != nil {
+            t.Fatalf("expected the second request to be saved, got %v", err)
+        }
+
+        chapters, calls := fixture.entries(t, model.MemoryChapter), fixture.reload(t).MemoryUsage.Calls
+        if len(chapters) != 1 || chapters[0].Content != "Raka and Mira talked at the gate." || !slices.Equal(fixture.provider.maxTokens, []int{8192, 0}) {
+            t.Fatalf("expected the whole chapter from a request without a limit, got %+v %v", chapters, fixture.provider.maxTokens)
+        }
+
+        if (refuse && calls != 1) || (!refuse && calls != 2) {
+            t.Fatalf("expected every answered call counted, got %d (refused %v)", calls, refuse)
+        }
+    }
+}
+
+func TestAfterReply_DueByContextNotMessageCount(t *testing.T) {
+    ctx := context.Background()
+    fixture := newCompactionFixture(t, 45)
+    due := func() bool {
+        result, _ := fixture.services.Memory.AfterReply(ctx, fixture.user.ID, fixture.chat.ID)
+        return result
+    }
+
+    set := func(column string, value any) {
+        if err := fixture.database.Model(&model.Chat{}).Where("id = ?", fixture.chat.ID).Update(column, value).Error; err != nil {
+            t.Fatalf("expected %s updated, got %v", column, err)
+        }
+    }
+
+    if !due() {
+        t.Fatal("expected a full 32k context due")
+    }
+
+    set("context_size", 128000)
+    if due() {
+        t.Fatal("expected the same chat not due with 128k")
+    }
+
+    if _, err := fixture.services.Memory.Compact(ctx, fixture.user.ID, fixture.chat.ID, false); err != nil || len(fixture.provider.requests) != 0 {
+        t.Fatalf("expected no summary below the target, got %d requests, %v", len(fixture.provider.requests), err)
+    }
+
+    set("context_size", 8000)
+    if !due() {
+        t.Fatal("expected a chat that already drops messages due")
+    }
+
+    set("auto_memory", false)
+    if due() {
+        t.Fatal("expected never due with auto summary off")
+    }
+
+    short := newCompactionFixture(t, 29)
+    if err := short.database.Model(&model.Chat{}).Where("id = ?", short.chat.ID).Update("context_size", 8000).Error; err != nil {
+        t.Fatalf("expected context_size updated, got %v", err)
+    }
+
+    if result, _ := short.services.Memory.AfterReply(ctx, short.user.ID, short.chat.ID); result {
+        t.Fatal("expected fewer than ten old messages not due")
+    }
+}
+
+func TestCompact_ContinuesUntilHalfTheContext(t *testing.T) {
+    fixture := newCompactionFixture(t, 90)
+    ctx := context.Background()
+    if err := fixture.database.Model(&model.Chat{}).Where("id = ?", fixture.chat.ID).Update("context_size", 64000).Error; err != nil {
+        t.Fatalf("expected context_size updated, got %v", err)
+    }
+
+    rounds := 0
+    for due, _ := fixture.services.Memory.AfterReply(ctx, fixture.user.ID, fixture.chat.ID); due; rounds++ {
+        state, err := fixture.services.Memory.Compact(ctx, fixture.user.ID, fixture.chat.ID, false)
+        if err != nil || rounds > 5 {
+            t.Fatalf("expected the rounds to end, got %d %v", rounds, err)
+        }
+
+        due = state.MemoryDue
+    }
+
+    if chapters := fixture.entries(t, model.MemoryChapter); rounds != 2 || len(chapters) != 2 {
+        t.Fatalf("expected two rounds from 85%% to below 50%%, got %d rounds, %d chapters", rounds, len(chapters))
     }
 }
 

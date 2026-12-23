@@ -28,7 +28,7 @@ func NewServices(dependencies Dependencies) *Services {
     repos, transactions := dependencies.Repos, dependencies.Transactions
     storage := &ChatStorageService{Chats: repos.Chat, Transactions: transactions}
     prompt := &ChatPromptService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Scripts: repos.Script, Prompts: dependencies.Prompts}
-    memory := &ChatMemoryService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Storage: storage, LLM: dependencies.LLM, Transactions: transactions}
+    memory := &ChatMemoryService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Storage: storage, Prompt: prompt, LLM: dependencies.LLM, Transactions: transactions}
     images := &ChatImageService{Chats: repos.Chat, Media: dependencies.Media}
     chats := &ChatService{Chats: repos.Chat, Characters: repos.Character, Personas: repos.Persona, Storage: storage, Memory: memory, Images: images, Transactions: transactions}
     turns := &ChatTurnService{Detail: chats, Chats: repos.Chat, Storage: storage, Transactions: transactions}

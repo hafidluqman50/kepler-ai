@@ -6,9 +6,11 @@ package agent
 import (
     "context"
     "encoding/json"
+    "errors"
     "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
+    "log/slog"
     "net/http"
     "strings"
 
@@ -102,18 +104,44 @@ func orNone(text string) string {
 
 func generateMemory(ctx context.Context, replyModel external.ReplyModel, instruction, request string) (string, model.TokenUsage, error) {
     sent := []*schema.Message{schema.SystemMessage(instruction), schema.UserMessage(request)}
-    reply, err := replyModel.Model.Generate(ctx, sent, einomodel.WithTemperature(0.3), einomodel.WithMaxTokens(memoryTokens))
+    text, usage, finished, err := askMemory(ctx, replyModel, sent, einomodel.WithMaxTokens(memoryTokens))
+    if err != nil && !limitRefused(err) {
+        return "", model.TokenUsage{}, err
+    }
+
+    if err == nil && finished {
+        return text, usage, nil
+    }
+
+    slog.WarnContext(ctx, "agent: summary retried without an output limit", "output_tokens", usage.Output, "error", err)
+    text, retryUsage, finished, err := askMemory(ctx, replyModel, sent)
     if err != nil {
-        return "", model.TokenUsage{}, external.ProviderError(err)
+        return "", model.TokenUsage{}, err
+    }
+
+    if !finished {
+        return "", model.TokenUsage{}, &core.AppError{Message: "agent: the model ran out of output tokens before finishing the summary; nothing was changed", StatusCode: http.StatusBadGateway}
+    }
+
+    return text, usage.Add(retryUsage), nil
+}
+
+func limitRefused(err error) bool {
+    var upstream *external.UpstreamError
+    return errors.As(err, &upstream) && (upstream.Status == http.StatusBadRequest || upstream.Status == http.StatusUnprocessableEntity)
+}
+
+func askMemory(ctx context.Context, replyModel external.ReplyModel, sent []*schema.Message, options ...einomodel.Option) (string, model.TokenUsage, bool, error) {
+    reply, err := replyModel.Model.Generate(ctx, sent, append(options, einomodel.WithTemperature(0.3))...)
+    if err != nil {
+        return "", model.TokenUsage{}, false, external.ProviderError(err)
     }
 
     var reported *schema.TokenUsage
+    finished := true
     if reply.ResponseMeta != nil {
-        if reply.ResponseMeta.FinishReason == "length" {
-            return "", model.TokenUsage{}, &core.AppError{Message: "agent: the model ran out of output tokens before finishing the summary; nothing was changed", StatusCode: http.StatusBadGateway}
-        }
-
         reported = reply.ResponseMeta.Usage
+        finished = reply.ResponseMeta.FinishReason != "length"
     }
 
     text := reply.Content
@@ -123,7 +151,7 @@ func generateMemory(ctx context.Context, replyModel external.ReplyModel, instruc
 
     usage := RoundUsage(reported, sent, reply.Content+reply.ReasoningContent, nil)
     usage.Calls = 1
-    return strings.TrimSpace(text), usage, nil
+    return strings.TrimSpace(text), usage, finished, nil
 }
 
 func jsonObject(text string) []byte {
