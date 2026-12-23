@@ -233,7 +233,7 @@ const Composer = ({ chat, characterName, personas, busy, suggestions, onSend, on
                             aria-hidden
                             className="pointer-events-none absolute top-1/2 left-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-hairline-strong bg-surface text-xs font-medium text-ink"
                         >
-                            {personaName.charAt(0).toUpperCase()}
+                            {(personaName || 'You').charAt(0).toUpperCase()}
                         </span>
                         <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-ink-muted" />
                         <select
@@ -241,6 +241,7 @@ const Composer = ({ chat, characterName, personas, busy, suggestions, onSend, on
                             onChange={(event) => onPatch({ persona_id: Number(event.target.value) })}
                             className="h-9 w-full max-w-44 appearance-none truncate rounded-full border border-hairline-soft bg-canvas pr-7 pl-10 text-sm text-ink-soft"
                         >
+                            {!personaName && <option value="">As you</option>}
                             {personas.map((candidate) => (
                                 <option key={candidate.id} value={candidate.id}>
                                     As {candidate.name}

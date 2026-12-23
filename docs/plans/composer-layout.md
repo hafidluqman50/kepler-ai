@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Status** | Done |
 | **Date Created** | 2026-12-23 |
 | **Last Updated** | 2026-12-23 |
@@ -11,6 +11,7 @@
 |---|---|---|
 | 1.0 | 2026-12-23 | Initial plan, from the owner's report that the composer does not match the design |
 | 1.1 | 2026-12-23 | Status: Done. Verification Plan: results recorded |
+| 1.2 | 2026-12-23 | Definition of Done: a chat without a persona says "As you" instead of the first persona; the suggestion chips are now in scene-status 1.4 |
 
 ## Problem Statement
 
@@ -28,6 +29,7 @@ the icons. Typing `*` for an action is slow on a phone keyboard.
   between them, and keeps the keyboard open.
 - Everything fits at 360 px without overlap. Sending, Enter, paste, drop,
   images and Stop behave as before.
+- A chat without a persona shows "As you".
 - Not included: the suggestion chips. They need text written by the model, so
   they need a decision about cost.
 

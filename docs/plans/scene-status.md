@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.4 |
+| **Version** | 1.5 |
 | **Status** | Done |
 | **Date Created** | 2026-12-23 |
 | **Last Updated** | 2026-12-23 |
@@ -14,6 +14,7 @@
 | 1.2 | 2026-12-23 | Status: Done. Verification Plan: results recorded |
 | 1.3 | 2026-12-23 | Owner report. Definition of Done: the line shows that it is being updated; "How it is made": every message since the last status is sent (at most 6), so a move is not missed when the user answers before a status is finished. Accuracy confirmed on a four-person card by the owner's screenshot |
 | 1.4 | 2026-12-23 | Approved by the owner: three reply suggestions come with the status. New section "Reply Suggestions" |
+| 1.5 | 2026-12-23 | "Reply Suggestions": results recorded |
 
 ## Problem Statement
 
@@ -227,3 +228,7 @@ function addSuggestion(text: string) // appends to the draft and focuses the box
 Verification: unit tests for limits and for a status that has only suggestions;
 a live test that they are stored and not sent back; Playwright at 390 and
 1440 px for showing, tapping with an empty and a started draft, and hiding.
+
+Results (1.4): all of the above pass. The chat stays scrolled to the end when
+the chips appear. Quality with a real model is `UNVERIFIED` until the owner
+tries it.
