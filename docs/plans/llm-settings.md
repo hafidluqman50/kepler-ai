@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.3 |
 | **Status** | Implemented |
 | **Date Created** | 2026-12-19 |
 | **Last Updated** | 2026-12-23 |
@@ -11,6 +11,8 @@
 |---|---|---|
 | 1.0 | 2026-12-19 | Per-user LLM profiles replace `LLM_*` / `GLOBAL_PROMPT` env vars |
 | 1.1 | 2026-12-23 | New section "Command Code Session ID": the provider refuses requests without one since 2026-12-23 00:00 UTC |
+| 1.2 | 2026-12-23 | Owner request. New section "Remaining Balance": the proxy screen shows what is left at Command Code, DeepSeek and OpenRouter |
+| 1.3 | 2026-12-23 | "Remaining Balance": results recorded |
 
 ## Problem Statement
 
@@ -70,3 +72,54 @@ func WithSessionID(next http.RoundTripper, sessionID string) http.RoundTripper /
 Verification: unit tests for the host rule and the value; a live test that
 reply, summary and silence message pass the chat's id; one real reply by the
 owner after the deploy.
+
+## Remaining Balance
+
+The proxy screen (Settings and Chat settings → Proxy) shows what is left on the
+selected saved proxy. Loaded when the proxy is opened, and by a refresh button.
+
+| Provider (exact host, https) | Request | Shown |
+|---|---|---|
+| `api.commandcode.ai` | `GET /alpha/whoami`, `/alpha/billing/credits`, `/alpha/billing/subscriptions` | Credits left (monthly + purchased + free, USD), plan, renewal date, 5-hour and weekly windows with reset time |
+| `api.deepseek.com` | `GET /user/balance` | Balance and its currency |
+| `openrouter.ai` | `GET /api/v1/key` | Key limit left, or the spend of a key without a limit |
+| anything else | none | "This provider does not share a balance." |
+
+- The Command Code endpoints are the ones its own CLI `/usage` reads. They are
+  **not documented** and can change; a failure shows a quiet line and never
+  affects chats.
+- The key is sent only to the host it is saved for, through
+  `NewSafeHTTPClient`; the browser gets numbers only. Nothing is stored.
+
+```go
+// service/external/llm_balance_service.go (new: llm_service.go owns completions and the model list)
+type LLMBalance struct { Supported bool; Plan, Currency string; Remaining, Spent *float64; RenewsAt *time.Time; Windows []LLMBalanceWindow }
+type LLMBalanceWindow struct { Name string; Used, Limit float64; ResetsAt *time.Time }
+func (service *LLMService) Balance(ctx, connection LLMConnection) (LLMBalance, error)
+func FetchBalance(ctx, client *http.Client, connection LLMConnection) (LLMBalance, error)
+// service/llmprofile/llm_profile_connection_service.go
+func (service *LLMProfileConnectionService) Balance(ctx, userID, profileID int64) (external.LLMBalance, error)
+```
+
+Route: `GET /api/v1/llm-profiles/:id/balance`. Frontend:
+`components/settings/ProxyBalance.tsx` (new; `ContextUsage` shows tokens of one
+chat, not an account). No migration.
+
+```
+┌ Balance ─────────────────── ⟳ ┐
+│ $63.20 left                   │
+│ Pro · renews 14 Jan           │
+│ 5-hour  ▓▓░░░░  $4.10 of $22  │
+│         resets in 2h 10m      │
+│ Weekly  ▓░░░░░  $9.00 of $55  │
+└───────────────────────────────┘
+```
+
+Verification: unit tests with a fake transport for each provider, a refused
+key, missing fields and other hosts; Playwright at 390 and 1440 px.
+
+Results (1.3): unit tests pass for the three providers, an organization
+account, a refused key, an unknown response shape and look-alike hosts (no
+request is sent). Playwright at 390 and 1440 px: amounts, windows, refresh, a
+failure and an unsupported host, in Settings and in the chat sheet. The real
+Command Code answer is `UNVERIFIED` until the owner opens the screen.

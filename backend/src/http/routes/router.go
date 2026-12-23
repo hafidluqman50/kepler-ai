@@ -83,6 +83,7 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
     user.PUT("/llm-profiles/:id", llmprofilehandler.Update)
     user.DELETE("/llm-profiles/:id", llmprofilehandler.Delete)
     user.POST("/llm-profiles/:id/activate", llmprofilehandler.Activate)
+    user.GET("/llm-profiles/:id/balance", llmprofilehandler.Balance)
     user.POST("/llm-profiles/test", llmprofilehandler.Test)
     user.POST("/llm-profiles/models", llmprofilehandler.Models)
 

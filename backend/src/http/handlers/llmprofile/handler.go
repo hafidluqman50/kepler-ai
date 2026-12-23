@@ -114,3 +114,18 @@ func Models(ginContext *gin.Context) {
 
     response.OK(ginContext, "ok", ids)
 }
+
+func Balance(ginContext *gin.Context) {
+    id, ok := request.NumberParam(ginContext, "id", "id")
+    if !ok {
+        return
+    }
+
+    balance, err := connectionService.Balance(ginContext.Request.Context(), middleware.UserID(ginContext), id)
+    if err != nil {
+        response.FromError(ginContext, "llm_profiles.balance", err)
+        return
+    }
+
+    response.OK(ginContext, "ok", balance)
+}

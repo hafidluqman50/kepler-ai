@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { ProxyBalance } from '@/components/settings/ProxyBalance';
 import { api, ApiError } from '@/http/client';
 import type { LLMProbe, LLMProfile, LLMProfileInput } from '@/http/types';
 import { cva } from 'class-variance-authority';
@@ -191,6 +192,8 @@ const ProxyPanel = ({ onOpenPrompts, onChange }: ProxyPanelProps) => {
         onChange?.();
     }
 
+    const selected = list.find((profile) => profile.id === draft?.id);
+
     return (
         <div className="flex flex-col gap-6">
             <section className="flex flex-col gap-2">
@@ -235,6 +238,8 @@ const ProxyPanel = ({ onOpenPrompts, onChange }: ProxyPanelProps) => {
                     })}
                 </div>
             )}
+
+            {selected && selected.has_api_key && <ProxyBalance key={`${selected.id}:${selected.base_url}:${selected.updated_at}`} profileId={selected.id} />}
 
             {draft && (
                 <section className="flex flex-col gap-5 rounded-[24px] bg-surface-plan p-5">

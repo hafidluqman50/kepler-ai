@@ -10,6 +10,7 @@ import type {
     ChatTotals,
     MemoryInput,
     MemoryState,
+    LLMBalance,
     LLMProbe,
     Script,
     ScriptInput,
@@ -193,6 +194,7 @@ const api = {
         id ? request<LLMProfile>('PUT', `/llm-profiles/${id}`, input) : request<LLMProfile>('POST', '/llm-profiles', input),
     deleteLLMProfile: (id: number) => request<null>('DELETE', `/llm-profiles/${id}`),
     activateLLMProfile: (id: number) => request<LLMProfile>('POST', `/llm-profiles/${id}/activate`),
+    llmBalance: (id: number) => request<LLMBalance>('GET', `/llm-profiles/${id}/balance`),
     testLLM: (probe: LLMProbe) => request<{ reply: string; latency_ms: number }>('POST', '/llm-profiles/test', probe),
     llmModels: (probe: LLMProbe) => request<string[]>('POST', '/llm-profiles/models', probe),
 

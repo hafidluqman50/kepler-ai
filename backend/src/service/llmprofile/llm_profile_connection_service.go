@@ -1,6 +1,6 @@
 package llmprofilesvc
 
-// Owns: trying a connection before or after it is saved: a test message and the model list.
+// Owns: trying a connection before or after it is saved: a test message, the model list, the balance.
 // Does not own: storing profiles (llm_profile_service.go), the provider itself (service/external/llm_service.go).
 
 import (
@@ -11,6 +11,7 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/secret"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
+    "log/slog"
     "net/http"
     "strings"
     "time"
@@ -78,6 +79,30 @@ func (service *LLMProfileConnectionService) Models(ctx context.Context, userID i
     }
 
     return ids, nil
+}
+
+func (service *LLMProfileConnectionService) Balance(ctx context.Context, userID, profileID int64) (external.LLMBalance, error) {
+    profile, ok, err := service.Profiles.FindOwned(ctx, userID, profileID)
+    if err != nil {
+        return external.LLMBalance{}, err
+    }
+
+    if !ok {
+        return external.LLMBalance{}, &core.AppError{Message: "llm_profile: not found", StatusCode: http.StatusNotFound}
+    }
+
+    key, err := openKey(service.Box, profile.APIKeyEnc, "")
+    if err != nil {
+        return external.LLMBalance{}, err
+    }
+
+    balance, err := service.LLM.Balance(ctx, external.LLMConnection{BaseURL: profile.BaseURL, APIKey: key})
+    if err != nil {
+        slog.WarnContext(ctx, "llm_profile: balance failed", "profile_id", profileID, "error", err)
+        return external.LLMBalance{}, connectionError(err)
+    }
+
+    return balance, nil
 }
 
 func (service *LLMProfileConnectionService) connection(ctx context.Context, userID int64, input ProbeInput, needModel bool) (external.LLMConnection, error) {

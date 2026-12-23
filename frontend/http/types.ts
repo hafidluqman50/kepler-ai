@@ -267,6 +267,16 @@ export type LLMProfile = {
 
 export type LLMProfileInput = Pick<LLMProfile, 'name' | 'base_url' | 'model' | 'is_active'> & { api_key?: string };
 
+export type LLMBalance = {
+    supported: boolean;
+    plan: string;
+    currency: string;
+    remaining: number | null;
+    spent: number | null;
+    renews_at: string | null;
+    windows: { name: string; used: number; limit: number; resets_at: string | null }[] | null;
+};
+
 export type LLMProbe = { profile_id?: number; base_url: string; api_key?: string; model?: string };
 
 export type StoppedTurn = {
