@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ChatDrawer } from '@/components/chat/ChatDrawer';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -154,12 +155,6 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
         }
     }
 
-    useEffect(() => {
-        const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-    }, [onClose]);
-
     async function save() {
         setSaving(true);
         const {
@@ -246,358 +241,336 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
     };
 
     return (
-        <div className="fixed inset-0 z-40">
-            <button aria-label="Close settings" onClick={onClose} className="absolute inset-0 bg-black/60" />
-            <section
-                role="dialog"
-                aria-modal="true"
-                aria-label="Chat settings"
-                className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[88dvh] max-w-2xl flex-col rounded-t-[24px] border-t border-hairline-strong bg-surface-plan"
-            >
-                <div className="flex items-center gap-2 px-5 pt-4">
-                    <h2 className="flex-1 text-lg font-medium">Chat settings</h2>
-                    <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
-                        <X />
-                    </Button>
+        <ChatDrawer title="Chat settings" onClose={onClose} dragByHeader>
+            <Tabs value={tab} className="min-h-0 flex-1 px-5" onValueChange={(value) => pickTab(value as SettingsTab)}>
+                <div className="no-scrollbar -mx-5 shrink-0 overflow-x-auto px-5">
+                    <TabsList>
+                        <TabsTrigger id="settings-tab-gen" value="gen">
+                            Generation
+                        </TabsTrigger>
+                        <TabsTrigger id="settings-tab-mem" value="mem">
+                            Memory
+                        </TabsTrigger>
+                        <TabsTrigger id="settings-tab-prompt" value="prompt">
+                            Prompt preview
+                        </TabsTrigger>
+                        <TabsTrigger id="settings-tab-proxy" value="proxy">
+                            Proxy
+                        </TabsTrigger>
+                        <TabsTrigger id="settings-tab-prompts" value="prompts">
+                            Prompts
+                        </TabsTrigger>
+                    </TabsList>
                 </div>
-                <Tabs value={tab} className="min-h-0 flex-1 px-5 pt-3" onValueChange={(value) => pickTab(value as SettingsTab)}>
-                    <div className="no-scrollbar -mx-5 shrink-0 overflow-x-auto px-5">
-                        <TabsList>
-                            <TabsTrigger id="settings-tab-gen" value="gen">
-                                Generation
-                            </TabsTrigger>
-                            <TabsTrigger id="settings-tab-mem" value="mem">
-                                Memory
-                            </TabsTrigger>
-                            <TabsTrigger id="settings-tab-prompt" value="prompt">
-                                Prompt preview
-                            </TabsTrigger>
-                            <TabsTrigger id="settings-tab-proxy" value="proxy">
-                                Proxy
-                            </TabsTrigger>
-                            <TabsTrigger id="settings-tab-prompts" value="prompts">
-                                Prompts
-                            </TabsTrigger>
-                        </TabsList>
-                    </div>
-                    <div className="no-scrollbar -mx-5 min-h-0 overflow-y-auto px-5 pb-4">
-                        <TabsContent value="gen" className="flex flex-col gap-6">
-                            <div className="flex flex-col gap-3 rounded-[20px] bg-surface-plan p-4">
-                                <AccountPicker
-                                    id="proxy"
-                                    label="Proxy"
-                                    onManage={() => pickTab('proxy')}
-                                    value={proxies?.find((profile) => profile.is_active)?.id ?? ''}
-                                    options={(proxies ?? []).map((profile) => ({ value: profile.id, label: `${profile.name} · ${profile.model}` }))}
-                                    empty={proxies === null ? 'Loading…' : 'No proxy yet'}
-                                    onChange={(value) => value !== '' && pickProxy(Number(value))}
-                                />
-                                <AccountPicker
-                                    id="prompt"
-                                    label="Prompt"
-                                    onManage={() => pickTab('prompts')}
-                                    value={prompts?.find((prompt) => prompt.is_active)?.id ?? ''}
-                                    options={[
-                                        { value: '', label: 'Kepler default' },
-                                        ...(prompts ?? []).map((prompt) => ({ value: prompt.id, label: prompt.title })),
-                                    ]}
-                                    onChange={(value) => pickPrompt(value === '' ? null : Number(value))}
-                                />
-                                <span className="text-xs text-ink-muted">Proxy and prompt apply to all your chats and change right away.</span>
-                                {accountError && (
-                                    <span role="alert" className="text-xs text-accent-pink">
-                                        {accountError}
-                                    </span>
-                                )}
-                            </div>
-                            <div className="flex flex-col gap-2">
-                                <span id="l-reasoning" className="text-sm font-medium">
-                                    Thinking mode
+                <div className="no-scrollbar -mx-5 min-h-0 overflow-y-auto px-5 pb-4">
+                    <TabsContent value="gen" className="flex flex-col gap-6">
+                        <div className="flex flex-col gap-3 rounded-[20px] bg-surface-plan p-4">
+                            <AccountPicker
+                                id="proxy"
+                                label="Proxy"
+                                onManage={() => pickTab('proxy')}
+                                value={proxies?.find((profile) => profile.is_active)?.id ?? ''}
+                                options={(proxies ?? []).map((profile) => ({ value: profile.id, label: `${profile.name} · ${profile.model}` }))}
+                                empty={proxies === null ? 'Loading…' : 'No proxy yet'}
+                                onChange={(value) => value !== '' && pickProxy(Number(value))}
+                            />
+                            <AccountPicker
+                                id="prompt"
+                                label="Prompt"
+                                onManage={() => pickTab('prompts')}
+                                value={prompts?.find((prompt) => prompt.is_active)?.id ?? ''}
+                                options={[
+                                    { value: '', label: 'Kepler default' },
+                                    ...(prompts ?? []).map((prompt) => ({ value: prompt.id, label: prompt.title })),
+                                ]}
+                                onChange={(value) => pickPrompt(value === '' ? null : Number(value))}
+                            />
+                            <span className="text-xs text-ink-muted">Proxy and prompt apply to all your chats and change right away.</span>
+                            {accountError && (
+                                <span role="alert" className="text-xs text-accent-pink">
+                                    {accountError}
                                 </span>
-                                <div role="radiogroup" aria-labelledby="l-reasoning" className="grid grid-cols-4 gap-1 rounded-full bg-surface-control p-1">
-                                    {reasoningLevels.map((option) => (
-                                        <button
-                                            key={option.value}
-                                            type="button"
-                                            role="radio"
-                                            aria-checked={local.reasoning === option.value}
-                                            onClick={() => setLocal({ ...local, reasoning: option.value })}
-                                            className={reasoningOptionStyle({ active: local.reasoning === option.value })}
-                                        >
-                                            {option.label}
-                                        </button>
-                                    ))}
-                                </div>
-                                <p className="text-xs text-ink-muted">
-                                    Reasoning models (DeepSeek R1, o-series, Claude, Gemini, Qwen3) think before they answer, and their thinking shows above the
-                                    reply. Models that don’t support it may reject the request; turn it off if you see an error.
-                                </p>
-                            </div>
-                            {sliders.map((setting) => row(setting))}
-                            <div className="flex flex-col gap-2">
-                                <div className="flex items-center justify-between">
-                                    <span id="l-context" className="text-sm font-medium">
-                                        Context length
-                                    </span>
-                                    <span className="rounded-md bg-surface-control px-2 py-0.5 font-mono text-xs text-ink-soft">
-                                        {local.context_size.toLocaleString('en-US')}
-                                    </span>
-                                </div>
-                                <div role="radiogroup" aria-labelledby="l-context" className="grid grid-cols-4 gap-1.5">
-                                    {contextStops.map((stop) => (
-                                        <button
-                                            key={stop}
-                                            type="button"
-                                            role="radio"
-                                            aria-checked={local.context_size === stop}
-                                            onClick={() => setLocal({ ...local, context_size: stop })}
-                                            className={stopStyle({ active: local.context_size === stop })}
-                                        >
-                                            {compactTokens.format(stop)}
-                                        </button>
-                                    ))}
-                                </div>
-                                <span className="text-xs text-ink-muted">
-                                    How much the AI reads per reply. With Auto summary on, older messages become chapters before they would be dropped.
-                                </span>
-                                {local.context_size > LARGE_CONTEXT && (
-                                    <span className="text-xs text-accent-pink">
-                                        Every reply resends up to this many tokens. Check that your model supports it; long prompts cost more and their middle
-                                        is followed less closely.
-                                    </span>
-                                )}
-                            </div>
-                            <div className="flex flex-col gap-2">
-                                <span id="l-nudge" className="text-sm font-medium">
-                                    Text me first
-                                </span>
-                                <div role="radiogroup" aria-labelledby="l-nudge" className="grid grid-cols-4 gap-1 rounded-full bg-surface-control p-1">
-                                    {silenceOptions.map((option) => (
-                                        <button
-                                            key={option.value}
-                                            type="button"
-                                            role="radio"
-                                            aria-checked={local.nudge_after_hours === option.value}
-                                            onClick={() => setLocal({ ...local, nudge_after_hours: option.value })}
-                                            className={reasoningOptionStyle({ active: local.nudge_after_hours === option.value })}
-                                        >
-                                            {option.label}
-                                        </button>
-                                    ))}
-                                </div>
-                                <span className="text-xs text-ink-muted">
-                                    If you go quiet this long, the character writes once from where the scene stopped, then waits for you. It usually arrives
-                                    within half an hour after that, day or night. It uses your proxy.
-                                </span>
-                            </div>
-                            <div className="flex flex-col gap-2">
-                                <Label htmlFor="an">Author’s note</Label>
-                                <Textarea
-                                    id="an"
-                                    rows={3}
-                                    value={local.author_note}
-                                    onChange={(event) => setLocal({ ...local, author_note: event.target.value })}
-                                    placeholder="Inserted near the end of the prompt, e.g. keep replies warm."
-                                />
-                            </div>
-                            <details className="rounded-[20px] bg-surface-control p-4">
-                                <summary className="cursor-pointer text-sm font-medium">Advanced</summary>
-                                <div className="mt-4 flex flex-col gap-3">{advanced.map((setting) => row(setting, true))}</div>
-                            </details>
-                        </TabsContent>
-                        <TabsContent value="mem" className="flex flex-col gap-5">
-                            <div className="flex items-center gap-4 rounded-[20px] bg-surface-control p-4">
-                                <div className="flex flex-1 flex-col gap-0.5">
-                                    <Label htmlFor="auto-memory">Auto summary</Label>
-                                    <span className="text-xs text-ink-muted">
-                                        When the chat fills 75% of its Context length, the oldest messages become chapters. The latest 20 always stay in full.
-                                    </span>
-                                </div>
-                                <Switch
-                                    id="auto-memory"
-                                    checked={local.auto_memory}
-                                    onCheckedChange={(checked) => setLocal({ ...local, auto_memory: checked })}
-                                />
-                            </div>
-                            <div className="flex items-center justify-between gap-3">
-                                <span className="text-xs text-ink-muted">
-                                    {covered > 0 ? `${covered} messages are summarized.` : 'Nothing is summarized yet.'}
-                                </span>
-                                <Button variant="outline" size="sm" onClick={summarizeNow} disabled={summarizing}>
-                                    {summarizing && <Loader2 className="animate-spin" />} Summarize now
-                                </Button>
-                            </div>
-                            {memoryNote && <p className="text-xs text-ink-soft">{memoryNote}</p>}
-
-                            <div className="flex flex-col gap-2">
-                                <Label htmlFor="story">Story so far</Label>
-                                <Textarea id="story" rows={4} value={story} onChange={(event) => setStory(event.target.value)} />
-                                <span className="text-xs text-ink-muted">
-                                    Older chapters are merged here. Always sent to the AI; edit it if something is wrong.
-                                </span>
-                            </div>
-
-                            <div className="flex flex-col gap-2">
-                                <span className="text-sm font-medium">Chapters ({chapters.length})</span>
-                                {chapters.length === 0 && <span className="text-xs text-ink-muted">Chapters appear after the first summary.</span>}
-                                {chapters.map((chapter, index) => (
-                                    <div key={chapter.id} className="flex flex-col gap-1.5 rounded-[16px] bg-surface-control p-3">
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-mono text-xs text-ink-muted">{chapter.range ?? 'Earlier messages'}</span>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                aria-label={`Remove ${chapter.range ?? 'chapter'}`}
-                                                onClick={() => setChapters(chapters.filter((_, otherIndex) => otherIndex !== index))}
-                                            >
-                                                <X />
-                                            </Button>
-                                        </div>
-                                        <Textarea
-                                            rows={3}
-                                            aria-label={chapter.range ?? 'Chapter'}
-                                            value={chapter.content}
-                                            onChange={(event) =>
-                                                setChapters(
-                                                    chapters.map((item, otherIndex) =>
-                                                        otherIndex === index ? { ...item, content: event.target.value } : item,
-                                                    ),
-                                                )
-                                            }
-                                            className="min-h-0"
-                                        />
-                                    </div>
+                            )}
+                        </div>
+                        <div className="flex flex-col gap-2">
+                            <span id="l-reasoning" className="text-sm font-medium">
+                                Thinking mode
+                            </span>
+                            <div role="radiogroup" aria-labelledby="l-reasoning" className="grid grid-cols-4 gap-1 rounded-full bg-surface-control p-1">
+                                {reasoningLevels.map((option) => (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={local.reasoning === option.value}
+                                        onClick={() => setLocal({ ...local, reasoning: option.value })}
+                                        className={reasoningOptionStyle({ active: local.reasoning === option.value })}
+                                    >
+                                        {option.label}
+                                    </button>
                                 ))}
                             </div>
+                            <p className="text-xs text-ink-muted">
+                                Reasoning models (DeepSeek R1, o-series, Claude, Gemini, Qwen3) think before they answer, and their thinking shows above the
+                                reply. Models that don’t support it may reject the request; turn it off if you see an error.
+                            </p>
+                        </div>
+                        {sliders.map((setting) => row(setting))}
+                        <div className="flex flex-col gap-2">
+                            <div className="flex items-center justify-between">
+                                <span id="l-context" className="text-sm font-medium">
+                                    Context length
+                                </span>
+                                <span className="rounded-md bg-surface-control px-2 py-0.5 font-mono text-xs text-ink-soft">
+                                    {local.context_size.toLocaleString('en-US')}
+                                </span>
+                            </div>
+                            <div role="radiogroup" aria-labelledby="l-context" className="grid grid-cols-4 gap-1.5">
+                                {contextStops.map((stop) => (
+                                    <button
+                                        key={stop}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={local.context_size === stop}
+                                        onClick={() => setLocal({ ...local, context_size: stop })}
+                                        className={stopStyle({ active: local.context_size === stop })}
+                                    >
+                                        {compactTokens.format(stop)}
+                                    </button>
+                                ))}
+                            </div>
+                            <span className="text-xs text-ink-muted">
+                                How much the AI reads per reply. With Auto summary on, older messages become chapters before they would be dropped.
+                            </span>
+                            {local.context_size > LARGE_CONTEXT && (
+                                <span className="text-xs text-accent-pink">
+                                    Every reply resends up to this many tokens. Check that your model supports it; long prompts cost more and their middle is
+                                    followed less closely.
+                                </span>
+                            )}
+                        </div>
+                        <div className="flex flex-col gap-2">
+                            <span id="l-nudge" className="text-sm font-medium">
+                                Text me first
+                            </span>
+                            <div role="radiogroup" aria-labelledby="l-nudge" className="grid grid-cols-4 gap-1 rounded-full bg-surface-control p-1">
+                                {silenceOptions.map((option) => (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={local.nudge_after_hours === option.value}
+                                        onClick={() => setLocal({ ...local, nudge_after_hours: option.value })}
+                                        className={reasoningOptionStyle({ active: local.nudge_after_hours === option.value })}
+                                    >
+                                        {option.label}
+                                    </button>
+                                ))}
+                            </div>
+                            <span className="text-xs text-ink-muted">
+                                If you go quiet this long, the character writes once from where the scene stopped, then waits for you. It usually arrives within
+                                half an hour after that, day or night. It uses your proxy.
+                            </span>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                            <Label htmlFor="an">Author’s note</Label>
+                            <Textarea
+                                id="an"
+                                rows={3}
+                                value={local.author_note}
+                                onChange={(event) => setLocal({ ...local, author_note: event.target.value })}
+                                placeholder="Inserted near the end of the prompt, e.g. keep replies warm."
+                            />
+                        </div>
+                        <details className="rounded-[20px] bg-surface-control p-4">
+                            <summary className="cursor-pointer text-sm font-medium">Advanced</summary>
+                            <div className="mt-4 flex flex-col gap-3">{advanced.map((setting) => row(setting, true))}</div>
+                        </details>
+                    </TabsContent>
+                    <TabsContent value="mem" className="flex flex-col gap-5">
+                        <div className="flex items-center gap-4 rounded-[20px] bg-surface-control p-4">
+                            <div className="flex flex-1 flex-col gap-0.5">
+                                <Label htmlFor="auto-memory">Auto summary</Label>
+                                <span className="text-xs text-ink-muted">
+                                    When the chat fills 75% of its Context length, the oldest messages become chapters. The latest 20 always stay in full.
+                                </span>
+                            </div>
+                            <Switch id="auto-memory" checked={local.auto_memory} onCheckedChange={(checked) => setLocal({ ...local, auto_memory: checked })} />
+                        </div>
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="text-xs text-ink-muted">{covered > 0 ? `${covered} messages are summarized.` : 'Nothing is summarized yet.'}</span>
+                            <Button variant="outline" size="sm" onClick={summarizeNow} disabled={summarizing}>
+                                {summarizing && <Loader2 className="animate-spin" />} Summarize now
+                            </Button>
+                        </div>
+                        {memoryNote && <p className="text-xs text-ink-soft">{memoryNote}</p>}
 
-                            <div className="flex flex-col gap-2">
-                                <span className="text-sm font-medium">Facts</span>
-                                {facts.map((fact, index) => (
-                                    <div key={index} className="flex items-start gap-2">
-                                        <span className={sourceStyle({ auto: fact.source === 'auto' })}>{fact.source}</span>
-                                        <Textarea
-                                            rows={2}
-                                            aria-label={`Fact ${index + 1}`}
-                                            value={fact.content}
-                                            onChange={(event) =>
-                                                setFacts(
-                                                    facts.map((item, otherIndex) =>
-                                                        otherIndex === index ? { content: event.target.value, source: 'user' } : item,
-                                                    ),
-                                                )
-                                            }
-                                            className="min-h-0"
-                                        />
+                        <div className="flex flex-col gap-2">
+                            <Label htmlFor="story">Story so far</Label>
+                            <Textarea id="story" rows={4} value={story} onChange={(event) => setStory(event.target.value)} />
+                            <span className="text-xs text-ink-muted">
+                                Older chapters are merged here. Always sent to the AI; edit it if something is wrong.
+                            </span>
+                        </div>
+
+                        <div className="flex flex-col gap-2">
+                            <span className="text-sm font-medium">Chapters ({chapters.length})</span>
+                            {chapters.length === 0 && <span className="text-xs text-ink-muted">Chapters appear after the first summary.</span>}
+                            {chapters.map((chapter, index) => (
+                                <div key={chapter.id} className="flex flex-col gap-1.5 rounded-[16px] bg-surface-control p-3">
+                                    <div className="flex items-center justify-between">
+                                        <span className="font-mono text-xs text-ink-muted">{chapter.range ?? 'Earlier messages'}</span>
                                         <Button
                                             variant="ghost"
                                             size="icon-sm"
-                                            aria-label={`Remove fact ${index + 1}`}
-                                            onClick={() => setFacts(facts.filter((_, otherIndex) => otherIndex !== index))}
+                                            aria-label={`Remove ${chapter.range ?? 'chapter'}`}
+                                            onClick={() => setChapters(chapters.filter((_, otherIndex) => otherIndex !== index))}
                                         >
                                             <X />
                                         </Button>
                                     </div>
-                                ))}
-                                <Button variant="outline" onClick={() => setFacts([...facts, { content: '', source: 'user' }])}>
-                                    Add fact
-                                </Button>
-                            </div>
-                        </TabsContent>
-                        <TabsContent value="prompt" className="flex flex-col gap-3">
-                            {!preview ? (
-                                <PromptPreviewSkeleton />
-                            ) : (
-                                <>
-                                    <p className="text-sm">
-                                        <span className="text-ink-muted">Prompt: </span>
-                                        <span className="font-medium">{preview.prompt_title}</span>
-                                    </p>
-                                    <p className="font-mono text-xs text-ink-soft">
-                                        ~{preview.total_tokens.toLocaleString('en-US')} tokens · {preview.dropped_messages} old messages dropped
-                                    </p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {preview.sections.map((section) => (
-                                            <span key={section.name} className="rounded-full bg-surface-control px-2.5 py-1 font-mono text-xs text-ink-soft">
-                                                {section.name} · {section.tokens}
-                                            </span>
-                                        ))}
-                                    </div>
-                                    {(preview.lore ?? []).length > 0 && (
-                                        <ul className="flex flex-col gap-1.5" aria-label="Lore">
-                                            {preview.lore!.map((entry, index) => (
-                                                <li key={index} className={loreRowStyle({ dropped: Boolean(entry.dropped) })}>
-                                                    <span className="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
-                                                    <span className="max-w-[40%] truncate font-mono text-xs text-ink-muted">{entry.reason}</span>
-                                                    <span className="shrink-0 font-mono text-xs text-ink-muted">
-                                                        {entry.dropped
-                                                            ? 'left out'
-                                                            : `${entry.placement === 'chat' ? `chat · ${entry.insert_depth ?? 0}` : 'world'} · ${entry.tokens}`}
-                                                    </span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    )}
-                                    {(preview.lore ?? []).some((entry) => entry.dropped) && (
-                                        <p className="text-xs text-ink-muted">Left out entries did not fit the lore budget, a quarter of the context.</p>
-                                    )}
-                                    {(preview.scripts ?? []).length > 0 && (
-                                        <ul className="flex flex-col gap-1.5" aria-label="Scripts that ran">
-                                            {preview.scripts!.map((scriptReport, index) => (
-                                                <li key={index} className="flex flex-col gap-1 rounded-xl bg-surface-control px-3 py-2 text-xs">
-                                                    <span className="flex items-center gap-2">
-                                                        <span
-                                                            className={
-                                                                scriptReport.error
-                                                                    ? 'size-1.5 rounded-full bg-accent-pink'
-                                                                    : 'size-1.5 rounded-full bg-accent-green'
-                                                            }
+                                    <Textarea
+                                        rows={3}
+                                        aria-label={chapter.range ?? 'Chapter'}
+                                        value={chapter.content}
+                                        onChange={(event) =>
+                                            setChapters(
+                                                chapters.map((item, otherIndex) => (otherIndex === index ? { ...item, content: event.target.value } : item)),
+                                            )
+                                        }
+                                        className="min-h-0"
+                                    />
+                                </div>
+                            ))}
+                        </div>
 
-                                                            aria-hidden
-                                                        />
-                                                        <span className="flex-1 font-medium text-ink">{scriptReport.name}</span>
-                                                        <span className="font-mono text-ink-muted">
-                                                            {scriptReport.kind === 'advanced'
-                                                                ? `${scriptReport.duration_ms ?? 0} ms`
-                                                                : `${scriptReport.active?.length ?? 0} active`}
-                                                        </span>
-                                                    </span>
-                                                    {scriptReport.error && <span className="text-accent-pink">{scriptReport.error}</span>}
-                                                    {scriptReport.active && scriptReport.active.length > 0 && (
-                                                        <span className="text-ink-muted">{scriptReport.active.join(', ')}</span>
-                                                    )}
-                                                    {scriptReport.logs && scriptReport.logs.length > 0 && (
-                                                        <pre className="overflow-x-auto font-mono text-ink-muted">{scriptReport.logs.join('\n')}</pre>
-                                                    )}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    )}
-                                    {preview.messages.map((message, index) => (
-                                        <div key={index} className="rounded-xl bg-canvas p-3">
-                                            <span className="font-mono text-xs text-ink-muted">{message.role}</span>
-                                            <pre className="mt-1 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-soft">{message.content}</pre>
-                                        </div>
+                        <div className="flex flex-col gap-2">
+                            <span className="text-sm font-medium">Facts</span>
+                            {facts.map((fact, index) => (
+                                <div key={index} className="flex items-start gap-2">
+                                    <span className={sourceStyle({ auto: fact.source === 'auto' })}>{fact.source}</span>
+                                    <Textarea
+                                        rows={2}
+                                        aria-label={`Fact ${index + 1}`}
+                                        value={fact.content}
+                                        onChange={(event) =>
+                                            setFacts(
+                                                facts.map((item, otherIndex) =>
+                                                    otherIndex === index ? { content: event.target.value, source: 'user' } : item,
+                                                ),
+                                            )
+                                        }
+                                        className="min-h-0"
+                                    />
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={`Remove fact ${index + 1}`}
+                                        onClick={() => setFacts(facts.filter((_, otherIndex) => otherIndex !== index))}
+                                    >
+                                        <X />
+                                    </Button>
+                                </div>
+                            ))}
+                            <Button variant="outline" onClick={() => setFacts([...facts, { content: '', source: 'user' }])}>
+                                Add fact
+                            </Button>
+                        </div>
+                    </TabsContent>
+                    <TabsContent value="prompt" className="flex flex-col gap-3">
+                        {!preview ? (
+                            <PromptPreviewSkeleton />
+                        ) : (
+                            <>
+                                <p className="text-sm">
+                                    <span className="text-ink-muted">Prompt: </span>
+                                    <span className="font-medium">{preview.prompt_title}</span>
+                                </p>
+                                <p className="font-mono text-xs text-ink-soft">
+                                    ~{preview.total_tokens.toLocaleString('en-US')} tokens · {preview.dropped_messages} old messages dropped
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {preview.sections.map((section) => (
+                                        <span key={section.name} className="rounded-full bg-surface-control px-2.5 py-1 font-mono text-xs text-ink-soft">
+                                            {section.name} · {section.tokens}
+                                        </span>
                                     ))}
-                                </>
-                            )}
-                        </TabsContent>
-                        <TabsContent value="proxy">
-                            <ProxyPanel onOpenPrompts={() => pickTab('prompts')} onChange={() => setPreview(null)} />
-                        </TabsContent>
-                        <TabsContent value="prompts">
-                            <PromptsPanel />
-                        </TabsContent>
-                    </div>
-                </Tabs>
-                {tab !== 'proxy' && tab !== 'prompts' && (
-                    <div className="border-t border-hairline-soft p-4">
-                        <Button size="md" className="w-full" onClick={save} disabled={saving}>
-                            {saving ? 'Saving…' : 'Save'}
-                        </Button>
-                    </div>
-                )}
-            </section>
-        </div>
+                                </div>
+                                {(preview.lore ?? []).length > 0 && (
+                                    <ul className="flex flex-col gap-1.5" aria-label="Lore">
+                                        {preview.lore!.map((entry, index) => (
+                                            <li key={index} className={loreRowStyle({ dropped: Boolean(entry.dropped) })}>
+                                                <span className="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
+                                                <span className="max-w-[40%] truncate font-mono text-xs text-ink-muted">{entry.reason}</span>
+                                                <span className="shrink-0 font-mono text-xs text-ink-muted">
+                                                    {entry.dropped
+                                                        ? 'left out'
+                                                        : `${entry.placement === 'chat' ? `chat · ${entry.insert_depth ?? 0}` : 'world'} · ${entry.tokens}`}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                {(preview.lore ?? []).some((entry) => entry.dropped) && (
+                                    <p className="text-xs text-ink-muted">Left out entries did not fit the lore budget, a quarter of the context.</p>
+                                )}
+                                {(preview.scripts ?? []).length > 0 && (
+                                    <ul className="flex flex-col gap-1.5" aria-label="Scripts that ran">
+                                        {preview.scripts!.map((scriptReport, index) => (
+                                            <li key={index} className="flex flex-col gap-1 rounded-xl bg-surface-control px-3 py-2 text-xs">
+                                                <span className="flex items-center gap-2">
+                                                    <span
+                                                        className={
+                                                            scriptReport.error
+                                                                ? 'size-1.5 rounded-full bg-accent-pink'
+                                                                : 'size-1.5 rounded-full bg-accent-green'
+                                                        }
+
+                                                        aria-hidden
+                                                    />
+                                                    <span className="flex-1 font-medium text-ink">{scriptReport.name}</span>
+                                                    <span className="font-mono text-ink-muted">
+                                                        {scriptReport.kind === 'advanced'
+                                                            ? `${scriptReport.duration_ms ?? 0} ms`
+                                                            : `${scriptReport.active?.length ?? 0} active`}
+                                                    </span>
+                                                </span>
+                                                {scriptReport.error && <span className="text-accent-pink">{scriptReport.error}</span>}
+                                                {scriptReport.active && scriptReport.active.length > 0 && (
+                                                    <span className="text-ink-muted">{scriptReport.active.join(', ')}</span>
+                                                )}
+                                                {scriptReport.logs && scriptReport.logs.length > 0 && (
+                                                    <pre className="overflow-x-auto font-mono text-ink-muted">{scriptReport.logs.join('\n')}</pre>
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                {preview.messages.map((message, index) => (
+                                    <div key={index} className="rounded-xl bg-canvas p-3">
+                                        <span className="font-mono text-xs text-ink-muted">{message.role}</span>
+                                        <pre className="mt-1 font-mono text-xs leading-relaxed whitespace-pre-wrap text-ink-soft">{message.content}</pre>
+                                    </div>
+                                ))}
+                            </>
+                        )}
+                    </TabsContent>
+                    <TabsContent value="proxy">
+                        <ProxyPanel onOpenPrompts={() => pickTab('prompts')} onChange={() => setPreview(null)} />
+                    </TabsContent>
+                    <TabsContent value="prompts">
+                        <PromptsPanel />
+                    </TabsContent>
+                </div>
+            </Tabs>
+            {tab !== 'proxy' && tab !== 'prompts' && (
+                <div className="border-t border-hairline-soft p-4">
+                    <Button size="md" className="w-full" onClick={save} disabled={saving}>
+                        {saving ? 'Saving…' : 'Save'}
+                    </Button>
+                </div>
+            )}
+        </ChatDrawer>
     );
 };
 

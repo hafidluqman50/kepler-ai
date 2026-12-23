@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Plus } from 'lucide-react';
+import { ChatDrawer } from '@/components/chat/ChatDrawer';
 import { DeleteChatSheet } from '@/components/chat/DeleteChatSheet';
 import { ChatRow } from '@/components/chat/ChatRow';
 import { api } from '@/http/client';
@@ -28,20 +28,8 @@ const ChatListSheet = ({ characterId, characterName, currentChatId, onClose, onN
     }, [characterId]);
 
     return (
-        <div className="fixed inset-0 z-40">
-            <button aria-label="Close chat list" onClick={onClose} className="absolute inset-0 bg-black/60" />
-            <section
-                role="dialog"
-                aria-modal="true"
-                aria-label={`Chats with ${characterName}`}
-                className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[80dvh] max-w-2xl flex-col rounded-t-[24px] border-t border-hairline-strong bg-surface-plan"
-            >
-                <div className="flex items-center gap-2 px-5 pt-4 pb-2">
-                    <h2 className="flex-1 truncate text-lg font-medium">Chats with {characterName}</h2>
-                    <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
-                        <X />
-                    </Button>
-                </div>
+        <>
+            <ChatDrawer title={`Chats with ${characterName}`} onClose={onClose} dragByHeader>
                 <div className="no-scrollbar flex min-h-0 flex-col gap-1 overflow-y-auto px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
                     <button
                         type="button"
@@ -66,7 +54,7 @@ const ChatListSheet = ({ characterId, characterName, currentChatId, onClose, onN
                         ))
                     )}
                 </div>
-            </section>
+            </ChatDrawer>
             {deleting && (
                 <DeleteChatSheet
                     chatId={deleting.id}
@@ -78,7 +66,7 @@ const ChatListSheet = ({ characterId, characterName, currentChatId, onClose, onN
                     onClose={() => setDeleting(null)}
                 />
             )}
-        </div>
+        </>
     );
 };
 
