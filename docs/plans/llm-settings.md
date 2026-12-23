@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.3 |
+| **Version** | 1.4 |
 | **Status** | Implemented |
 | **Date Created** | 2026-12-19 |
 | **Last Updated** | 2026-12-23 |
@@ -13,6 +13,7 @@
 | 1.1 | 2026-12-23 | New section "Command Code Session ID": the provider refuses requests without one since 2026-12-23 00:00 UTC |
 | 1.2 | 2026-12-23 | Owner request. New section "Remaining Balance": the proxy screen shows what is left at Command Code, DeepSeek and OpenRouter |
 | 1.3 | 2026-12-23 | "Remaining Balance": results recorded |
+| 1.4 | 2026-12-23 | Owner request. "Remaining Balance": a Monthly bar for Command Code, from `/alpha/usage/summary` since the start of the billing period; plan names lose their `-v1` suffix; the real answer is no longer `UNVERIFIED` |
 
 ## Problem Statement
 
@@ -80,7 +81,7 @@ selected saved proxy. Loaded when the proxy is opened, and by a refresh button.
 
 | Provider (exact host, https) | Request | Shown |
 |---|---|---|
-| `api.commandcode.ai` | `GET /alpha/whoami`, `/alpha/billing/credits`, `/alpha/billing/subscriptions` | Credits left (monthly + purchased + free, USD), plan, renewal date, 5-hour and weekly windows with reset time |
+| `api.commandcode.ai` | `GET /alpha/whoami`, `/alpha/billing/credits`, `/alpha/billing/subscriptions`, `/alpha/usage/summary?since=<period start>` | Credits left (monthly + purchased + free, USD), plan, renewal date, 5-hour, weekly and monthly use with reset time |
 | `api.deepseek.com` | `GET /user/balance` | Balance and its currency |
 | `openrouter.ai` | `GET /api/v1/key` | Key limit left, or the spend of a key without a limit |
 | anything else | none | "This provider does not share a balance." |
@@ -123,3 +124,9 @@ account, a refused key, an unknown response shape and look-alike hosts (no
 request is sent). Playwright at 390 and 1440 px: amounts, windows, refresh, a
 failure and an unsupported host, in Settings and in the chat sheet. The real
 Command Code answer is `UNVERIFIED` until the owner opens the screen.
+
+Monthly (1.4): Command Code sends what is left, not the monthly total. Used is
+`totalCost` since `currentPeriodStart`; the total is used plus left, which
+includes purchased and free credits. No table of plan prices is kept, because
+plans change. Without a period start or a summary the bar is left out. The
+owner's account confirmed credits, plan and both windows on 2026-12-23.

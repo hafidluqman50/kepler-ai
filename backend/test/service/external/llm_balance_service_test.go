@@ -43,14 +43,19 @@ func TestFetchBalance_CommandCode(t *testing.T) {
     balance, _, err := fetchBalance(t, "https://api.commandcode.ai/provider/v1", map[string]string{
         "https://api.commandcode.ai/alpha/whoami": `{"user":{"userName":"luqman"},"org":null}`,
         "https://api.commandcode.ai/alpha/billing/credits": credits,
-        "https://api.commandcode.ai/alpha/billing/subscriptions": `{"data":{"planId":"individual-pro","status":"active","currentPeriodEnd":"2027-01-14T00:00:00.000Z"}}`,
+        "https://api.commandcode.ai/alpha/billing/subscriptions": `{"data":{"planId":"individual-pro-v1","status":"active","currentPeriodStart":"2026-12-14T00:00:00.000Z","currentPeriodEnd":"2027-01-14T00:00:00.000Z"}}`,
+        "https://api.commandcode.ai/alpha/usage/summary?since=2026-12-14T00%3A00%3A00.000Z": `{"totalCost":17}`,
     })
     if err != nil || !balance.Supported || balance.Remaining == nil || *balance.Remaining != 63 || balance.Plan != "pro" || balance.RenewsAt == nil || balance.RenewsAt.Day() != 14 {
         t.Fatalf("expected 63 left on pro, got %+v (%v)", balance, err)
     }
 
-    if len(balance.Windows) != 2 || balance.Windows[0].Limit != 22 || !balance.Windows[0].ResetsAt.Equal(time.UnixMilli(1798038000000)) || balance.Windows[1].ResetsAt != nil {
-        t.Fatalf("expected two windows, got %+v", balance.Windows)
+    if len(balance.Windows) != 3 || balance.Windows[0].Limit != 22 || !balance.Windows[0].ResetsAt.Equal(time.UnixMilli(1798038000000)) || balance.Windows[1].ResetsAt != nil {
+        t.Fatalf("expected three windows, got %+v", balance.Windows)
+    }
+
+    if monthly := balance.Windows[2]; monthly.Name != "Monthly" || monthly.Used != 17 || monthly.Limit != 80 || !monthly.ResetsAt.Equal(*balance.RenewsAt) {
+        t.Fatalf("expected 17 of 80 until the renewal, got %+v", monthly)
     }
 
     balance, asked, err := fetchBalance(t, "https://api.commandcode.ai/provider/v1", map[string]string{
@@ -99,5 +104,16 @@ func TestFetchBalance_RefusedKeyAndOtherHosts(t *testing.T) {
         if err != nil || balance.Supported || len(asked) != 0 {
             t.Fatalf("expected no request for %s, got %+v %v (%v)", address, balance, asked, err)
         }
+    }
+}
+
+func TestFetchBalance_CommandCodeWithoutAUsageSummaryKeepsTheRest(t *testing.T) {
+    balance, _, err := fetchBalance(t, "https://api.commandcode.ai/provider/v1", map[string]string{
+        "https://api.commandcode.ai/alpha/whoami": `{"user":{}}`,
+        "https://api.commandcode.ai/alpha/billing/credits": `{"credits":{"monthlyCredits":22.71}}`,
+        "https://api.commandcode.ai/alpha/billing/subscriptions": `{"data":{"planId":"individual-goat","currentPeriodStart":"2026-12-14T00:00:00.000Z"}}`,
+    })
+    if err != nil || balance.Plan != "goat" || *balance.Remaining != 22.71 || len(balance.Windows) != 0 {
+        t.Fatalf("expected the balance without a monthly bar, got %+v (%v)", balance, err)
     }
 }

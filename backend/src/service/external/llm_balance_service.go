@@ -9,6 +9,7 @@ import (
     "fmt"
     "github.com/hafidluqman50/keplerai-backend/src/config"
     "io"
+    "log/slog"
     "net/http"
     "net/url"
     "strconv"
@@ -133,13 +134,38 @@ func commandCodeBalance(ctx context.Context, client *http.Client, key string) (L
     var subscription struct {
         Data *struct {
             PlanID string `json:"planId"`
+            CurrentPeriodStart string `json:"currentPeriodStart"`
             CurrentPeriodEnd *time.Time `json:"currentPeriodEnd"`
         } `json:"data"`
     }
 
-    if err := getBalance(ctx, client, origin+"/billing/subscriptions"+query, key, &subscription); err == nil && subscription.Data != nil {
-        balance.Plan = strings.TrimPrefix(subscription.Data.PlanID, "individual-")
-        balance.RenewsAt = subscription.Data.CurrentPeriodEnd
+    if err := getBalance(ctx, client, origin+"/billing/subscriptions"+query, key, &subscription); err != nil || subscription.Data == nil {
+        slog.WarnContext(ctx, "llm: command code plan unavailable", "error", err)
+        return balance, nil
+    }
+
+    balance.Plan = strings.TrimSuffix(strings.TrimPrefix(subscription.Data.PlanID, "individual-"), "-v1")
+    balance.RenewsAt = subscription.Data.CurrentPeriodEnd
+    if subscription.Data.CurrentPeriodStart == "" || balance.Remaining == nil {
+        return balance, nil
+    }
+
+    period := url.Values{"since": {subscription.Data.CurrentPeriodStart}}
+    if account.Org != nil && account.Org.ID != "" {
+        period.Set("orgId", account.Org.ID)
+    }
+
+    var summary struct {
+        TotalCost *float64 `json:"totalCost"`
+    }
+
+    if err := getBalance(ctx, client, origin+"/usage/summary?"+period.Encode(), key, &summary); err != nil || summary.TotalCost == nil {
+        slog.WarnContext(ctx, "llm: command code monthly use unavailable", "error", err)
+        return balance, nil
+    }
+
+    if total := *summary.TotalCost + *balance.Remaining; total > 0 {
+        balance.Windows = append(balance.Windows, LLMBalanceWindow{Name: "Monthly", Used: *summary.TotalCost, Limit: total, ResetsAt: balance.RenewsAt})
     }
 
     return balance, nil
