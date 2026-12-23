@@ -114,8 +114,8 @@ func TestScene_FollowsVersionsForksAndDeletes(t *testing.T) {
 func TestScene_SendsThePreviousOneAndDropsWhoLeft(t *testing.T) {
     ctx := context.Background()
     fixture := newSceneFixture(t, 4)
-    fixture.provider.replies = []string{arcadeScene, `{"place":"West arcade","people":[{"name":"Nira"}]}`}
-    if _, err := fixture.refreshScene(); err != nil {
+    fixture.provider.replies = []string{strings.Replace(arcadeScene, "{", `{"suggestions":["*sits down*","Who hurt you?"],`, 1), `{"place":"West arcade","people":[{"name":"Nira"}]}`}
+    if first, err := fixture.refreshScene(); err != nil || len(first.Scene.Suggestions) != 2 {
         t.Fatalf("expected the first scene, got %v", err)
     }
 
@@ -126,7 +126,7 @@ func TestScene_SendsThePreviousOneAndDropsWhoLeft(t *testing.T) {
     }
 
     message, err := fixture.refreshScene()
-    if err != nil || len(message.Scene.People) != 1 || !strings.Contains(fixture.provider.requests[1], `"name":"Talia"`) {
+    if err != nil || len(message.Scene.People) != 1 || !strings.Contains(fixture.provider.requests[1], `"name":"Talia"`) || strings.Contains(fixture.provider.requests[1], "Who hurt you?") {
         t.Fatalf("expected only Nira, from the previous status, got %+v (%v)", message.Scene, err)
     }
 }

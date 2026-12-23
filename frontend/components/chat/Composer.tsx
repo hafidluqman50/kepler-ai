@@ -38,13 +38,14 @@ interface ComposerProps {
     characterName: string;
     personas: Persona[];
     busy: boolean;
+    suggestions: string[];
     onSend: (text: string, images: string[]) => void;
     onStop: () => void;
     onPatch: (changes: Partial<Chat>) => void;
     onError: (message: string | null) => void;
 }
 
-const Composer = ({ chat, characterName, personas, busy, onSend, onStop, onPatch, onError }: ComposerProps) => {
+const Composer = ({ chat, characterName, personas, busy, suggestions, onSend, onStop, onPatch, onError }: ComposerProps) => {
     const [draft, setDraft] = useState('');
     const [picked, setPicked] = useState<PickedImage[]>([]);
     const [uploading, setUploading] = useState(false);
@@ -84,6 +85,14 @@ const Composer = ({ chat, characterName, personas, busy, onSend, onStop, onPatch
             URL.revokeObjectURL(current[index].preview);
             return current.filter((_, position) => position !== index);
         });
+    }
+
+    function addSuggestion(text: string) {
+        const box = textBox.current;
+        if (!box) return;
+        flushSync(() => setDraft(draft.trim() ? `${draft.trimEnd()} ${text}` : text));
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
     }
 
     function insertAction() {
@@ -153,6 +162,20 @@ const Composer = ({ chat, characterName, personas, busy, onSend, onStop, onPatch
                 <label className="sr-only" htmlFor="composer">
                     Message to {characterName}
                 </label>
+                {suggestions.length > 0 && (
+                    <div role="group" aria-label="Suggested replies" className="no-scrollbar -mx-3 flex gap-1.5 overflow-x-auto px-3 sm:flex-wrap">
+                        {suggestions.map((suggestion) => (
+                            <button
+                                key={suggestion}
+                                type="button"
+                                onClick={() => addSuggestion(suggestion)}
+                                className="h-9 max-w-[80vw] shrink-0 truncate rounded-full border border-hairline-soft bg-canvas px-3 text-[13px] text-ink-soft hover:bg-surface-raised sm:max-w-full"
+                            >
+                                {suggestion}
+                            </button>
+                        ))}
+                    </div>
+                )}
                 <div className="flex items-end gap-2">
                     <Button
                         type="button"

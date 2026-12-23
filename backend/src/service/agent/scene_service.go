@@ -8,12 +8,14 @@ import (
     "encoding/json"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
+    "slices"
     "strings"
 )
 
 const (
     maxScenePeople = 6
     maxSceneRunes = 120
+    maxSuggestions = 3
 )
 
 type SceneRequest struct {
@@ -26,7 +28,9 @@ type SceneRequest struct {
 func WriteScene(ctx context.Context, replyModel external.ReplyModel, request SceneRequest) (*model.Scene, model.TokenUsage, error) {
     previous := "(none)"
     if request.Previous != nil {
-        raw, err := json.Marshal(request.Previous)
+        status := *request.Previous
+        status.Suggestions = nil
+        raw, err := json.Marshal(status)
         if err != nil {
             return nil, model.TokenUsage{}, err
         }
@@ -60,12 +64,24 @@ func ParseScene(text, userName string) *model.Scene {
         people = append(people, model.ScenePerson{Name: person.Name, State: clipSceneText(person.State), Feeling: clipSceneText(person.Feeling)})
     }
 
-    scene = model.Scene{Place: clipSceneText(scene.Place), Time: clipSceneText(scene.Time), Mood: clipSceneText(scene.Mood), People: people}
+    scene = model.Scene{Place: clipSceneText(scene.Place), Time: clipSceneText(scene.Time), Mood: clipSceneText(scene.Mood), People: people, Suggestions: readSuggestions(scene.Suggestions)}
     if scene.Place == "" && scene.Time == "" && scene.Mood == "" && len(people) == 0 {
         return nil
     }
 
     return &scene
+}
+
+func readSuggestions(suggestions []string) []string {
+    var kept []string
+    for _, suggestion := range suggestions {
+        suggestion = clipSceneText(suggestion)
+        if suggestion != "" && len(kept) < maxSuggestions && !slices.Contains(kept, suggestion) {
+            kept = append(kept, suggestion)
+        }
+    }
+
+    return kept
 }
 
 func clipSceneText(text string) string {

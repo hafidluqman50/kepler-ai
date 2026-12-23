@@ -155,7 +155,7 @@ export type TokenUsage = {
 
 export type Swipe = { content: string; reasoning: string; truncated: boolean; tools?: ToolActivity[]; usage?: TokenUsage; scene?: Scene | null };
 
-export type Scene = { place: string; time: string; mood: string; people: { name: string; state: string; feeling: string }[] };
+export type Scene = { place: string; time: string; mood: string; people: { name: string; state: string; feeling: string }[]; suggestions?: string[] };
 
 export type WebSearchStatus = { has_key: boolean; key_hint: string };
 

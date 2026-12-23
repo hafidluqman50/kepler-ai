@@ -568,6 +568,7 @@ const ChatRoom = () => {
                 characterName={name}
                 personas={personas}
                 busy={busy}
+                suggestions={chat?.scene_status && !busy ? (newestMessage?.scene?.suggestions ?? []) : []}
                 onSend={(text, images) => run('send', text, images)}
                 onStop={() => abort.current?.abort()}
                 onPatch={patch}

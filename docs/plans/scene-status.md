@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.3 |
+| **Version** | 1.4 |
 | **Status** | Done |
 | **Date Created** | 2026-12-23 |
 | **Last Updated** | 2026-12-23 |
@@ -13,6 +13,7 @@
 | 1.1 | 2026-12-23 | Approved. Impacted Files: `chat_messages.scene` is nullable (NULL = no status). Code Shape: `Scene` is a pointer; editing a reply keeps its status, only Continue clears it; the status is also written when a chat whose newest reply has none is opened, which covers "Text me first" and turning the switch on |
 | 1.2 | 2026-12-23 | Status: Done. Verification Plan: results recorded |
 | 1.3 | 2026-12-23 | Owner report. Definition of Done: the line shows that it is being updated; "How it is made": every message since the last status is sent (at most 6), so a move is not missed when the user answers before a status is finished. Accuracy confirmed on a four-person card by the owner's screenshot |
+| 1.4 | 2026-12-23 | Approved by the owner: three reply suggestions come with the status. New section "Reply Suggestions" |
 
 ## Problem Statement
 
@@ -195,3 +196,34 @@ status. Several places inside one reply give the place at its end.
 Checked (1.3): a live test for the skipped move; Playwright at 390 and 1440 px
 for "Reading the scene…", "updating…" during and after a reply, a second
 message sent before the status was finished, and the old line after a failure.
+
+## Reply Suggestions (1.4)
+
+The design has chips such as "*sits by the window*" above the text box. They
+come from the scene status request, so they add output tokens but no request.
+
+- Up to 3, for the newest reply only, written as the user's own next message:
+  their language and way of speaking, actions in asterisks, each different.
+- A tap puts the text in the box, after what is already typed, and never sends.
+- No chips while a reply is written, when Scene status is off, or when the
+  model gives none. Old statuses have none.
+- Stored with the status (`Scene.Suggestions`), so versions and forks keep
+  theirs. The previous status is sent to the model without them.
+
+```go
+type Scene struct { Place, Time, Mood string; People []ScenePerson; Suggestions []string }
+```
+
+```tsx
+interface ComposerProps { /* … */ suggestions: string[] }
+function addSuggestion(text: string) // appends to the draft and focuses the box
+```
+
+```
+(*sits by the window*) (Tell me about this place) (Read …
+( * ) [ Reply to Mira…            ] ( ↑ )
+```
+
+Verification: unit tests for limits and for a status that has only suggestions;
+a live test that they are stored and not sent back; Playwright at 390 and
+1440 px for showing, tapping with an empty and a started draft, and hiding.

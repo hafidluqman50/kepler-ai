@@ -378,7 +378,8 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
                             <div className="flex flex-1 flex-col gap-0.5">
                                 <Label htmlFor="scene-status">Scene status</Label>
                                 <span className="text-xs text-ink-muted">
-                                    Shows where the story is, and what everyone present is doing and feeling. One small extra request after every reply.
+                                    Shows where the story is, and what everyone present is doing and feeling, and suggests three replies. One small extra
+                                    request after every reply.
                                 </span>
                             </div>
                             <Switch

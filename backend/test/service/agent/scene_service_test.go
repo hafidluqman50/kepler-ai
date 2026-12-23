@@ -35,3 +35,14 @@ func TestParseScene_RejectsUnreadableAnswers(t *testing.T) {
         }
     }
 }
+
+func TestParseScene_KeepsThreeDifferentSuggestions(t *testing.T) {
+    scene := agent.ParseScene(`{"place":"Gate","suggestions":["*waits*",""," *waits* ","Who are you?","Go.","Run."]}`, "Luqman")
+    if scene == nil || strings.Join(scene.Suggestions, "|") != "*waits*|Who are you?|Go." {
+        t.Fatalf("expected three different suggestions, got %+v", scene)
+    }
+
+    if scene := agent.ParseScene(`{"suggestions":["Go."]}`, "Luqman"); scene != nil {
+        t.Fatalf("expected suggestions alone not to be a status, got %+v", scene)
+    }
+}
