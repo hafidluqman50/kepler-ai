@@ -5,7 +5,8 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Globe, Lightbulb, Loader2, Paperclip, Square } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { ArrowUp, ChevronDown, Globe, Lightbulb, Loader2, Paperclip, Square, TextAlignStart } from 'lucide-react';
 import { cva } from 'class-variance-authority';
 import { Button } from '@/components/ui/button';
 import { ImageAttachments } from '@/components/chat/ImageAttachments';
@@ -49,6 +50,7 @@ const Composer = ({ chat, characterName, personas, busy, onSend, onStop, onPatch
     const [uploading, setUploading] = useState(false);
     const [hasSearchKey, setHasSearchKey] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
+    const textBox = useRef<HTMLTextAreaElement>(null);
     const pickedRef = useRef<PickedImage[]>([]);
 
     useEffect(() => {
@@ -84,6 +86,16 @@ const Composer = ({ chat, characterName, personas, busy, onSend, onStop, onPatch
         });
     }
 
+    function insertAction() {
+        const box = textBox.current;
+        if (!box) return;
+        const { selectionStart: start, selectionEnd: end } = box;
+        flushSync(() => setDraft(`${draft.slice(0, start)}*${draft.slice(start, end)}*${draft.slice(end)}`));
+        box.focus();
+        const cursor = start === end ? start + 1 : end + 2;
+        box.setSelectionRange(cursor, cursor);
+    }
+
     async function submit(event?: React.FormEvent) {
         event?.preventDefault();
         const text = draft.trim();
@@ -116,6 +128,7 @@ const Composer = ({ chat, characterName, personas, busy, onSend, onStop, onPatch
         0,
         lengths.findIndex((option) => option.value === chat?.reply_length),
     );
+    const personaName = personas.find((candidate) => candidate.id === chat?.persona_id)?.name ?? '';
     const thinkOn = !!chat && chat.reasoning !== 'off';
     const webOn = !!chat?.web_tools && hasSearchKey;
 
@@ -128,17 +141,33 @@ const Composer = ({ chat, characterName, personas, busy, onSend, onStop, onPatch
                     document.getElementById('composer')?.focus();
                 }}
             />
-            <form onSubmit={submit} className="shrink-0 border-t border-hairline-soft p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                <div className="flex flex-col gap-2 rounded-[20px] border border-hairline-soft bg-surface-control p-2">
-                    {picked.length > 0 && (
-                        <div className="px-1 pt-1">
-                            <ImageAttachments images={picked.map((image) => image.preview)} onRemove={uploading ? undefined : unpick} size="composer" />
-                        </div>
-                    )}
-                    <label className="sr-only" htmlFor="composer">
-                        Message to {characterName}
-                    </label>
+            <form
+                onSubmit={submit}
+                className="flex shrink-0 flex-col gap-2 border-t border-hairline-soft bg-surface-plan p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            >
+                {picked.length > 0 && (
+                    <div className="px-1 pt-1">
+                        <ImageAttachments images={picked.map((image) => image.preview)} onRemove={uploading ? undefined : unpick} size="composer" />
+                    </div>
+                )}
+                <label className="sr-only" htmlFor="composer">
+                    Message to {characterName}
+                </label>
+                <div className="flex items-end gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="size-11 shrink-0 bg-canvas font-mono text-base"
+                        aria-label="Write an action"
+                        title="Write an action between asterisks"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={insertAction}
+                    >
+                        *
+                    </Button>
                     <textarea
+                        ref={textBox}
                         id="composer"
                         rows={1}
                         value={draft}
@@ -156,88 +185,94 @@ const Composer = ({ chat, characterName, personas, busy, onSend, onStop, onPatch
                             }
                         }}
                         placeholder={`Reply to ${characterName}…`}
-                        className="field-sizing-content max-h-40 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base outline-none placeholder:text-ink-muted/70"
+                        className="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-[14px] border border-hairline-strong bg-canvas px-3 py-2.5 text-base leading-6 outline-none placeholder:text-ink-muted/70 focus-visible:border-ink-muted"
                     />
-                    <div className="flex min-w-0 items-center gap-1">
-                        <label className="relative min-w-0 shrink">
-                            <span className="sr-only">Persona</span>
-                            <select
-                                value={chat?.persona_id ?? ''}
-                                onChange={(event) => onPatch({ persona_id: Number(event.target.value) })}
-                                className="h-9 w-full max-w-40 appearance-none truncate rounded-full border border-hairline-soft bg-canvas pr-3 pl-3 text-sm text-ink-soft"
-                            >
-                                {personas.map((candidate) => (
-                                    <option key={candidate.id} value={candidate.id}>
-                                        As {candidate.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <button
-                            type="button"
-                            onClick={() => onPatch({ reasoning: thinkOn ? 'off' : 'medium' })}
-                            aria-pressed={thinkOn}
-                            title="Ask the model to think before it answers. Set the level in chat settings."
-                            className={thinkToggleStyle({ active: thinkOn })}
-                        >
-                            <Lightbulb className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Think</span>
-                        </button>
-                        {hasSearchKey ? (
-                            <button
-                                type="button"
-                                onClick={() => onPatch({ web_tools: !webOn })}
-                                aria-pressed={webOn}
-                                title="Let the character search the web and read pages while it answers."
-                                className={thinkToggleStyle({ active: webOn })}
-                            >
-                                <Globe className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Web</span>
-                            </button>
-                        ) : (
-                            <Link
-                                href="/settings?tab=tools"
-                                title="Add a Tavily API key in Settings → Tools to turn on web search."
-                                className={thinkToggleStyle({ active: false })}
-                            >
-                                <Globe className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Web</span>
-                            </Link>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => onPatch({ reply_length: lengths[(lengthIdx + 1) % 3].value })}
-                            className="h-9 shrink-0 rounded-full px-2.5 text-sm text-ink-muted hover:bg-surface-raised"
-                            aria-label={`Reply length: ${lengths[lengthIdx].label}`}
-                        >
-                            {lengths[lengthIdx].label}
-                        </button>
-                        <span className="min-w-0 flex-1" />
-                        <input ref={fileInput} type="file" accept={imageTypes.join(',')} multiple hidden onChange={(event) => pick(event.target.files)} />
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="shrink-0"
-                            aria-label="Attach images"
-                            disabled={busy || uploading || picked.length >= maxImages}
-                            onClick={() => fileInput.current?.click()}
-                        >
-                            <Paperclip />
+                    {busy ? (
+                        <Button type="button" size="icon" variant="secondary" className="size-11 shrink-0" aria-label="Stop" onClick={onStop}>
+                            <Square />
                         </Button>
-                        {busy ? (
-                            <Button type="button" size="icon" variant="secondary" className="shrink-0" aria-label="Stop" onClick={onStop}>
-                                <Square />
-                            </Button>
-                        ) : (
-                            <Button
-                                type="submit"
-                                size="icon"
-                                className="shrink-0"
-                                aria-label="Send"
-                                disabled={uploading || (!draft.trim() && picked.length === 0)}
-                            >
-                                {uploading ? <Loader2 className="animate-spin" /> : <ArrowUp />}
-                            </Button>
-                        )}
-                    </div>
+                    ) : (
+                        <Button
+                            type="submit"
+                            size="icon"
+                            className="size-11 shrink-0"
+                            aria-label="Send"
+                            disabled={uploading || (!draft.trim() && picked.length === 0)}
+                        >
+                            {uploading ? <Loader2 className="animate-spin" /> : <ArrowUp />}
+                        </Button>
+                    )}
+                </div>
+                <div className="flex min-w-0 items-center gap-1">
+                    <label className="relative min-w-0 shrink">
+                        <span className="sr-only">Persona</span>
+                        <span
+                            aria-hidden
+                            className="pointer-events-none absolute top-1/2 left-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full border border-hairline-strong bg-surface text-xs font-medium text-ink"
+                        >
+                            {personaName.charAt(0).toUpperCase()}
+                        </span>
+                        <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-ink-muted" />
+                        <select
+                            value={chat?.persona_id ?? ''}
+                            onChange={(event) => onPatch({ persona_id: Number(event.target.value) })}
+                            className="h-9 w-full max-w-44 appearance-none truncate rounded-full border border-hairline-soft bg-canvas pr-7 pl-10 text-sm text-ink-soft"
+                        >
+                            {personas.map((candidate) => (
+                                <option key={candidate.id} value={candidate.id}>
+                                    As {candidate.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <button
+                        type="button"
+                        onClick={() => onPatch({ reasoning: thinkOn ? 'off' : 'medium' })}
+                        aria-pressed={thinkOn}
+                        title="Ask the model to think before it answers. Set the level in chat settings."
+                        className={thinkToggleStyle({ active: thinkOn })}
+                    >
+                        <Lightbulb className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Think</span>
+                    </button>
+                    {hasSearchKey ? (
+                        <button
+                            type="button"
+                            onClick={() => onPatch({ web_tools: !webOn })}
+                            aria-pressed={webOn}
+                            title="Let the character search the web and read pages while it answers."
+                            className={thinkToggleStyle({ active: webOn })}
+                        >
+                            <Globe className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Web</span>
+                        </button>
+                    ) : (
+                        <Link
+                            href="/settings?tab=tools"
+                            title="Add a Tavily API key in Settings → Tools to turn on web search."
+                            className={thinkToggleStyle({ active: false })}
+                        >
+                            <Globe className="size-4" aria-hidden /> <span className="max-[400px]:sr-only">Web</span>
+                        </Link>
+                    )}
+                    <input ref={fileInput} type="file" accept={imageTypes.join(',')} multiple hidden onChange={(event) => pick(event.target.files)} />
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="shrink-0"
+                        aria-label="Attach images"
+                        disabled={busy || uploading || picked.length >= maxImages}
+                        onClick={() => fileInput.current?.click()}
+                    >
+                        <Paperclip />
+                    </Button>
+                    <button
+                        type="button"
+                        onClick={() => onPatch({ reply_length: lengths[(lengthIdx + 1) % 3].value })}
+                        className="ml-auto flex h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-sm text-ink-muted hover:bg-surface-raised"
+                        aria-label={`Reply length: ${lengths[lengthIdx].label}`}
+                    >
+                        <TextAlignStart className="size-4" aria-hidden /> {lengths[lengthIdx].label}
+                    </button>
                 </div>
             </form>
         </>
