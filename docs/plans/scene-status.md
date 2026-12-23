@@ -1,0 +1,170 @@
+# Scene Status
+
+| | |
+|---|---|
+| **Version** | 1.0 |
+| **Status** | Draft |
+| **Date Created** | 2026-12-23 |
+| **Last Updated** | 2026-12-23 |
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0 | 2026-12-23 | Initial draft, from the owner's request; one character card can hold several people |
+
+## Problem Statement
+
+In a long story it is easy to lose where everyone is. The original design showed
+a line such as "Café in the rain · today", but it was sample text and the app
+never had the feature. One card can also play four people, so a status that
+belongs to "the character" would be wrong.
+
+## Definition of Done
+
+- A chat can turn on **Scene status** (off by default, because it costs tokens).
+- After a reply the header shows place, time and how many people are present;
+  a tap opens a drawer with the mood and one row per person.
+- People are whoever the story says is present, by the name the story uses, at
+  most 6. Someone who left disappears. The user's persona is not listed.
+- The status belongs to one version of one reply: another version, deleting
+  messages and a fork show the status that fits, with no extra call.
+- A failure is silent in the chat: the previous status stays. It never delays
+  or changes a reply.
+- Written in the language of the chat. Unknown fields stay empty; nothing is
+  invented.
+
+## Feature Description
+
+**What is shown**
+
+| Field | Example |
+|---|---|
+| Place | Lumeire Academy, west arcade |
+| Time | Night, raining |
+| Mood | Tense |
+| Each person: name, doing or condition, feeling | Nira Grey · sitting, holding her arm · afraid but relieved |
+
+**How it is made.** A separate small request after the reply, as summaries are.
+It gets the previous status and only the newest user message and reply, not the
+whole chat: about 1,500 input tokens (estimate) against the 20,000 to 30,000 of
+a reply, plus about 200 output tokens and whatever the model thinks.
+
+**Considered and rejected**
+
+- *The reply ends with a hidden status block.* No second request, but the block
+  can leak while streaming, is lost on Stop or a cut-off reply, and gives the
+  storyteller a second job in every message.
+- *One status per character card.* Fails for a card with several people.
+
+**Not in this version:** sending the status back to the model, editing it by
+hand, relationship points, inventory. The first is worth deciding after the
+owner has seen how accurate the status is.
+
+## Impacted Files
+
+- [NEW] `backend/migrations/012_scene_status.sql`: `chats.scene_status boolean
+  NOT NULL DEFAULT false`; `chat_messages.scene jsonb NOT NULL DEFAULT '{}'`.
+  Reuse check: `memory_entries` is per chat and fed to the model; a status
+  belongs to a reply version and must follow swipes, deletes and forks, which
+  the message row already does.
+- [NEW] `backend/src/service/agent/scene_service.go`: request text, parsing.
+  Reuse check: `memory_service.go` owns summaries; its `generateMemory` (limit,
+  retry) is reused.
+- [NEW] `backend/src/service/chat/chat_scene_service.go`: when, and storing.
+  Reuse check: `chat_turn_service.go` saves replies only.
+- [MODIFY] `agent/instructions.go` (`ScenePrompt`), `model/chat.go`,
+  `model/chat_message.go`, `model/chat_message_columns.go` (`Scene`,
+  `Swipe.Scene`), `chat_settings_service.go` and its request, `chat/index.go`,
+  `handlers/chat/`, `router.go`, repository update columns if listed.
+- [NEW] `frontend/components/chat/SceneStatus.tsx`: header line and drawer, on
+  `ChatDrawer`. Reuse check: `ContextUsage.tsx` is about tokens.
+- [MODIFY] `ChatRoom.tsx`, `ChatSettingsSheet.tsx`, `ContextUsage.tsx` (the
+  "summary calls" label becomes "background calls"), `http/client.ts`,
+  `http/types.ts`.
+
+## Code Shape
+
+New:
+
+```go
+type ScenePerson struct { Name, State, Feeling string }
+type Scene struct { Place, Time, Mood string; People []ScenePerson }
+
+func WriteScene(ctx, replyModel external.ReplyModel, request SceneRequest) (model.Scene, model.TokenUsage, error)
+func ParseScene(text string) (model.Scene, bool) // false for broken JSON; clips lengths and people
+
+func (service *ChatSceneService) Refresh(ctx, userID int64, chatID string) (model.ChatMessage, error)
+```
+
+Before/After:
+
+```go
+// Before
+type Swipe struct { Content, Reasoning string; Truncated bool; Tools ToolActivities; Usage TokenUsage }
+// After
+type Swipe struct { Content, Reasoning string; Truncated bool; Tools ToolActivities; Usage TokenUsage; Scene Scene }
+// Current, Select and SetCurrent copy Scene. Continue and Edit clear it, so it is written again.
+```
+
+Call flow: `done` → `ChatRoom` → `POST /chats/:id/scene` → `Refresh`: on? last
+message a reply without a scene? → `WriteScene` → lock the chat, store only if
+that reply's text and version are unchanged → the message.
+
+Usage is added to `chats.memory_usage`, so the chat's totals stay complete.
+A failed refresh is not repeated until the next reply.
+
+Deleted: nothing.
+
+## UI/UX Changes (Lo-Fi)
+
+```
+┌───────────────────────────────┐
+│ ‹ (N) Nira Grey    7 memories ≡│
+│ ▓▓▓░░░░░░░░░░  22K / 128K · 17%│
+│ Lumeire, west arcade · night · 3 › │  ← tap
+├───────────────────────────────┤
+
+┌──────────── ──── ─────────────┐
+│ Scene                       ✕ │
+│ Lumeire Academy, west arcade  │
+│ Night, raining · Tense        │
+│                               │
+│ Nira Grey                     │
+│ sitting, holding her arm      │
+│ afraid but relieved           │
+│ Talia Circe                   │
+│ standing between them         │
+│ furious                       │
+└───────────────────────────────┘
+```
+
+Off, or before the first status: no line. While it is written the old line stays.
+Settings → Generation: switch **Scene status**, "One small extra request after
+every reply."
+
+## Flowchart
+
+```
+reply saved ─► scene status on? ─no─► end
+                    │yes
+                    ▼
+     previous status + newest exchange ─► model ─► readable? ─no─► keep the old line
+                                                      │yes
+                                                      ▼
+                                 reply unchanged? ─no─► drop it
+                                                      │yes
+                                                      ▼
+                                             store on that version
+```
+
+## Verification Plan
+
+- Unit: `ParseScene` with valid, fenced, broken and oversized answers, empty
+  fields, more than 6 people; `Current`/`Select`/`SetCurrent` carry the scene.
+- Live (local Postgres, fake provider): off makes no request; four people from
+  one card; a person who leaves is gone; swipe, delete and fork show the right
+  status without a request; a reply changed meanwhile is not overwritten; a
+  provider error leaves the reply and the old status.
+- Playwright 390 / 1440: line, drawer, switch, long names, no line when off.
+- Accuracy and real token cost with `gemini-3.8-flash`: `UNVERIFIED`; checked in
+  one of the owner's chats after the deploy.
+- Migration 012 runs on the Neon test branch, then on main after approval.
