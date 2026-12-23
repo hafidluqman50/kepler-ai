@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cva } from 'class-variance-authority';
@@ -20,12 +21,12 @@ interface MarkdownProps {
     variant?: 'page' | 'story';
 }
 
-const Markdown = ({ children, variant = 'page' }: MarkdownProps) => {
+const Markdown = memo(function Markdown({ children, variant = 'page' }: MarkdownProps) {
     return (
         <div className={markdownStyle({ variant })}>
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{children}</ReactMarkdown>
         </div>
     );
-};
+});
 
 export { Markdown };
