@@ -1,8 +1,8 @@
-# Chat Typing Speed
+# Chat Typing Speed and Enter Key
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Status** | Done |
 | **Date Created** | 2026-12-23 |
 | **Last Updated** | 2026-12-23 |
@@ -11,6 +11,7 @@
 |---|---|---|
 | 1.0 | 2026-12-23 | Initial plan, from the owner's report that typing gets slower as a chat grows |
 | 1.1 | 2026-12-23 | Status: Done. Verification Plan: results recorded |
+| 1.2 | 2026-12-23 | Owner report: Enter on a phone sent the message. Title, Problem Statement, Definition of Done, Code Shape and Results: Enter adds a new line on touch devices and the box grows with the text |
 
 ## Problem Statement
 
@@ -27,7 +28,15 @@ Time from key press to paint (local, 390 px, CPU slowed 4×, median):
 
 Effects are not the cause: none of them runs when the draft changes.
 
+On a phone the keyboard has no Shift+Enter, so Enter sent the message and a
+second line could not be written.
+
 ## Definition of Done
+
+- On a device whose main pointer is touch, Enter adds a line and only the send
+  button sends. With a mouse or trackpad, Enter sends and Shift+Enter adds a
+  line. Enter never sends while the keyboard is still composing a word.
+- The box grows with its lines up to its existing maximum height.
 
 - Typing does not render the message list; the delay does not grow with the
   number of messages.
@@ -84,6 +93,12 @@ const Markdown = memo(({ children, variant = 'page' }: MarkdownProps) => { /* un
 Call flow: key press → `Composer` renders → nothing else.
 Enter → `Composer.submit` → upload images → `onSend` → `ChatRoom.run('send')`.
 
+```tsx
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+// onKeyDown: before `event.key === 'Enter' && !event.shiftKey`
+// after      `… && !event.nativeEvent.isComposing && !isTouch()`
+```
+
 Deleted from `ChatRoom`: `draft`, `picked`, `uploading`, `hasSearchKey`,
 `fileInput`, `pickedRef`, `pick`, `unpick`, `submit`.
 
@@ -116,3 +131,9 @@ Enter ─► Composer.submit ─► onSend ─► ChatRoom.run ─► messages
   Think, drop, paste, the four-image limit, file type errors, and upload only
   on send all behave as before.
 - `tsc`, `eslint`, `prettier` and `next build` pass.
+
+### Results (1.2)
+
+- Playwright, phone profile (touch): Enter adds a line and sends nothing, the
+  box grows from 44 to 92 px, the send button sends, the box shrinks again.
+- Playwright, 1440 px with a mouse: Enter sends, Shift+Enter adds a line.

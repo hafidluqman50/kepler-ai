@@ -30,6 +30,8 @@ const lengths: { value: ReplyLength; label: string }[] = [
     { value: 'long', label: 'Long' },
 ];
 
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+
 interface ComposerProps {
     chat: Chat | null;
     characterName: string;
@@ -148,13 +150,13 @@ const Composer = ({ chat, characterName, personas, busy, onSend, onStop, onPatch
                             pick(event.clipboardData.files);
                         }}
                         onKeyDown={(event) => {
-                            if (event.key === 'Enter' && !event.shiftKey) {
+                            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && !isTouch()) {
                                 event.preventDefault();
                                 submit();
                             }
                         }}
                         placeholder={`Reply to ${characterName}…`}
-                        className="max-h-40 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base outline-none placeholder:text-ink-muted/70"
+                        className="field-sizing-content max-h-40 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base outline-none placeholder:text-ink-muted/70"
                     />
                     <div className="flex min-w-0 items-center gap-1">
                         <label className="relative min-w-0 shrink">
