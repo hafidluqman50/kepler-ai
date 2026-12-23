@@ -63,7 +63,7 @@ func (service *ChatMemoryService) Compact(ctx context.Context, userID int64, cha
     }
 
     if draft.Chapter == "" {
-        return MemoryState{}, &core.AppError{Message: "chat: the model returned an empty summary", StatusCode: http.StatusBadGateway}
+        return MemoryState{}, &core.AppError{Message: "chat: the model returned an empty or unreadable summary; nothing was changed", StatusCode: http.StatusBadGateway}
     }
 
     err = service.Transactions.Run(ctx, func(repositories *repository.Registry) error {
@@ -150,7 +150,7 @@ func (service *ChatMemoryService) mergeIfNeeded(ctx context.Context, chat *model
     }
 
     if story == "" {
-        return errors.New("chat: the model returned an empty story")
+        return errors.New("chat: the model returned an empty or unreadable story")
     }
 
     ids := make([]int64, len(merged))

@@ -27,6 +27,8 @@ type summaryProvider struct {
     mutex sync.Mutex
     requests []string
     replies []string
+    maxTokens int
+    finish string
     fail bool
     delay time.Duration
 }
@@ -36,6 +38,7 @@ func (provider *summaryProvider) ServeHTTP(responseWriter http.ResponseWriter, r
         Messages []struct {
             Content string `json:"content"`
         } `json:"messages"`
+        MaxTokens int `json:"max_tokens"`
     }
 
     _ = json.NewDecoder(request.Body).Decode(&body)
@@ -55,6 +58,12 @@ func (provider *summaryProvider) ServeHTTP(responseWriter http.ResponseWriter, r
         reply = provider.replies[index]
     }
 
+    provider.maxTokens = body.MaxTokens
+    finish := provider.finish
+    if finish == "" {
+        finish = "stop"
+    }
+
     fail, delay := provider.fail, provider.delay
     provider.mutex.Unlock()
     time.Sleep(delay)
@@ -65,7 +74,7 @@ func (provider *summaryProvider) ServeHTTP(responseWriter http.ResponseWriter, r
 
     raw, _ := json.Marshal(reply)
     responseWriter.Header().Set("Content-Type", "application/json")
-    fmt.Fprintf(responseWriter, `{"id":"x","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":500,"completion_tokens":60,"total_tokens":560}}`, raw)
+    fmt.Fprintf(responseWriter, `{"id":"x","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":%q}],"usage":{"prompt_tokens":500,"completion_tokens":60,"total_tokens":560}}`, raw, finish)
 }
 
 type fixedLLM struct {
@@ -304,6 +313,25 @@ func TestCompact_ProviderErrorChangesNothing(t *testing.T) {
 
     if row := fixture.reload(t); row.CompactedUntil != 0 || len(fixture.entries(t, model.MemoryChapter)) != 0 {
         t.Fatalf("expected nothing saved, got %d", row.CompactedUntil)
+    }
+}
+
+func TestCompact_UnfinishedSummaryChangesNothing(t *testing.T) {
+    broken := "```json\n{\n  \"chapter\": \"Raka helped Mira at the"
+    for _, provided := range []struct{ reply, finish string }{{broken, "length"}, {broken, "stop"}, {`{"chapter":"Whole.","facts":[]}`, "length"}} {
+        fixture := newCompactionFixture(t, 40)
+        fixture.provider.replies, fixture.provider.finish = []string{provided.reply}, provided.finish
+        if _, err := fixture.services.Memory.Compact(context.Background(), fixture.user.ID, fixture.chat.ID, false); statusOf(err) != http.StatusBadGateway {
+            t.Fatalf("expected 502 for %+v, got %v", provided, err)
+        }
+
+        if row := fixture.reload(t); row.CompactedUntil != 0 || len(fixture.entries(t, model.MemoryChapter)) != 0 {
+            t.Fatalf("expected nothing saved, got %d", row.CompactedUntil)
+        }
+
+        if fixture.provider.maxTokens != 8192 {
+            t.Fatalf("expected room for thinking, got %d", fixture.provider.maxTokens)
+        }
     }
 }
 

@@ -6,15 +6,17 @@ package agent
 import (
     "context"
     "encoding/json"
+    "github.com/hafidluqman50/keplerai-backend/src/app/core"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
+    "net/http"
     "strings"
 
     einomodel "github.com/cloudwego/eino/components/model"
     "github.com/cloudwego/eino/schema"
 )
 
-const memoryTokens = 900
+const memoryTokens = 8192
 
 type ChapterRequest struct {
     Story string
@@ -107,6 +109,10 @@ func generateMemory(ctx context.Context, replyModel external.ReplyModel, instruc
 
     var reported *schema.TokenUsage
     if reply.ResponseMeta != nil {
+        if reply.ResponseMeta.FinishReason == "length" {
+            return "", model.TokenUsage{}, &core.AppError{Message: "agent: the model ran out of output tokens before finishing the summary; nothing was changed", StatusCode: http.StatusBadGateway}
+        }
+
         reported = reply.ResponseMeta.Usage
     }
 
@@ -139,7 +145,7 @@ func ParseChapter(text string) (string, []string) {
         return strings.TrimSpace(parsed.Chapter), parsed.Facts
     }
 
-    return strings.TrimSpace(strings.Trim(strings.TrimSpace(text), "`")), nil
+    return plainAnswer(text, "chapter"), nil
 }
 
 func ParseStory(text string) string {
@@ -151,5 +157,14 @@ func ParseStory(text string) string {
         return strings.TrimSpace(parsed.Story)
     }
 
-    return strings.TrimSpace(strings.Trim(strings.TrimSpace(text), "`"))
+    return plainAnswer(text, "story")
+}
+
+func plainAnswer(text, key string) string {
+    text = strings.TrimSpace(strings.Trim(strings.TrimSpace(text), "`"))
+    if strings.HasPrefix(text, "{") || strings.HasPrefix(text, "json") || strings.Contains(text, `"`+key+`"`) {
+        return ""
+    }
+
+    return text
 }

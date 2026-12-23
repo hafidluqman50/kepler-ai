@@ -31,3 +31,20 @@ func TestParseStory_ReadsJSONOrText(t *testing.T) {
         t.Fatalf("expected plain text, got %q", story)
     }
 }
+
+func TestParseMemory_RejectsBrokenJSON(t *testing.T) {
+    for _, text := range []string{
+        "```json\n{\n  \"chapter\": \"Luqman turun tangan menyelamatkan Nira dari perund",
+        `{"chapter": "Raka met Mira.", "facts": ["Mira has`,
+        `Here it is: {"chapter": "Raka met`,
+        "```json\n{",
+    } {
+        if chapter, facts := agent.ParseChapter(text); chapter != "" || facts != nil {
+            t.Fatalf("expected broken JSON rejected, got %q %v", chapter, facts)
+        }
+    }
+
+    if story := agent.ParseStory(`{"story": "So far, pea`); story != "" {
+        t.Fatalf("expected a broken story rejected, got %q", story)
+    }
+}

@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **Version** | 1.6 |
+| **Version** | 1.7 |
 | **Status** | Done |
 | **Date Created** | 2026-12-21 |
-| **Last Updated** | 2026-12-21 |
+| **Last Updated** | 2026-12-23 |
 
 | Version | Date | Change |
 |---|---|---|
@@ -16,6 +16,7 @@
 | 1.4 | 2026-12-21 | Code Shape: `MemoryDue` becomes `AfterReply`, which loads the messages once and returns `memory_due` and the chat totals; the `done` event carries both, so the usage bar updates without another request. `auto_memory` is saved through `PATCH /chats/:id/settings` like `web_tools`, not through the memory body. Context length control: preset stops (8k–1M) instead of a 4k-step slider |
 | 1.5 | 2026-12-21 | Implemented. Code Shape: `Compact` takes at most 20 messages per call and the web app repeats it while `memory_due` stays true (up to 6 calls), so chats older than this feature catch up; `UpdateSettings` no longer writes `compacted_until`, `memory_usage` or `memory_summary` (a settings save cannot rewind a compaction); `UpdateMessage` also writes `tools` and `usage`. Verification Plan: results recorded |
 | 1.6 | 2026-12-21 | Status: Done. Results: migration 010 applied on Neon main after owner approval (4 existing chats, all with Auto summary on), then deployed |
+| 1.7 | 2026-12-23 | Bug fix. Definition of Done "Model": output limit 900 → 8,192 tokens because thinking models spend it on reasoning first (production: `gemini-3.8-flash` left 109 characters of broken JSON as a chapter); an answer cut off by the limit, or JSON that cannot be read, is an error and saves nothing. Results (1.7) added |
 
 ## Problem Statement
 
@@ -65,7 +66,9 @@
 - **Per chat toggle.** `Auto summary` (default on). Off: no `memory_due`, no
   automatic calls; Summarize now still works.
 - **Model.** Compaction uses the chat's active proxy profile and model, not
-  streamed, reasoning off, temperature 0.3, at most 900 output tokens. The
+  streamed, no reasoning effort sent, temperature 0.3, at most 8,192 output
+  tokens (thinking models reason anyway and count it here). An answer that
+  stops at that limit, or broken JSON, is a failure and is never saved. The
   summary is written in the language of the chat. A failure returns an English
   API error, is logged with chat id, changes nothing, and never affects
   replies. Two compactions of one chat never run at once (row lock).
@@ -380,3 +383,11 @@ flowchart TD
   reply; choosing 1M showed the warning and saved `context_size = 1000000`.
   Earlier tours (menu, lore, settings-in-chat) still pass.
 - Migration 010 applied locally, on the Neon test branch, and on Neon main after owner approval.
+
+### Results (1.7)
+
+- Unit: broken `{"chapter": …` and `{"story": …` text gives an empty result;
+  valid JSON, fenced JSON and plain text are read as before.
+- Live (local Postgres, fake provider): `finish_reason: length` and broken JSON
+  both return 502 and leave `compacted_until`, chapters and facts unchanged;
+  the request carries `max_tokens: 8192`.
