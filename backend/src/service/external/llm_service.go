@@ -5,14 +5,15 @@ package external
 
 import (
     "context"
+    "crypto/rand"
     "encoding/json"
     "errors"
     "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/config"
     "io"
     "net/http"
     "strings"
     "time"
-    "github.com/hafidluqman50/keplerai-backend/src/config"
 
     "github.com/cloudwego/eino-ext/components/model/openai"
     einomodel "github.com/cloudwego/eino/components/model"
@@ -29,6 +30,7 @@ type LLMConnection struct {
     BaseURL string
     APIKey string
     Model string
+    SessionID string
 }
 
 type ReplyModel struct {
@@ -47,15 +49,41 @@ type ReplyParams struct {
 }
 
 func (service *LLMService) ReplyModel(ctx context.Context, connection LLMConnection) (ReplyModel, error) {
+    httpClient := config.NewSafeHTTPClient(service.AllowPrivate, llmTimeout)
+    httpClient.Transport = WithSessionID(httpClient.Transport, connection.SessionID)
     chatModel, err := openai.NewChatModel(ctx, &openai.ChatModelConfig{
         APIKey: connection.APIKey, BaseURL: connection.BaseURL, Model: connection.Model,
-        HTTPClient: config.NewSafeHTTPClient(service.AllowPrivate, llmTimeout),
+        HTTPClient: httpClient,
     })
     if err != nil {
         return ReplyModel{}, fmt.Errorf("llm: build model: %w", err)
     }
 
     return ReplyModel{Model: chatModel, OpenRouter: strings.Contains(strings.ToLower(connection.BaseURL), "openrouter.ai")}, nil
+}
+
+type sessionTransport struct {
+    next http.RoundTripper
+    sessionID string
+}
+
+func WithSessionID(next http.RoundTripper, sessionID string) http.RoundTripper {
+    if sessionID == "" {
+        sessionID = rand.Text()
+    }
+
+    return &sessionTransport{next: next, sessionID: sessionID}
+}
+
+func (transport *sessionTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+    host := strings.ToLower(request.URL.Hostname())
+    if host != "commandcode.ai" && !strings.HasSuffix(host, ".commandcode.ai") {
+        return transport.next.RoundTrip(request)
+    }
+
+    request = request.Clone(request.Context())
+    request.Header.Set("CommandCode-Session-Id", transport.sessionID)
+    return transport.next.RoundTrip(request)
 }
 
 func (service *LLMService) ListModels(ctx context.Context, connection LLMConnection) ([]string, error) {

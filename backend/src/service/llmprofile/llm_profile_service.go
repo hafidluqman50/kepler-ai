@@ -177,7 +177,7 @@ func (service *LLMProfileService) saveProfile(ctx context.Context, profile *mode
     })
 }
 
-func (service *LLMProfileService) Active(ctx context.Context, userID int64) (external.ReplyModel, error) {
+func (service *LLMProfileService) Active(ctx context.Context, userID int64, sessionID string) (external.ReplyModel, error) {
     profile, ok, err := service.Profiles.FindActive(ctx, userID)
     if err != nil {
         return external.ReplyModel{}, err
@@ -192,7 +192,7 @@ func (service *LLMProfileService) Active(ctx context.Context, userID int64) (ext
         return external.ReplyModel{}, err
     }
 
-    return service.LLM.ReplyModel(ctx, external.LLMConnection{BaseURL: profile.BaseURL, APIKey: key, Model: profile.Model})
+    return service.LLM.ReplyModel(ctx, external.LLMConnection{BaseURL: profile.BaseURL, APIKey: key, Model: profile.Model, SessionID: sessionID})
 }
 
 func openKey(box *secret.Box, sealed []byte, plain string) (string, error) {

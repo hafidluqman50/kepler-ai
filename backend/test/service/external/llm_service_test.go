@@ -68,3 +68,45 @@ func TestLLMService_RefusesPrivateAddresses(t *testing.T) {
         t.Fatalf("expected loopback allowed in development, got %v", err)
     }
 }
+
+type recordingTransport struct{ headers []http.Header }
+
+func (transport *recordingTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+    transport.headers = append(transport.headers, request.Header)
+    return httptest.NewRecorder().Result(), nil
+}
+
+func TestWithSessionID_OnlyCommandCodeSeesTheSession(t *testing.T) {
+    for address, want := range map[string]string{
+        "https://api.commandcode.ai/provider/v1/chat/completions": "chat-1",
+        "https://API.CommandCode.ai:443/provider/v1/chat/completions": "chat-1",
+        "https://commandcode.ai/v1": "chat-1",
+        "https://openrouter.ai/api/v1/chat/completions": "",
+        "https://notcommandcode.ai/v1": "",
+        "https://commandcode.ai.example.com/v1": "",
+    } {
+        next := &recordingTransport{}
+        request := httptest.NewRequest(http.MethodPost, address, nil)
+        _, _ = external.WithSessionID(next, "chat-1").RoundTrip(request)
+        if got := next.headers[0].Get("CommandCode-Session-Id"); got != want {
+            t.Errorf("%s: expected %q, got %q", address, want, got)
+        }
+
+        if request.Header.Get("CommandCode-Session-Id") != "" {
+            t.Errorf("%s: expected the caller's request untouched", address)
+        }
+    }
+}
+
+func TestWithSessionID_WithoutAChatUsesOneRandomValue(t *testing.T) {
+    next := &recordingTransport{}
+    transport := external.WithSessionID(next, "")
+    for range 2 {
+        _, _ = transport.RoundTrip(httptest.NewRequest(http.MethodPost, "https://api.commandcode.ai/provider/v1/chat/completions", nil))
+    }
+
+    first := next.headers[0].Get("CommandCode-Session-Id")
+    if first == "" || len(first) > 256 || first != next.headers[1].Get("CommandCode-Session-Id") {
+        t.Fatalf("expected one stable value, got %q", first)
+    }
+}

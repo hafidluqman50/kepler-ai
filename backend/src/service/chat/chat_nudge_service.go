@@ -109,7 +109,7 @@ func (service *ChatNudgeService) nudge(ctx context.Context, candidate repository
 func (service *ChatNudgeService) writeNudge(ctx context.Context, chat model.Chat, silenceHours int) (model.ChatMessage, error) {
     ctx, cancel := context.WithTimeout(ctx, nudgeTimeout)
     defer cancel()
-    replyModel, err := service.LLM.Active(ctx, chat.UserID)
+    replyModel, err := service.LLM.Active(ctx, chat.UserID, chat.ID)
     if err != nil {
         return model.ChatMessage{}, err
     }

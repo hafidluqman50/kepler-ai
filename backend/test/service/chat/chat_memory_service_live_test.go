@@ -6,6 +6,7 @@ import (
     "fmt"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/repository"
+    "github.com/hafidluqman50/keplerai-backend/src/service/agent"
     "github.com/hafidluqman50/keplerai-backend/src/service/chat"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "net/http"
@@ -67,9 +68,13 @@ func (provider *summaryProvider) ServeHTTP(responseWriter http.ResponseWriter, r
     fmt.Fprintf(responseWriter, `{"id":"x","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":500,"completion_tokens":60,"total_tokens":560}}`, raw)
 }
 
-type fixedLLM struct{ replyModel external.ReplyModel }
+type fixedLLM struct {
+    replyModel external.ReplyModel
+    sessions *[]string
+}
 
-func (source fixedLLM) Active(context.Context, int64) (external.ReplyModel, error) {
+func (source fixedLLM) Active(_ context.Context, _ int64, sessionID string) (external.ReplyModel, error) {
+    *source.sessions = append(*source.sessions, sessionID)
     return source.replyModel, nil
 }
 
@@ -83,6 +88,7 @@ type compactionFixture struct {
     services *chat.Services
     repositories *repository.Registry
     chatModel einomodel.ToolCallingChatModel
+    sessions *[]string
     database *gorm.DB
     provider *summaryProvider
     user model.User
@@ -148,10 +154,10 @@ func newCompactionFixture(t *testing.T, messageCount int) compactionFixture {
 }
 
 func (fixture compactionFixture) with(chatModel einomodel.ToolCallingChatModel, media chat.MediaSource) compactionFixture {
-    fixture.chatModel = chatModel
+    fixture.chatModel, fixture.sessions = chatModel, &[]string{}
     fixture.services = chat.NewServices(chat.Dependencies{
         Repos: fixture.repositories, Transactions: &repository.Transactions{DB: fixture.database},
-        LLM: fixedLLM{external.ReplyModel{Model: chatModel}}, Web: noWeb{}, Media: media,
+        LLM: fixedLLM{external.ReplyModel{Model: chatModel}, fixture.sessions}, Web: noWeb{}, Media: media,
     })
     return fixture
 }
@@ -324,5 +330,28 @@ func TestSaveMemory_KeepsChapterRangesAndReplacesFacts(t *testing.T) {
 
     if facts := fixture.entries(t, model.MemoryFact); len(facts) != 1 || facts[0].Content != "User fact" || state.Story != "New story." {
         t.Fatalf("expected facts replaced and the story saved, got %+v %q", facts, state.Story)
+    }
+}
+
+func TestProviderCalls_UseTheChatAsTheirSession(t *testing.T) {
+    fixture, _ := newNudgeFixture(t, 60, 6, 7)
+    ctx := context.Background()
+    if report := sendNudges(t, fixture); report.Written != 1 {
+        t.Fatalf("expected a silence message, got %+v", report)
+    }
+
+    if _, err := fixture.services.Replies.Regenerate(ctx, fixture.user.ID, fixture.chat.ID, agent.ReplyEvents{}); err != nil {
+        t.Fatalf("expected another version, got %v", err)
+    }
+
+    _, _ = fixture.services.Memory.Compact(ctx, fixture.user.ID, fixture.chat.ID, true)
+    if len(*fixture.sessions) != 3 {
+        t.Fatalf("expected three provider calls, got %v", *fixture.sessions)
+    }
+
+    for _, sessionID := range *fixture.sessions {
+        if sessionID != fixture.chat.ID {
+            t.Fatalf("expected the chat id as the session, got %v", *fixture.sessions)
+        }
     }
 }

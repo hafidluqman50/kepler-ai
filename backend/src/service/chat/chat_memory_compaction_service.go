@@ -43,7 +43,7 @@ func (service *ChatMemoryService) Compact(ctx context.Context, userID int64, cha
     }
 
     block := uncovered[:min(candidates, CompactBlock)]
-    replyModel, err := service.LLM.Active(ctx, chat.UserID)
+    replyModel, err := service.LLM.Active(ctx, chat.UserID, chat.ID)
     if err != nil {
         return MemoryState{}, err
     }

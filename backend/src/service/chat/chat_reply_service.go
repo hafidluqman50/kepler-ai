@@ -16,7 +16,7 @@ import (
 )
 
 type LLMSource interface {
-    Active(ctx context.Context, userID int64) (external.ReplyModel, error)
+    Active(ctx context.Context, userID int64, sessionID string) (external.ReplyModel, error)
 }
 
 type WebSource interface {
@@ -95,7 +95,7 @@ func (service *ChatReplyService) Preview(ctx context.Context, userID int64, chat
 }
 
 func (service *ChatReplyService) generate(ctx context.Context, chat model.Chat, events agent.ReplyEvents, mode TurnMode) (model.ChatMessage, error) {
-    replyModel, err := service.LLM.Active(ctx, chat.UserID)
+    replyModel, err := service.LLM.Active(ctx, chat.UserID, chat.ID)
     if err != nil {
         return model.ChatMessage{}, err
     }
