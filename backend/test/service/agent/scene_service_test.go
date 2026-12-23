@@ -1,0 +1,37 @@
+package agent_test
+
+import (
+    "fmt"
+    "github.com/hafidluqman50/keplerai-backend/src/service/agent"
+    "strings"
+    "testing"
+    "unicode/utf8"
+)
+
+func TestParseScene_ReadsEveryPersonButTheUser(t *testing.T) {
+    text := "```json\n" + `{"place":" Lumeire,  west arcade ","time":"night","mood":"","people":[{"name":"Nira","state":"sitting","feeling":"afraid"},{"name":"Talia"},{"name":"luqman","state":"standing"},{"name":""}]}` + "\n```"
+    scene := agent.ParseScene(text, "Luqman")
+    if scene == nil || scene.Place != "Lumeire, west arcade" || scene.Mood != "" || len(scene.People) != 2 || scene.People[0].Feeling != "afraid" || scene.People[1].Name != "Talia" {
+        t.Fatalf("expected two people without the user, got %+v", scene)
+    }
+}
+
+func TestParseScene_LimitsPeopleAndText(t *testing.T) {
+    people := make([]string, 9)
+    for index := range people {
+        people[index] = fmt.Sprintf(`{"name":"Person %d","state":%q}`, index, strings.Repeat("é", 500))
+    }
+
+    scene := agent.ParseScene(`{"people":[`+strings.Join(people, ",")+`]}`, "Luqman")
+    if scene == nil || len(scene.People) != 6 || utf8.RuneCountInString(scene.People[0].State) > 120 {
+        t.Fatalf("expected six people with short text, got %+v", scene)
+    }
+}
+
+func TestParseScene_RejectsUnreadableAnswers(t *testing.T) {
+    for _, text := range []string{"", "They are at the gate.", `{"place":"Lum`, `{"people":"nobody"}`, `{}`, `{"place":"","people":[]}`} {
+        if scene := agent.ParseScene(text, "Luqman"); scene != nil {
+            t.Fatalf("expected %q rejected, got %+v", text, scene)
+        }
+    }
+}

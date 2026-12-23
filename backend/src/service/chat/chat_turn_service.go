@@ -133,6 +133,7 @@ func turnMessage(chatID string, last model.ChatMessage, mode TurnMode, result ag
 
         swipe.Truncated = result.Truncated
         swipe.Usage = swipe.Usage.Add(result.Usage)
+        swipe.Scene = nil
         last.SetCurrent(swipe)
         return last
     }

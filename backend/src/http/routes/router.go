@@ -100,6 +100,7 @@ func SetupRouter(db *gorm.DB, jwtConfig auth.Config) *gin.Engine {
     user.POST("/chats/:id/regenerate", chathandler.Regenerate)
     user.POST("/chats/:id/continue", chathandler.Continue)
     user.POST("/chats/:id/stop", chathandler.Stop)
+    user.POST("/chats/:id/scene", chathandler.RefreshScene)
     user.POST("/chats/:id/fork", chathandler.Fork)
     user.PATCH("/chats/:id/messages/:mid", chathandler.EditMessage)
     user.DELETE("/chats/:id/messages/:mid", chathandler.DeleteMessage)

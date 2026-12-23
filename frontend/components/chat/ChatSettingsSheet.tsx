@@ -169,6 +169,7 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
             reasoning,
             auto_memory,
             nudge_after_hours,
+            scene_status,
         } = local;
         await onPatch({
             temperature,
@@ -182,6 +183,7 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
             reasoning,
             auto_memory,
             nudge_after_hours,
+            scene_status,
         });
         await onSaveMemory({
             story,
@@ -371,6 +373,19 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
                                 If you go quiet this long, the character writes once from where the scene stopped, then waits for you. It usually arrives within
                                 half an hour after that, day or night. It uses your proxy.
                             </span>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <div className="flex flex-1 flex-col gap-0.5">
+                                <Label htmlFor="scene-status">Scene status</Label>
+                                <span className="text-xs text-ink-muted">
+                                    Shows where the story is, and what everyone present is doing and feeling. One small extra request after every reply.
+                                </span>
+                            </div>
+                            <Switch
+                                id="scene-status"
+                                checked={local.scene_status}
+                                onCheckedChange={(checked) => setLocal({ ...local, scene_status: checked })}
+                            />
                         </div>
                         <div className="flex flex-col gap-2">
                             <Label htmlFor="an">Author’s note</Label>

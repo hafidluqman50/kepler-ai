@@ -76,11 +76,16 @@ func chapterRequestText(input ChapterRequest) string {
         request.WriteString("(none)\n")
     }
 
-    request.WriteString("\nMessages to summarize:\n")
-    for _, message := range input.Messages {
-        speaker := input.CharName
+    request.WriteString("\nMessages to summarize:\n" + spokenLines(input.Messages, input.CharName, input.UserName))
+    return request.String()
+}
+
+func spokenLines(messages []model.ChatMessage, charName, userName string) string {
+    var lines strings.Builder
+    for _, message := range messages {
+        speaker := charName
         if message.Role == model.RoleUser {
-            speaker = input.UserName
+            speaker = userName
         }
 
         content := strings.TrimSpace(message.Content)
@@ -88,10 +93,10 @@ func chapterRequestText(input ChapterRequest) string {
             content = strings.TrimSpace(content + " " + ImagePlaceholder)
         }
 
-        request.WriteString(speaker + ": " + content + "\n\n")
+        lines.WriteString(speaker + ": " + content + "\n\n")
     }
 
-    return request.String()
+    return lines.String()
 }
 
 func orNone(text string) string {

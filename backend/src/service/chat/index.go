@@ -22,6 +22,7 @@ type Services struct {
     Nudges *ChatNudgeService
     Turns *ChatTurnService
     Forks *ChatForkService
+    Scenes *ChatSceneService
 }
 
 func NewServices(dependencies Dependencies) *Services {
@@ -41,5 +42,6 @@ func NewServices(dependencies Dependencies) *Services {
         Nudges: &ChatNudgeService{Chats: repos.Chat, Storage: storage, Prompt: prompt, LLM: dependencies.LLM, Transactions: transactions},
         Turns: turns,
         Forks: &ChatForkService{Storage: storage, Transactions: transactions},
+        Scenes: &ChatSceneService{Chats: repos.Chat, Storage: storage, Memory: memory, LLM: dependencies.LLM, Transactions: transactions},
     }
 }

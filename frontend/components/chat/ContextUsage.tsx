@@ -83,7 +83,7 @@ const ContextUsage = ({ usage, estimate, contextSize, totals, className }: Conte
                         {totals ? (
                             <>
                                 {totals.estimated && '≈'}input {compact.format(totals.input)} · output {compact.format(totals.output)}
-                                {totals.summary_calls > 0 && ` · ${totals.summary_calls} summary ${totals.summary_calls === 1 ? 'call' : 'calls'}`}
+                                {totals.summary_calls > 0 && ` · ${totals.summary_calls} background ${totals.summary_calls === 1 ? 'call' : 'calls'}`}
                             </>
                         ) : (
                             '—'

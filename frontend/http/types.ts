@@ -124,6 +124,7 @@ export type Chat = {
     reasoning: ReasoningLevel;
     web_tools: boolean;
     auto_memory: boolean;
+    scene_status: boolean;
     nudge_after_hours: number;
     updated_at: string;
 };
@@ -152,7 +153,9 @@ export type TokenUsage = {
     estimated?: boolean;
 };
 
-export type Swipe = { content: string; reasoning: string; truncated: boolean; tools?: ToolActivity[]; usage?: TokenUsage };
+export type Swipe = { content: string; reasoning: string; truncated: boolean; tools?: ToolActivity[]; usage?: TokenUsage; scene?: Scene | null };
+
+export type Scene = { place: string; time: string; mood: string; people: { name: string; state: string; feeling: string }[] };
 
 export type WebSearchStatus = { has_key: boolean; key_hint: string };
 
@@ -167,6 +170,7 @@ export type ChatMessage = {
     images?: string[];
     tools?: ToolActivity[];
     usage?: TokenUsage;
+    scene?: Scene | null;
     silence_hours?: number;
     created_at: string;
 };

@@ -259,7 +259,7 @@ func (repository *ChatRepository) FindMessage(ctx context.Context, chatID string
 }
 
 func (repository *ChatRepository) UpdateMessage(ctx context.Context, message *model.ChatMessage) error {
-    return repository.DB.WithContext(ctx).Model(message).Select("content", "reasoning", "truncated", "swipes", "swipe_index", "tools", "usage").Updates(message).Error
+    return repository.DB.WithContext(ctx).Model(message).Select("content", "reasoning", "truncated", "swipes", "swipe_index", "tools", "usage", "scene").Updates(message).Error
 }
 
 func (repository *ChatRepository) Memories(ctx context.Context, chatID string) ([]model.MemoryEntry, error) {

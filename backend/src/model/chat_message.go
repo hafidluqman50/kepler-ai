@@ -23,6 +23,7 @@ type ChatMessage struct {
     Images Images `gorm:"column:images;type:jsonb" json:"images"`
     Tools ToolActivities `gorm:"column:tools;type:jsonb" json:"tools"`
     Usage TokenUsage `gorm:"column:usage;type:jsonb" json:"usage"`
+    Scene *Scene `gorm:"column:scene;type:jsonb" json:"scene"`
     SilenceHours int `gorm:"column:silence_hours" json:"silence_hours"`
     CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 }
@@ -46,14 +47,14 @@ func (message *ChatMessage) BeforeSave(*gorm.DB) error {
 }
 
 func (message ChatMessage) Current() Swipe {
-    return Swipe{Content: message.Content, Reasoning: message.Reasoning, Truncated: message.Truncated, Tools: message.Tools, Usage: message.Usage}
+    return Swipe{Content: message.Content, Reasoning: message.Reasoning, Truncated: message.Truncated, Tools: message.Tools, Usage: message.Usage, Scene: message.Scene}
 }
 
 func (message *ChatMessage) Select(index int) {
     message.SwipeIndex = index
     swipe := message.Swipes[index]
     message.Content, message.Reasoning, message.Truncated, message.Tools = swipe.Content, swipe.Reasoning, swipe.Truncated, swipe.Tools
-    message.Usage = swipe.Usage
+    message.Usage, message.Scene = swipe.Usage, swipe.Scene
 }
 
 func (message *ChatMessage) AddSwipe(swipe Swipe) {
@@ -77,7 +78,7 @@ func (message *ChatMessage) AddSwipe(swipe Swipe) {
 
 func (message *ChatMessage) SetCurrent(swipe Swipe) {
     message.Content, message.Reasoning, message.Truncated, message.Tools = swipe.Content, swipe.Reasoning, swipe.Truncated, swipe.Tools
-    message.Usage = swipe.Usage
+    message.Usage, message.Scene = swipe.Usage, swipe.Scene
     if len(message.Swipes) > 0 {
         message.Swipes[message.SwipeIndex] = swipe
     }

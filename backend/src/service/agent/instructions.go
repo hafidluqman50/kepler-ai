@@ -59,3 +59,12 @@ const MergePrompt = `You merge summaries of a roleplay chat into one "story so f
 Write in the same language as the summaries.
 Return only JSON: {"story": "..."}
 Keep every important event, relationship, promise and unresolved thread, in order, in at most 12 sentences. Keep what the existing story so far says, including details a person added to it. Add nothing that is not in the input.`
+
+const ScenePrompt = `You keep the scene status of a roleplay chat: where the story is now and who is present.
+Read the previous status and the newest messages, and describe the moment at the end of the last message.
+Write in the same language as the messages.
+Return only JSON: {"place": "...", "time": "...", "mood": "...", "people": [{"name": "...", "state": "...", "feeling": "..."}]}
+place: where the scene is, at most 6 words. time: time of day and weather if known, at most 5 words. mood: the atmosphere, 1 to 3 words.
+people: every person present in the scene, at most 6, most important first, by the name the story uses. One character card can play several people: list each of them. Leave out people who are only mentioned or have left, and leave out the user's own character.
+state: what the person is doing or their condition, at most 8 words. feeling: at most 4 words.
+Keep what the previous status says unless the newest messages change it. Use an empty string for anything the messages do not tell. Add nothing that is not in the input.`

@@ -2,14 +2,16 @@
 
 | | |
 |---|---|
-| **Version** | 1.0 |
-| **Status** | Draft |
+| **Version** | 1.2 |
+| **Status** | Done |
 | **Date Created** | 2026-12-23 |
 | **Last Updated** | 2026-12-23 |
 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-23 | Initial draft, from the owner's request; one character card can hold several people |
+| 1.1 | 2026-12-23 | Approved. Impacted Files: `chat_messages.scene` is nullable (NULL = no status). Code Shape: `Scene` is a pointer; editing a reply keeps its status, only Continue clears it; the status is also written when a chat whose newest reply has none is opened, which covers "Text me first" and turning the switch on |
+| 1.2 | 2026-12-23 | Status: Done. Verification Plan: results recorded |
 
 ## Problem Statement
 
@@ -62,7 +64,7 @@ owner has seen how accurate the status is.
 ## Impacted Files
 
 - [NEW] `backend/migrations/012_scene_status.sql`: `chats.scene_status boolean
-  NOT NULL DEFAULT false`; `chat_messages.scene jsonb NOT NULL DEFAULT '{}'`.
+  NOT NULL DEFAULT false`; `chat_messages.scene jsonb` (NULL: no status).
   Reuse check: `memory_entries` is per chat and fed to the model; a status
   belongs to a reply version and must follow swipes, deletes and forks, which
   the message row already does.
@@ -101,8 +103,8 @@ Before/After:
 // Before
 type Swipe struct { Content, Reasoning string; Truncated bool; Tools ToolActivities; Usage TokenUsage }
 // After
-type Swipe struct { Content, Reasoning string; Truncated bool; Tools ToolActivities; Usage TokenUsage; Scene Scene }
-// Current, Select and SetCurrent copy Scene. Continue and Edit clear it, so it is written again.
+type Swipe struct { Content, Reasoning string; Truncated bool; Tools ToolActivities; Usage TokenUsage; Scene *Scene }
+// Current, Select and SetCurrent copy Scene. Continue clears it, so it is written again; Edit keeps it.
 ```
 
 Call flow: `done` → `ChatRoom` → `POST /chats/:id/scene` → `Refresh`: on? last
@@ -110,7 +112,8 @@ message a reply without a scene? → `WriteScene` → lock the chat, store only 
 that reply's text and version are unchanged → the message.
 
 Usage is added to `chats.memory_usage`, so the chat's totals stay complete.
-A failed refresh is not repeated until the next reply.
+A failed refresh is repeated only by the next reply or the next time the chat
+is opened.
 
 Deleted: nothing.
 
@@ -168,3 +171,12 @@ reply saved ─► scene status on? ─no─► end
 - Accuracy and real token cost with `gemini-3.8-flash`: `UNVERIFIED`; checked in
   one of the owner's chats after the deploy.
 - Migration 012 runs on the Neon test branch, then on main after approval.
+
+### Results (1.2)
+
+- Unit and live tests listed above pass, with the whole Go suite.
+- Playwright 390 / 1440, no page errors: no line and no request when off; one
+  request per reply and none after a reload; the old line stays while a new one
+  is written and after a failure; the drawer lists four people from one card.
+- Migration 012 ran on the Neon test branch and on main.
+- Still `UNVERIFIED`: accuracy and token cost with a real model.

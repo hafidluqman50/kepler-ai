@@ -21,6 +21,7 @@ import { api, ApiError } from '@/http/client';
 import type { Character, Chat, ChatMessage, ChatTotals, MemoryState, Persona, StoppedTurn, ToolActivity as ToolActivityData } from '@/http/types';
 import { ContextUsage } from '@/components/chat/ContextUsage';
 import { Composer } from '@/components/chat/Composer';
+import { SceneStatus } from '@/components/chat/SceneStatus';
 import { MessageEditor } from '@/components/chat/MessageEditor';
 import { DeleteChatSheet } from '@/components/chat/DeleteChatSheet';
 import { DeleteMessageSheet } from '@/components/chat/DeleteMessageSheet';
@@ -105,6 +106,21 @@ const ChatRoom = () => {
     useEffect(() => {
         list.current?.scrollTo({ top: list.current.scrollHeight });
     }, [messages, streaming, liveTools]);
+
+    const newestMessage = messages.at(-1);
+    const needsScene = !!chat?.scene_status && streaming === null && newestMessage?.role === 'assistant' && newestMessage.id > 0 && !newestMessage.scene;
+    useEffect(() => {
+        if (!needsScene) return;
+        api.refreshScene(chatId)
+            .then((described) =>
+                setMessages((current) => {
+                    const last = current.at(-1);
+                    const unchanged = last?.id === described.id && last.content === described.content && last.swipe_index === described.swipe_index;
+                    return unchanged ? [...current.slice(0, -1), described] : current;
+                }),
+            )
+            .catch((failure) => console.warn('scene status failed', failure));
+    }, [needsScene, chatId, newestMessage?.id, newestMessage?.swipe_index]);
 
     const persona = personas.find((candidate) => candidate.id === chat?.persona_id);
 
@@ -315,6 +331,7 @@ const ChatRoom = () => {
     const show = (text: string) => fillNames(text, name, persona?.name ?? 'you');
     const busy = streaming !== null;
     const memoryCount = memory?.entries.length ?? 0;
+    const scene = chat?.scene_status ? messages.findLast((message) => message.scene)?.scene : null;
     const lastUserIndex = messages.findLastIndex((message) => message.role === 'user');
 
     return (
@@ -347,6 +364,7 @@ const ChatRoom = () => {
                 />
             </header>
             {chat && <ContextUsage usage={lastUsage} estimate={estimate} contextSize={chat.context_size} totals={totals} />}
+            {scene && <SceneStatus scene={scene} />}
 
             <div ref={list} aria-live="polite" className="no-scrollbar flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
                 {messages.map((message, index) => {

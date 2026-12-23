@@ -14,6 +14,34 @@ type Swipe struct {
     Truncated bool `json:"truncated"`
     Tools ToolActivities `json:"tools,omitempty"`
     Usage TokenUsage `json:"usage"`
+    Scene *Scene `json:"scene,omitempty"`
+}
+
+type ScenePerson struct {
+    Name string `json:"name"`
+    State string `json:"state"`
+    Feeling string `json:"feeling"`
+}
+
+type Scene struct {
+    Place string `json:"place"`
+    Time string `json:"time"`
+    Mood string `json:"mood"`
+    People []ScenePerson `json:"people"`
+}
+
+func (scene Scene) Value() (driver.Value, error) {
+    raw, err := json.Marshal(scene)
+    return string(raw), err
+}
+
+func (scene *Scene) Scan(source any) error {
+    raw, err := jsonColumn(source, "scene")
+    if err != nil || raw == nil {
+        return err
+    }
+
+    return json.Unmarshal(raw, scene)
 }
 
 type Swipes []Swipe
