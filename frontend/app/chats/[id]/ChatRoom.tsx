@@ -109,6 +109,8 @@ const ChatRoom = () => {
 
     const newestMessage = messages.at(-1);
     const needsScene = !!chat?.scene_status && streaming === null && newestMessage?.role === 'assistant' && newestMessage.id > 0 && !newestMessage.scene;
+    const sceneKey = `${newestMessage?.id}:${newestMessage?.swipe_index ?? 0}`;
+    const [failedScene, setFailedScene] = useState<string | null>(null);
     useEffect(() => {
         if (!needsScene) return;
         api.refreshScene(chatId)
@@ -119,8 +121,11 @@ const ChatRoom = () => {
                     return unchanged ? [...current.slice(0, -1), described] : current;
                 }),
             )
-            .catch((failure) => console.warn('scene status failed', failure));
-    }, [needsScene, chatId, newestMessage?.id, newestMessage?.swipe_index]);
+            .catch((failure) => {
+                console.warn('scene status failed', failure);
+                setFailedScene(sceneKey);
+            });
+    }, [needsScene, chatId, sceneKey]);
 
     const persona = personas.find((candidate) => candidate.id === chat?.persona_id);
 
@@ -150,6 +155,7 @@ const ChatRoom = () => {
     async function run(kind: 'send' | 'regenerate' | 'continue', content = '', images: string[] = []) {
         setError(null);
         setNeedsLLM(false);
+        setFailedScene(null);
         setStreaming('');
         setThinking('');
         setLiveTools([]);
@@ -332,6 +338,7 @@ const ChatRoom = () => {
     const busy = streaming !== null;
     const memoryCount = memory?.entries.length ?? 0;
     const scene = chat?.scene_status ? messages.findLast((message) => message.scene)?.scene : null;
+    const updatingScene = busy || (needsScene && failedScene !== sceneKey);
     const lastUserIndex = messages.findLastIndex((message) => message.role === 'user');
 
     return (
@@ -364,7 +371,7 @@ const ChatRoom = () => {
                 />
             </header>
             {chat && <ContextUsage usage={lastUsage} estimate={estimate} contextSize={chat.context_size} totals={totals} />}
-            {scene && <SceneStatus scene={scene} />}
+            {chat?.scene_status && (scene || updatingScene) && <SceneStatus scene={scene ?? null} updating={updatingScene} />}
 
             <div ref={list} aria-live="polite" className="no-scrollbar flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
                 {messages.map((message, index) => {

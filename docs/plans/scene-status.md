@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.2 |
+| **Version** | 1.3 |
 | **Status** | Done |
 | **Date Created** | 2026-12-23 |
 | **Last Updated** | 2026-12-23 |
@@ -12,6 +12,7 @@
 | 1.0 | 2026-12-23 | Initial draft, from the owner's request; one character card can hold several people |
 | 1.1 | 2026-12-23 | Approved. Impacted Files: `chat_messages.scene` is nullable (NULL = no status). Code Shape: `Scene` is a pointer; editing a reply keeps its status, only Continue clears it; the status is also written when a chat whose newest reply has none is opened, which covers "Text me first" and turning the switch on |
 | 1.2 | 2026-12-23 | Status: Done. Verification Plan: results recorded |
+| 1.3 | 2026-12-23 | Owner report. Definition of Done: the line shows that it is being updated; "How it is made": every message since the last status is sent (at most 6), so a move is not missed when the user answers before a status is finished. Accuracy confirmed on a four-person card by the owner's screenshot |
 
 ## Problem Statement
 
@@ -29,6 +30,8 @@ belongs to "the character" would be wrong.
   most 6. Someone who left disappears. The user's persona is not listed.
 - The status belongs to one version of one reply: another version, deleting
   messages and a fork show the status that fits, with no extra call.
+- While a reply or its status is being written the line is dimmed and says
+  "updating…"; before the first status it says "Reading the scene…".
 - A failure is silent in the chat: the previous status stays. It never delays
   or changes a reply.
 - Written in the language of the chat. Unknown fields stay empty; nothing is
@@ -46,8 +49,8 @@ belongs to "the character" would be wrong.
 | Each person: name, doing or condition, feeling | Nira Grey · sitting, holding her arm · afraid but relieved |
 
 **How it is made.** A separate small request after the reply, as summaries are.
-It gets the previous status and only the newest user message and reply, not the
-whole chat: about 1,500 input tokens (estimate) against the 20,000 to 30,000 of
+It gets the previous status and the messages since it (usually the newest user
+message and reply, at most 6), not the whole chat: about 1,500 input tokens (estimate) against the 20,000 to 30,000 of
 a reply, plus about 200 output tokens and whatever the model thinks.
 
 **Considered and rejected**
@@ -180,3 +183,15 @@ reply saved ─► scene status on? ─no─► end
   is written and after a failure; the drawer lists four people from one card.
 - Migration 012 ran on the Neon test branch and on main.
 - Still `UNVERIFIED`: accuracy and token cost with a real model.
+
+### Quick moves (1.3)
+
+A status that finishes after the user has already sent the next message is
+dropped, because it no longer describes the newest reply. Before 1.3 the next
+request then saw only the newest exchange: library → car park (status dropped)
+→ "she gets in" kept "library". Now it reads all messages since the last stored
+status. Several places inside one reply give the place at its end.
+
+Checked (1.3): a live test for the skipped move; Playwright at 390 and 1440 px
+for "Reading the scene…", "updating…" during and after a reply, a second
+message sent before the status was finished, and the old line after a failure.

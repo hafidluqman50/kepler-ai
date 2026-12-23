@@ -29,7 +29,7 @@ func (fixture compactionFixture) refreshScene() (model.ChatMessage, error) {
 }
 
 func TestScene_ListsEveryoneOfOneCardAndIsWrittenOnce(t *testing.T) {
-    fixture := newSceneFixture(t, 4)
+    fixture := newSceneFixture(t, 10)
     fixture.provider.replies = []string{arcadeScene}
     message, err := fixture.refreshScene()
     if err != nil || message.Scene == nil || len(message.Scene.People) != 4 {
@@ -41,8 +41,8 @@ func TestScene_ListsEveryoneOfOneCardAndIsWrittenOnce(t *testing.T) {
     }
 
     request := fixture.provider.requests[0]
-    if !strings.Contains(request, "message 3\n") || !strings.Contains(request, "message 4\n") || strings.Contains(request, "message 2\n") || !strings.Contains(request, "Previous status:\n(none)") {
-        t.Fatal("expected only the newest exchange sent")
+    if !strings.Contains(request, "message 5\n") || !strings.Contains(request, "message 10\n") || strings.Contains(request, "message 4\n") || !strings.Contains(request, "Previous status:\n(none)") {
+        t.Fatal("expected only the latest six messages sent")
     }
 
     if row := fixture.reload(t); row.MemoryUsage.Calls != 1 || row.CompactedUntil != 0 {
@@ -169,5 +169,34 @@ func TestScene_IsDroppedWhenTheReplyChangedMeanwhile(t *testing.T) {
 
     if last, _, _ := fixture.repositories.Chat.LastMessage(context.Background(), fixture.chat.ID); last.Scene != nil || last.Content != "Rewritten." {
         t.Fatalf("expected the edit without a scene, got %+v", last)
+    }
+}
+
+func TestScene_ReadsAMoveWhoseStatusWasSkipped(t *testing.T) {
+    ctx := context.Background()
+    fixture := newSceneFixture(t, 4)
+    fixture.provider.replies = []string{`{"place":"Library","people":[{"name":"Nira"}]}`, `{"place":"Car park","people":[{"name":"Nira"}]}`}
+    if _, err := fixture.refreshScene(); err != nil {
+        t.Fatalf("expected the first scene, got %v", err)
+    }
+
+    for index, content := range []string{"Come on.", "They walk to the car park.", "Get in.", "She gets in."} {
+        role := model.RoleUser
+        if index%2 == 1 {
+            role = model.RoleAssistant
+        }
+
+        if err := fixture.repositories.Chat.AddMessage(ctx, &model.ChatMessage{ChatID: fixture.chat.ID, Role: role, Content: content}); err != nil {
+            t.Fatalf("expected a message, got %v", err)
+        }
+    }
+
+    message, err := fixture.refreshScene()
+    if err != nil || message.Scene.Place != "Car park" {
+        t.Fatalf("expected the car park, got %+v (%v)", message.Scene, err)
+    }
+
+    if request := fixture.provider.requests[1]; !strings.Contains(request, "walk to the car park") || !strings.Contains(request, `"place":"Library"`) || strings.Contains(request, "message 4\n") {
+        t.Fatal("expected every message since the library, and nothing older")
     }
 }

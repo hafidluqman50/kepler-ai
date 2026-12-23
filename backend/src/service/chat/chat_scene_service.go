@@ -13,6 +13,8 @@ import (
     "net/http"
 )
 
+const maxSceneMessages = 6
+
 type ChatSceneService struct {
     Chats *repository.ChatRepository
     Storage *ChatStorageService
@@ -50,13 +52,9 @@ func (service *ChatSceneService) Refresh(ctx context.Context, userID int64, chat
         return model.ChatMessage{}, err
     }
 
-    newest := messages[len(messages)-1:]
-    if len(messages) > 1 && messages[len(messages)-2].Role == model.RoleUser {
-        newest = messages[len(messages)-2:]
-    }
-
+    previous, newest := sinceLastScene(messages)
     charName, userName := service.Memory.speakerNames(ctx, chat)
-    scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previousScene(messages), Messages: newest, CharName: charName, UserName: userName})
+    scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previous, Messages: newest, CharName: charName, UserName: userName})
     if err != nil {
         slog.WarnContext(ctx, "chat: scene status failed", "chat_id", chatID, "message_id", last.ID, "error", err)
         return model.ChatMessage{}, providerError(err)
@@ -107,12 +105,13 @@ func (service *ChatSceneService) store(ctx context.Context, chatID string, descr
     return described, refused
 }
 
-func previousScene(messages []model.ChatMessage) *model.Scene {
+func sinceLastScene(messages []model.ChatMessage) (*model.Scene, []model.ChatMessage) {
+    oldest := max(0, len(messages)-maxSceneMessages)
     for index := len(messages) - 2; index >= 0; index-- {
         if messages[index].Scene != nil {
-            return messages[index].Scene
+            return messages[index].Scene, messages[max(oldest, index+1):]
         }
     }
 
-    return nil
+    return nil, messages[oldest:]
 }
