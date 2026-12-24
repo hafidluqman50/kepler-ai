@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.9 |
+| **Version** | 1.10 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -19,6 +19,7 @@
 | 1.7 | 2026-12-24 | Bug fix from the owner's report: with everyone present, the notes were filled with two invented people, one of them the unknown culprit. New section "Nobody Invented" |
 | 1.8 | 2026-12-24 | Bug fix from the owner's report: 1.6 was not enough, two people in a collapsing infirmary still did not react to the earthquake. New section "A Reaction of Their Own" |
 | 1.9 | 2026-12-24 | Bug fix from the owner's report: the reactions came, but four people did the same rescue in the same corridor for three replies. New section "Life Goes On"; it replaces the story-time limit in Definition of Done |
+| 1.10 | 2026-12-24 | Owner requirement: people off screen act on their own will and change with every reply, even when the user stays in one place for ten replies. New section "A Will of Their Own"; Definition of Done updated |
 
 ## Problem Statement
 
@@ -35,7 +36,8 @@ they like, and arrive later with something behind them.
 - They follow their own personality and aims, not the user. Often their
   business has nothing to do with the user.
 - They know only what they saw, heard or were told.
-- They move on after every reply: what they were doing has ended, and they are
+- They have a will of their own and move on after every reply, whatever the
+  user does, even ten replies at one table: what they were doing has ended, and they are
   at the next thing. "The next day" changes a lot more.
 - **Nobody writes first because of this.** Someone who wants to come is marked
   as coming, and enters only in the reply to the user's next message, when it
@@ -347,3 +349,31 @@ the `jsonb` scene and is not sent to the storyteller or shown.
 
 Verification: live tests for the split, the named reminder, the second request
 and its limit. The quality of what the owner's model invents is `UNVERIFIED`.
+
+## A Will of Their Own (1.10)
+
+1.9 asked a second time when a note repeated itself, but then used whatever
+came back. The owner requires that nobody is ever stuck.
+
+- Every person has a `next`: what they mean to do after this, written by the
+  model together with the note. The next note carries it out, or something
+  gets in its way. This is what gives them a direction without the user.
+- A note is refused when its `doing` is empty or mostly the same as the
+  previous `doing` or `recent`, in the same place or another, and, as in 1.9,
+  on the third note in one place.
+- A person who was off screen and is in neither list is asked about as well.
+  Left out twice means dead or gone for good, and is accepted.
+- **When the second answer still repeats itself, the code moves the person on**
+  (`moveOn`): the old `doing` becomes `recent`, the old `next` becomes `doing`,
+  and the place is left open. No text is written in Go.
+- The prompt says that a quiet scene is no reason for a quiet life.
+- Someone in the previous status counts as known (1.7). Before, a person last
+  named more than twenty messages ago was dropped as invented; the ten-reply
+  test found this.
+- The drawer shows `next` as "Next: ...", behind "Show" as before.
+
+Limit: a model that returns the same words every time alternates between its
+two texts. The code can force change, not imagination.
+
+Verification: a live test of ten replies in one place with a model that always
+gives the same answer, and one that forgets a person.

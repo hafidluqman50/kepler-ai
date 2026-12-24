@@ -42,6 +42,13 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
     sources := definition + "\n" + request.Memory + "\n" + earlier + "\n" + spoken
     if request.Previous != nil {
         sources += "\n" + request.Previous.Story
+        for _, person := range request.Previous.People {
+            sources += "\n" + person.Name
+        }
+
+        for _, person := range request.Previous.OffScreen {
+            sources += "\n" + person.Name
+        }
     }
 
     previous := "(none)"
@@ -106,16 +113,21 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
         return scene, usage, nil
     }
 
+    slog.InfoContext(ctx, "agent: people off screen asked to move on", "names", stuck)
+
     text, againUsage, err := generateMemory(ctx, replyModel, instruction,
         question+"\n\nYour last answer was:\n"+text+"\n\n"+strings.ReplaceAll(StillThereReminder, "{{names}}", strings.Join(stuck, ", ")))
     if err != nil {
         slog.WarnContext(ctx, "agent: people off screen could not be moved on", "names", stuck, "error", err)
+        moveOn(scene, request.Previous)
         return scene, usage, nil
     }
 
     if again := readScene(text, request, sources); again != nil && len(again.OffScreen) > 0 {
         scene = again
     }
+
+    moveOn(scene, request.Previous)
 
     return scene, usage.Add(againUsage), nil
 }
@@ -149,17 +161,43 @@ func readScene(text string, request SceneRequest, sources string) *model.Scene {
 }
 
 func stuckPeople(scene, previous *model.Scene) []string {
+    if previous == nil {
+        return nil
+    }
+
     var names []string
-    for _, person := range scene.OffScreen {
-        repeated := person.Stayed > 0 && slices.ContainsFunc(previous.OffScreen, func(before model.OffScreenPerson) bool {
-            return samePerson(before.Name, person.Name) && mostlySame(before.Doing, person.Doing)
-        })
-        if repeated || person.Stayed%askAgainEvery == askAgainEvery-1 {
-            names = append(names, person.Name)
+    for _, before := range previous.OffScreen {
+        if slices.ContainsFunc(scene.People, func(person model.ScenePerson) bool { return samePerson(before.Name, person.Name) }) {
+            continue
+        }
+
+        index := slices.IndexFunc(scene.OffScreen, func(person model.OffScreenPerson) bool { return samePerson(before.Name, person.Name) })
+        if index < 0 || repeats(before, scene.OffScreen[index]) || scene.OffScreen[index].Stayed%askAgainEvery == askAgainEvery-1 {
+            names = append(names, before.Name)
         }
     }
 
     return names
+}
+
+func repeats(before, now model.OffScreenPerson) bool {
+    return now.Doing == "" || mostlySame(before.Doing, now.Doing) || mostlySame(before.Recent, now.Doing)
+}
+
+func moveOn(scene, previous *model.Scene) {
+    for index := range scene.OffScreen {
+        person := &scene.OffScreen[index]
+        for _, before := range previous.OffScreen {
+            if !samePerson(before.Name, person.Name) || !repeats(before, *person) || before.Next == "" {
+                continue
+            }
+
+            person.Recent, person.Doing, person.Place, person.Stayed = before.Doing, before.Next, "", 0
+            if mostlySame(person.Next, person.Doing) {
+                person.Next = ""
+            }
+        }
+    }
 }
 
 func lingering(people []model.OffScreenPerson, least int) []string {
@@ -258,7 +296,7 @@ func readOffScreen(offScreen []model.OffScreenPerson, present []model.ScenePerso
 
         taken = append(taken, person.Name)
         person.Stayed = 0
-        for _, field := range []*string{&person.Place, &person.Reaction, &person.Doing, &person.Recent, &person.News, &person.Goal} {
+        for _, field := range []*string{&person.Place, &person.Reaction, &person.Doing, &person.Next, &person.Recent, &person.News, &person.Goal} {
             *field = clipSceneText(*field)
         }
 
@@ -290,7 +328,7 @@ func offScreenText(history []HistoryMessage) string {
                 lines.WriteString(" (on the way)")
             }
 
-            for _, detail := range []struct{ label, text string }{{"at", person.Place}, {"reacting", person.Reaction}, {"now", person.Doing}, {"just before", person.Recent}, {"news to tell", person.News}, {"wants", person.Goal}} {
+            for _, detail := range []struct{ label, text string }{{"at", person.Place}, {"reacting", person.Reaction}, {"now", person.Doing}, {"just before", person.Recent}, {"means to", person.Next}, {"news to tell", person.News}, {"wants", person.Goal}} {
                 if detail.text != "" {
                     lines.WriteString("; " + detail.label + ": " + detail.text)
                 }

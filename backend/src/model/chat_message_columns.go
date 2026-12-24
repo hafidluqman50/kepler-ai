@@ -28,6 +28,7 @@ type OffScreenPerson struct {
     Place string `json:"place"`
     Reaction string `json:"reaction,omitempty"`
     Doing string `json:"doing"`
+    Next string `json:"next,omitempty"`
     Recent string `json:"recent"`
     News string `json:"news"`
     Goal string `json:"goal"`

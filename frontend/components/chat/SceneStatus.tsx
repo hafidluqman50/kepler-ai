@@ -143,6 +143,7 @@ const OffScreenNotes = ({ people, updating, onClear }: OffScreenNotesProps) => {
                             {person.reaction && <span className="text-sm">{person.reaction}</span>}
                             {person.doing && <span className="text-sm text-ink-soft">{person.doing}</span>}
                             {person.recent && <span className="text-sm text-ink-muted">Before: {person.recent}</span>}
+                            {person.next && <span className="text-sm text-ink-muted">Next: {person.next}</span>}
                             {person.goal && <span className="text-sm text-ink-muted">Wants: {person.goal}</span>}
                             {person.news && <span className="text-sm text-ink-muted">Has news</span>}
                         </li>

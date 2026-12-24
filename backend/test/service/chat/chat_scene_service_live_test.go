@@ -265,7 +265,7 @@ func TestOffScreen_ReadsTheWholeStoryOnceAndCarriesItOn(t *testing.T) {
 
     fixture.database.Exec("UPDATE chats SET memory_summary = 'They met at the gate. Talia watched.', context_size = 64000 WHERE id = ?", fixture.chat.ID)
     fixture.database.Exec(`UPDATE chat_messages SET scene = '{"place":"Hall","off_screen":[{"name":"Talia","doing":"waits for the first duel"}]}' WHERE id IN (?, ?)`, fixture.messages[21].ID, fixture.messages[23].ID)
-    fixture.provider.replies = []string{`{"place":"Arena","reaches":"","story":"Talia lost to Luqman.","off_screen":[{"name":"Talia","reaction":"grabs her bag as the wall falls","doing":"packs her bag","recent":"left the hall"}]}`, `{"place":"Arena","off_screen":[{"name":"Talia"}]}`, `{"place":"Arena","story":"Again.","off_screen":[{"name":"Talia"}]}`}
+    fixture.provider.replies = []string{`{"place":"Arena","reaches":"","story":"Talia lost to Luqman.","off_screen":[{"name":"Talia","reaction":"grabs her bag as the wall falls","doing":"packs her bag","recent":"left the hall"}]}`, `{"place":"Arena","off_screen":[{"name":"Talia","doing":"rides home"}]}`, `{"place":"Arena","story":"Again.","off_screen":[{"name":"Talia"}]}`}
     first, err := fixture.refreshScene()
     if err != nil || first.Scene.Story != "Talia lost to Luqman." {
         t.Fatalf("expected a reply described before the story existed to be described again, got %+v (%v)", first.Scene, err)
@@ -383,12 +383,57 @@ func TestOffScreen_MovesPeopleOnWhoStayTooLong(t *testing.T) {
         t.Fatalf("expected a second request that moved her, got %+v and %d requests", person, len(fixture.provider.requests))
     }
 
-    if !strings.Contains(fixture.provider.requests[2], "Talia: the same place") || !strings.Contains(fixture.provider.requests[3], "left Talia where they were") {
+    if !strings.Contains(fixture.provider.requests[2], "Talia: the same place") || !strings.Contains(fixture.provider.requests[3], "not good enough for Talia") {
         t.Fatal("expected her named in the reminder and in the second request")
     }
 
     next("I go in.")
     if person := refresh(); person.Doing != "wakes the guard" || person.Stayed != 0 || len(fixture.provider.requests) != 6 {
         t.Fatalf("expected the same task in the same place refused at once, got %+v and %d requests", person, len(fixture.provider.requests))
+    }
+}
+
+func TestOffScreen_NobodyStaysStuckWhileTheUserSitsStill(t *testing.T) {
+    ctx := context.Background()
+    fixture := newSceneFixture(t, 4)
+    enabled := true
+    if _, err := fixture.services.Settings.Update(ctx, fixture.user.ID, fixture.chat.ID, chat.SettingsInput{OffScreen: &enabled}); err != nil {
+        t.Fatalf("expected off-screen life on, got %v", err)
+    }
+
+    fixture.database.Exec("UPDATE chat_messages SET content = 'Talia and Damon leave the canteen.' WHERE id = ?", fixture.messages[3].ID)
+    stubborn := `{"place":"Canteen","story":"They ate.","off_screen":[{"name":"Talia","place":"Library","doing":"reads the old map","next":"follows the map to the cellar"},{"name":"Damon","place":"Yard","doing":"trains alone","next":"asks the smith about a blade"}]}`
+    forgetful := `{"place":"Canteen","story":"They ate.","off_screen":[{"name":"Talia","place":"Library","doing":"steals the key"}]}`
+    for range 22 {
+        fixture.provider.replies = append(fixture.provider.replies, stubborn)
+    }
+
+    before := map[string]string{}
+    for turn := range 10 {
+        message, err := fixture.refreshScene()
+        if err != nil || len(message.Scene.OffScreen) != 2 {
+            t.Fatalf("expected two people off screen in turn %d, got %+v (%v)", turn, message.Scene, err)
+        }
+
+        for _, person := range message.Scene.OffScreen {
+            if person.Doing == "" || person.Doing == before[person.Name] {
+                t.Fatalf("expected %s to have moved on in turn %d, still %q", person.Name, turn, person.Doing)
+            }
+
+            before[person.Name] = person.Doing
+        }
+
+        for _, next := range []model.ChatMessage{{ChatID: fixture.chat.ID, Role: model.RoleUser, Content: "I eat."}, {ChatID: fixture.chat.ID, Role: model.RoleAssistant, Content: "Nira eats."}} {
+            if err := fixture.repositories.Chat.AddMessage(ctx, &next); err != nil {
+                t.Fatalf("expected a message, got %v", err)
+            }
+        }
+    }
+
+    asked := len(fixture.provider.requests)
+    fixture.provider.replies = append(fixture.provider.replies[:asked:asked], forgetful, forgetful)
+    message, err := fixture.refreshScene()
+    if err != nil || len(message.Scene.OffScreen) != 1 || len(fixture.provider.requests) != asked+2 || !strings.Contains(fixture.provider.requests[asked+1], "not good enough for Damon") {
+        t.Fatalf("expected Damon asked about once and then let go, got %+v (%v)", message.Scene, err)
     }
 }
