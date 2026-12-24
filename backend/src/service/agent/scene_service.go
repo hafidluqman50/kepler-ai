@@ -18,6 +18,7 @@ const (
     maxSuggestions = 3
     maxOffScreen = 5
     maxDefinitionRunes = 16000
+    maxStoryRunes = 1500
 )
 
 type SceneRequest struct {
@@ -26,6 +27,7 @@ type SceneRequest struct {
     CharName string
     UserName string
     Definition string
+    Memory string
 }
 
 func WriteScene(ctx context.Context, replyModel external.ReplyModel, request SceneRequest) (*model.Scene, model.TokenUsage, error) {
@@ -34,6 +36,8 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
         status := *request.Previous
         status.Suggestions = nil
         if request.Definition == "" {
+            status.OffScreen, status.Story = nil, ""
+        } else if status.Story == "" {
             status.OffScreen = nil
         }
 
@@ -49,19 +53,25 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
     if request.Definition != "" {
         definition := []rune(fill(request.Definition, request.CharName, request.UserName))
         instruction += "\n\n" + OffScreenPrompt
-        card = "Character card:\n" + string(definition[:min(len(definition), maxDefinitionRunes)]) + "\n\n"
+        card = "Character card:\n" + string(definition[:min(len(definition), maxDefinitionRunes)]) + "\n\nMemory of earlier parts:\n" + orNone(request.Memory) + "\n\n"
     }
 
     text, usage, err := generateMemory(ctx, replyModel, instruction,
         card+"Previous status:\n"+previous+"\n\nThe user's own character: "+request.UserName+
-            "\n\nNewest messages:\n"+spokenLines(request.Messages, request.CharName, request.UserName))
+            "\n\nMessages, oldest first:\n"+spokenLines(request.Messages, request.CharName, request.UserName))
     if err != nil {
         return nil, model.TokenUsage{}, err
     }
 
     scene := ParseScene(text, request.UserName)
-    if scene != nil && request.Definition == "" {
-        scene.OffScreen = nil
+    if scene == nil {
+        return nil, usage, nil
+    }
+
+    if request.Definition == "" {
+        scene.OffScreen, scene.Story = nil, ""
+    } else if scene.Story == "" && request.Previous != nil {
+        scene.Story = request.Previous.Story
     }
 
     return scene, usage, nil
@@ -83,7 +93,7 @@ func ParseScene(text, userName string) *model.Scene {
         people = append(people, model.ScenePerson{Name: person.Name, State: clipSceneText(person.State), Feeling: clipSceneText(person.Feeling)})
     }
 
-    scene = model.Scene{Place: clipSceneText(scene.Place), Time: clipSceneText(scene.Time), Mood: clipSceneText(scene.Mood), People: people, Suggestions: readSuggestions(scene.Suggestions), OffScreen: readOffScreen(scene.OffScreen, people, userName)}
+    scene = model.Scene{Place: clipSceneText(scene.Place), Time: clipSceneText(scene.Time), Mood: clipSceneText(scene.Mood), People: people, Suggestions: readSuggestions(scene.Suggestions), OffScreen: readOffScreen(scene.OffScreen, people, userName), Story: clipText(scene.Story, maxStoryRunes)}
     if scene.Place == "" && scene.Time == "" && scene.Mood == "" && len(people) == 0 {
         return nil
     }
@@ -163,9 +173,13 @@ func offScreenText(history []HistoryMessage) string {
 }
 
 func clipSceneText(text string) string {
+    return clipText(text, maxSceneRunes)
+}
+
+func clipText(text string, limit int) string {
     text = strings.Join(strings.Fields(text), " ")
-    if runes := []rune(text); len(runes) > maxSceneRunes {
-        return strings.TrimSpace(string(runes[:maxSceneRunes-1])) + "…"
+    if runes := []rune(text); len(runes) > limit {
+        return strings.TrimSpace(string(runes[:limit-1])) + "…"
     }
 
     return text

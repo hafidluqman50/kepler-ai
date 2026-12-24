@@ -103,6 +103,7 @@ const OffScreenNotes = ({ people, updating, onClear }: OffScreenNotesProps) => {
             await onClear();
         } catch (failure) {
             setError((failure as Error).message);
+        } finally {
             setClearing(false);
         }
     }
@@ -113,7 +114,7 @@ const OffScreenNotes = ({ people, updating, onClear }: OffScreenNotesProps) => {
                 <h3 className="min-w-0 flex-1 text-sm font-medium">Off screen · {people.length}</h3>
                 {shown && (
                     <Button variant="ghost" size="sm" onClick={clear} disabled={clearing || updating}>
-                        Clear
+                        Start over
                     </Button>
                 )}
                 <Button variant="outline" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>

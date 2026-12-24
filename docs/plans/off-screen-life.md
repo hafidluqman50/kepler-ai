@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.3 |
+| **Version** | 1.5 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -13,6 +13,8 @@
 | 1.1 | 2026-12-24 | Owner feedback: several people may arrive together. Definition of Done: the one-at-a-time limit is gone; people may find things, meet each other off screen and come with news. New section "Improvisation". Code Shape: `News` added, every `Coming` is kept. Wireframe and Verification Plan updated |
 | 1.2 | 2026-12-24 | Approved. Code Shape: `HistoryMessage` carries the whole `Scene`, so cleared notes are not replaced by older ones; the notes join the author's note message instead of adding another system message. Known limits: after the switch is turned on, the first notes are written after the next reply |
 | 1.3 | 2026-12-24 | Status: Done. Verification Plan: results recorded |
+| 1.4 | 2026-12-24 | Bug fix from the owner's report: people off screen replayed the card's opening, because the notes were written from the card and the newest messages only. New section "Knowing the Story"; the first notes are now written as soon as the switch is on; Clear becomes "Start over" |
+| 1.5 | 2026-12-24 | "Knowing the Story": results recorded |
 
 ## Problem Statement
 
@@ -76,8 +78,7 @@ story. Rules given to the model:
 - *Real-time progress while the user is away.* Costs tokens when nobody reads,
   and story time does not follow the clock.
 
-**Known limits.** After the switch is turned on, the first notes are written
-after the next reply and used by the one after it. If the user answers before the notes are finished, that reply
+**Known limits.** If the user answers before the notes are finished, that reply
 uses the older notes and the next notes catch up (up to 6 messages). A wrong
 note can steer the story; Clear and the switch are the way out. Prompt preview
 shows the exact prompt, so it shows the notes too.
@@ -194,3 +195,42 @@ you send ─► reply written with the notes ─► someone coming and it fits? 
   appears without the user writing; notes return after the next reply.
 - Migration 013 ran on the Neon test branch and on main.
 - Still `UNVERIFIED`: how well a real model plays it, and the token cost.
+
+## Knowing the Story (1.4)
+
+Before 1.4 the request held the card, the previous status and at most 6
+messages. In a chat of 91 messages the model could not know what had happened,
+so it started from the card's scenario.
+
+- `Scene.Story`: what has happened so far that matters to each main person
+  (deeds, injuries, relationships, promises, secrets, who knows what), at most
+  150 words. It is rewritten with every status and carried on. It is not shown
+  and not sent to the storyteller, who has the chat itself.
+- No story yet (first time, after "Start over", or notes from before 1.4): the
+  request holds everything the chat still has in full, newest first up to half
+  of the context length, and older notes are ignored.
+- Afterwards: the last 20 messages, or all since the last status if more.
+- "Start over" clears the notes and the story of every reply in the chat.
+- Always: story so far, chapters and facts from the chat's memory.
+- The instruction says that the card's scenario is the past.
+- A newest reply whose status has no story yet is described again when the chat
+  is open, so turning the switch on is enough.
+
+Cost: the first request is about as large as a normal reply. Later ones hold 20
+messages instead of 2.
+
+```go
+type Scene struct { /* … */ Story string }
+type SceneRequest struct { Previous *model.Scene; Messages []model.ChatMessage; CharName, UserName, Definition, Memory string }
+func (service *ChatSceneService) storyMessages(chat, messages, previous) []model.ChatMessage
+```
+
+Verification: live tests for the first full read, the budget, carrying the
+story on, ignoring old notes and "Start over"; Playwright for turning the
+switch on in a running chat.
+
+Results (1.5): all of the above pass, with the whole Go suite and Playwright at
+390 and 1440 px. Notes from before 1.4 are rewritten once when the chat is
+opened. If a model leaves the story out, the full read is tried again with the
+next status or the next time the chat is opened. Quality with a real model is
+`UNVERIFIED`.

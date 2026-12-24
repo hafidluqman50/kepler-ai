@@ -165,6 +165,7 @@ export type Scene = {
     people: { name: string; state: string; feeling: string }[];
     suggestions?: string[];
     off_screen?: OffScreenPerson[];
+    story?: string;
 };
 
 export type WebSearchStatus = { has_key: boolean; key_hint: string };

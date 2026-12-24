@@ -11,9 +11,13 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/service/agent"
     "log/slog"
     "net/http"
+    "strings"
 )
 
-const maxSceneMessages = 6
+const (
+    maxSceneMessages = 6
+    minStoryMessages = 20
+)
 
 type ChatSceneService struct {
     Chats *repository.ChatRepository
@@ -44,7 +48,7 @@ func (service *ChatSceneService) Refresh(ctx context.Context, userID int64, chat
     }
 
     last := messages[len(messages)-1]
-    if last.Scene != nil {
+    if last.Scene != nil && (!chat.OffScreen || last.Scene.Story != "") {
         return last, nil
     }
 
@@ -60,7 +64,15 @@ func (service *ChatSceneService) Refresh(ctx context.Context, userID int64, chat
         return model.ChatMessage{}, err
     }
 
-    scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previous, Messages: newest, CharName: charName, UserName: userName, Definition: definition})
+    memory := ""
+    if chat.OffScreen {
+        newest = storyMessages(chat, messages, previous, len(newest))
+        if memory, err = service.memoryText(ctx, chat); err != nil {
+            return model.ChatMessage{}, err
+        }
+    }
+
+    scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previous, Messages: newest, CharName: charName, UserName: userName, Definition: definition, Memory: memory})
     if err != nil {
         slog.WarnContext(ctx, "chat: scene status failed", "chat_id", chatID, "message_id", last.ID, "error", err)
         return model.ChatMessage{}, providerError(err)
@@ -102,23 +114,39 @@ func (service *ChatSceneService) ClearOffScreen(ctx context.Context, userID int6
             return err
         }
 
-        for index := len(messages) - 1; index >= 0; index-- {
+        for index := range messages {
             if messages[index].Scene == nil {
                 continue
             }
 
-            swipe := messages[index].Current()
-            scene := *swipe.Scene
-            scene.OffScreen = nil
-            swipe.Scene = &scene
-            messages[index].SetCurrent(swipe)
             cleared = messages[index]
-            return repositories.Chat.UpdateMessage(ctx, &cleared)
+            cleared.Scene = withoutOffScreen(cleared.Scene)
+            for version := range cleared.Swipes {
+                cleared.Swipes[version].Scene = withoutOffScreen(cleared.Swipes[version].Scene)
+            }
+
+            if err := repositories.Chat.UpdateMessage(ctx, &cleared); err != nil {
+                return err
+            }
+        }
+
+        if cleared.ID != 0 {
+            return nil
         }
 
         return &core.AppError{Message: "chat: there are no off-screen notes", StatusCode: http.StatusNotFound}
     })
     return cleared, err
+}
+
+func withoutOffScreen(scene *model.Scene) *model.Scene {
+    if scene == nil {
+        return nil
+    }
+
+    kept := *scene
+    kept.OffScreen, kept.Story = nil, ""
+    return &kept
 }
 
 func (service *ChatSceneService) store(ctx context.Context, chatID string, described model.ChatMessage, scene *model.Scene, usage model.TokenUsage) (model.ChatMessage, error) {
@@ -161,6 +189,37 @@ func (service *ChatSceneService) store(ctx context.Context, chatID string, descr
     }
 
     return described, refused
+}
+
+func (service *ChatSceneService) memoryText(ctx context.Context, chat model.Chat) (string, error) {
+    entries, err := service.Chats.Memories(ctx, chat.ID)
+    if err != nil {
+        return "", err
+    }
+
+    parts := []string{chat.MemorySummary}
+    for _, entry := range entries {
+        parts = append(parts, entry.Content)
+    }
+
+    return strings.TrimSpace(strings.Join(parts, "\n\n")), nil
+}
+
+func storyMessages(chat model.Chat, messages []model.ChatMessage, previous *model.Scene, sinceLast int) []model.ChatMessage {
+    if previous != nil && previous.Story != "" {
+        return messages[max(0, len(messages)-max(minStoryMessages, sinceLast)):]
+    }
+
+    uncovered := uncoveredMessages(chat, messages)
+    budget := chat.ContextSize / 2
+    for index := len(uncovered) - 1; index >= 0; index-- {
+        budget -= agent.EstimateTokens(uncovered[index].Content)
+        if budget < 0 && index < len(uncovered)-1 {
+            return uncovered[index+1:]
+        }
+    }
+
+    return uncovered
 }
 
 func sinceLastScene(messages []model.ChatMessage) (*model.Scene, []model.ChatMessage) {

@@ -108,9 +108,10 @@ const ChatRoom = () => {
     }, [messages, streaming, liveTools]);
 
     const newestMessage = messages.at(-1);
-    const needsScene = !!chat?.scene_status && streaming === null && newestMessage?.role === 'assistant' && newestMessage.id > 0 && !newestMessage.scene;
+    const sceneComplete = !!newestMessage?.scene && (!chat?.off_screen || !!newestMessage.scene.story);
+    const needsScene = !!chat?.scene_status && streaming === null && newestMessage?.role === 'assistant' && newestMessage.id > 0 && !sceneComplete;
     const sceneKey = `${newestMessage?.id}:${newestMessage?.swipe_index ?? 0}`;
-    const [failedScene, setFailedScene] = useState<string | null>(null);
+    const [settledScene, setSettledScene] = useState<string | null>(null);
     useEffect(() => {
         if (!needsScene) return;
         api.refreshScene(chatId)
@@ -121,10 +122,8 @@ const ChatRoom = () => {
                     return unchanged ? [...current.slice(0, -1), described] : current;
                 }),
             )
-            .catch((failure) => {
-                console.warn('scene status failed', failure);
-                setFailedScene(sceneKey);
-            });
+            .catch((failure) => console.warn('scene status failed', failure))
+            .finally(() => setSettledScene(sceneKey));
     }, [needsScene, chatId, sceneKey]);
 
     const persona = personas.find((candidate) => candidate.id === chat?.persona_id);
@@ -155,7 +154,7 @@ const ChatRoom = () => {
     async function run(kind: 'send' | 'regenerate' | 'continue', content = '', images: string[] = []) {
         setError(null);
         setNeedsLLM(false);
-        setFailedScene(null);
+        setSettledScene(null);
         setStreaming('');
         setThinking('');
         setLiveTools([]);
@@ -314,6 +313,7 @@ const ChatRoom = () => {
 
     async function clearOffScreen() {
         const cleared = await api.clearOffScreen(chatId);
+        setSettledScene(null);
         setMessages((current) => current.map((message) => (message.id === cleared.id ? cleared : message)));
     }
 
@@ -343,7 +343,7 @@ const ChatRoom = () => {
     const busy = streaming !== null;
     const memoryCount = memory?.entries.length ?? 0;
     const scene = chat?.scene_status ? messages.findLast((message) => message.scene)?.scene : null;
-    const updatingScene = busy || (needsScene && failedScene !== sceneKey);
+    const updatingScene = busy || (needsScene && settledScene !== sceneKey);
     const lastUserIndex = messages.findLastIndex((message) => message.role === 'user');
 
     return (

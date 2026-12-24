@@ -40,6 +40,7 @@ type Scene struct {
     People []ScenePerson `json:"people"`
     Suggestions []string `json:"suggestions,omitempty"`
     OffScreen []OffScreenPerson `json:"off_screen,omitempty"`
+    Story string `json:"story,omitempty"`
 }
 
 func (scene Scene) Value() (driver.Value, error) {

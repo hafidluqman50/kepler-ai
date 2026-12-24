@@ -207,7 +207,7 @@ Production: **https://kepler-ai-app.vercel.app** (web) and
 | PATCH / PUT / GET | `/chats/:id/settings`, `/chats/:id/memory`, `/chats/:id/prompt-preview` | user |
 | POST | `/chats/:id/memory/compact` (`{force}`): summarize the oldest uncovered messages into a chapter | user |
 | POST | `/chats/:id/scene`: write the scene status (place, time, mood, people present) of the newest reply, and off-screen notes when they are on | user |
-| DELETE | `/chats/:id/off-screen`: clear the off-screen notes | user |
+| DELETE | `/chats/:id/off-screen`: clear the off-screen notes, so they are written again from the story | user |
 | PATCH | `/chats/:id/messages/:mid` (`{content}`): edit a message; a reply's edit changes its selected version | user |
 | DELETE | `/chats/:id/messages/:mid` (`?following=true`): delete a message, or it and everything after it; returns the chat | user |
 | POST | `/chats/:id/messages`, `/chats/:id/regenerate`, `/chats/:id/continue` (SSE: `reasoning`, `delta`, `tool`, `done`, `error`); send takes `{content, images}` | user |

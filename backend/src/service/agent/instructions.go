@@ -71,7 +71,10 @@ suggestions: 3 different short messages the user could send next, at most 10 wor
 Keep what the previous status says unless the newest messages change it. Use an empty string for anything the messages do not tell. Add nothing that is not in the input.`
 
 const OffScreenPrompt = `Also follow the people of this story who are NOT in the scene now. They live their own lives while the user is elsewhere.
-Add to the JSON: "off_screen": [{"name": "...", "place": "...", "doing": "...", "recent": "...", "news": "...", "goal": "...", "coming": false}]
+Add to the JSON: "story": "...", "off_screen": [{"name": "...", "place": "...", "doing": "...", "recent": "...", "news": "...", "goal": "...", "coming": false}]
+The character card tells who they are and how the story began. Its scenario is the past: it has already happened. What came after is in the story so far, the memory and the messages, and that always wins over the card. Never let anyone repeat or await events that already happened.
+story: at most 150 words. What has happened so far that matters to each main person, present or not: what they did and went through, injuries, how they now stand with the user's character and each other, promises, secrets, and who knows what. Carry on the previous story, add what is new, shorten what no longer matters.
+Everyone off screen acts from where this story has brought them.
 Include every main person of the character card who is not present, and others who matter to the story, at most 5. Use the same names as before. Never include anyone listed in people, or the user's own character.
 place: where they are, at most 6 words. doing: what they do right now, at most 10 words. recent: what they did just before, at most 12 words. goal: what they want, at most 12 words.
 news: something they found out, saw or decided that people in the scene do not know yet, at most 20 words. Often empty. Keep it until it is told in the scene, then empty it.
