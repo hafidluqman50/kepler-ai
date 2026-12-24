@@ -1,0 +1,162 @@
+# Off-Screen Life
+
+| | |
+|---|---|
+| **Version** | 1.0 |
+| **Status** | Draft |
+| **Date Created** | 2026-12-24 |
+| **Last Updated** | 2026-12-24 |
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0 | 2026-12-24 | Initial draft, from the owner's request: people of one card act on their own while they are not in the scene, and never write first |
+
+## Problem Statement
+
+A card can hold several people. While the user duels Circe, the other three do
+not exist: the model writes only what is in the scene, and when Nira returns
+she comes from nowhere. The owner wants them to go where they like, do what
+they like, and arrive later with something behind them.
+
+## Definition of Done
+
+- A chat can turn on **Off-screen life** (off by default; needs Scene status).
+- Everyone who matters and is not present has a note: where, doing what, what
+  they just did, what they want. It moves on after every reply.
+- They follow their own personality and aims, not the user. Often their
+  business has nothing to do with the user.
+- They know only what they saw, heard or were told.
+- They move with story time: a five-minute fight changes little, "the next
+  day" changes a lot.
+- **Nobody writes first because of this.** Someone who wants to come is marked
+  as coming, and enters only in the reply to the user's next message, when it
+  fits. At most one at a time. "Text me first" stays a separate switch, and its
+  messages do not use these notes.
+- The notes are hidden in the Scene drawer behind "Show", so an arrival can be
+  a surprise. They can be cleared.
+- Another version of a reply, a fork or a deleted message uses the notes that
+  belong to that point of the story.
+
+## Feature Description
+
+**Writing the notes.** The scene status request gets a second part, so there is
+no extra request. It also gets the card's personality and scenario (at most
+16,000 characters; the owner's four-person card is about 11,700, roughly 3,000
+tokens by estimate), because people cannot act in character without it. Output
+grows by roughly 150 to 300 tokens.
+
+**Using the notes.** The next reply reads the newest notes that come before it.
+They are placed with the author's note, close to the end, as background the
+user cannot see: do not explain them, do not list them, let them show only when
+someone enters or the user goes to them.
+
+**Considered and rejected**
+
+- *One model call per person.* The most independent, but four times the
+  requests per reply, and the notes would contradict each other.
+- *Real-time progress while the user is away.* Costs tokens when nobody reads,
+  and story time does not follow the clock.
+
+**Known limits.** If the user answers before the notes are finished, that reply
+uses the older notes and the next notes catch up (up to 6 messages). A wrong
+note can steer the story; Clear and the switch are the way out. Prompt preview
+shows the exact prompt, so it shows the notes too.
+
+## Impacted Files
+
+- [NEW] `backend/migrations/013_off_screen_life.sql`: `chats.off_screen boolean
+  NOT NULL DEFAULT false`. Reuse check: `scene_status` cannot carry it, because
+  the status alone must stay possible. The notes need no column; they are part
+  of `chat_messages.scene`.
+- [MODIFY] `model/chat.go`, `model/chat_message_columns.go` (`Scene.OffScreen`).
+- [MODIFY] `agent/instructions.go` (`OffScreenPrompt`, `OffScreenGuidance`),
+  `agent/scene_service.go` (request, parsing), `agent/prompt_service.go`
+  (placing the notes; the only place that decides prompt order).
+- [MODIFY] `chat/chat_scene_service.go` (card text, `ClearOffScreen`),
+  `chat/chat_prompt_service.go`, `chat/chat_nudge_service.go`,
+  `chat/chat_settings_service.go` and its request, `handlers/chat/scenes.go`,
+  `router.go`.
+- [MODIFY] `SceneStatus.tsx`, `ChatSettingsSheet.tsx`, `ChatRoom.tsx`,
+  `http/client.ts`, `http/types.ts`. No new frontend files.
+
+## Code Shape
+
+```go
+// New
+type OffScreenPerson struct { Name, Place, Doing, Recent, Goal string; Coming bool }
+
+// Before
+type Scene struct { Place, Time, Mood string; People []ScenePerson; Suggestions []string }
+// After
+type Scene struct { Place, Time, Mood string; People []ScenePerson; Suggestions []string; OffScreen []OffScreenPerson }
+
+// Before
+type SceneRequest struct { Previous *model.Scene; Messages []model.ChatMessage; CharName, UserName string }
+// After: Definition is empty when off-screen life is off, and then nothing about it is asked
+type SceneRequest struct { Previous *model.Scene; Messages []model.ChatMessage; CharName, UserName, Definition string }
+
+// Before
+type HistoryMessage struct { Role, Content string; Images []string }
+// After: filled only when the switch is on
+type HistoryMessage struct { Role, Content string; Images []string; OffScreen []model.OffScreenPerson }
+
+func offScreenText(history []HistoryMessage) string // newest notes in the history given to Build
+func (service *ChatSceneService) ClearOffScreen(ctx, userID int64, chatID string) (model.ChatMessage, error)
+```
+
+`Build` takes the notes from the history it is given. Regenerate already removes
+the reply being replaced, so it sees the notes from before that reply.
+
+Parsing: at most 5 people, each field clipped to 120 characters, the user's
+persona and anyone present are dropped, only the first `coming` is kept.
+
+Call flow: message → `Prompt.Load` → `Build` (notes near the end) → reply →
+`POST /chats/:id/scene` → status + new notes stored on that version.
+
+Deleted: nothing.
+
+## UI/UX Changes (Lo-Fi)
+
+```
+┌──────────── ──── ─────────────┐
+│ Scene                       ✕ │
+│ Duel arena                    │
+│ Afternoon · Heated            │
+│ Circe                         │
+│ raising her staff · excited   │
+│                               │
+│ Off screen · 3         [Show] │
+└───────────────────────────────┘
+        after Show:
+│ Off screen · 3  [Clear][Hide] │
+│ Damon · roof                  │
+│ watching the duel             │
+│ just: left class early        │
+│ wants: to see how you fight   │
+```
+
+Who is coming is not marked, even after Show. Settings → Generation, under
+Scene status: switch **Off-screen life**, disabled while Scene status is off.
+
+## Flowchart
+
+```
+you send ─► reply written with the notes ─► someone coming and it fits? ─yes─► enters in this reply
+                     │                                              └─no─► stays away
+                     ▼
+        status + notes move on ─► wait (nobody writes)
+```
+
+## Verification Plan
+
+- Unit (`Build`): newest notes placed near the end; none without the switch;
+  Regenerate uses the earlier notes; notes count towards the budget. Unit
+  (`ParseScene`): limits, one `coming`, present people and the persona dropped.
+- Live (local Postgres, fake provider): one request for both; the card text is
+  sent only with the switch on; versions, fork and delete; Clear; a "Text me
+  first" message carries no notes and marks nobody as arrived.
+- Playwright 390 / 1440: hidden by default, Show, Clear, the switch and its
+  disabled state.
+- Quality with a real model is `UNVERIFIED`; judged with the owner in the
+  four-person chat, together with the real token cost.
+- Migration 013 on the Neon test branch, then on main after approval.
