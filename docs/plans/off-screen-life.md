@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.7 |
+| **Version** | 1.8 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -17,6 +17,7 @@
 | 1.5 | 2026-12-24 | "Knowing the Story": results recorded |
 | 1.6 | 2026-12-24 | Bug fix from the owner's report: an earthquake shook the whole academy, but the people in its infirmary went on as before, two of them word for word. New section "Moving On" |
 | 1.7 | 2026-12-24 | Bug fix from the owner's report: with everyone present, the notes were filled with two invented people, one of them the unknown culprit. New section "Nobody Invented" |
+| 1.8 | 2026-12-24 | Bug fix from the owner's report: 1.6 was not enough, two people in a collapsing infirmary still did not react to the earthquake. New section "A Reaction of Their Own" |
 
 ## Problem Statement
 
@@ -282,3 +283,29 @@ Checked for reuse: `samePerson` compares two names, not a name with a text.
 Verification: `TestOffScreen_DropsPeopleTheStoryNeverNamed` passed, and so did
 the drawer at 390 px. Obedience of a real model is only partly testable; the
 code check does not depend on it.
+
+## A Reaction of Their Own (1.8)
+
+Seen in production after 1.6 and 1.7: the roof of the infirmary was coming
+down, one note said so under `news`, and still both people there went on with
+what they did before. The rule was one line among many, far from the messages,
+and nothing in the answer showed whether it was followed.
+
+- Every person gets a field `reaction`, written before `doing`: what the event
+  does to the place they are in and what they do about it at once. Empty only
+  when nothing reaches them.
+- `reaction` is stored, shown first in the drawer and given to the storyteller,
+  so it counts even when `doing` stays close to the old task.
+- With the next status an old `reaction` moves to `recent`, in place of `doing`:
+  what happened is remembered but cannot be copied.
+- A short reminder follows the messages, at the very end of the request, where
+  a small model is least likely to lose it.
+- A line of dialogue that says someone is still at a task does not excuse them
+  from reacting: they do it under the new conditions.
+
+`chat_messages.scene` is `jsonb`, so there is no migration. Older notes have no
+`reaction` and look as before.
+
+Verification: a live test that the field is stored, reaches the next prompt and
+moves to `recent`, and that the reminder closes the request. How well the owner's
+model fills it is `UNVERIFIED` until the next reply in that chat.

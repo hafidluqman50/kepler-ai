@@ -26,6 +26,7 @@ type ScenePerson struct {
 type OffScreenPerson struct {
     Name string `json:"name"`
     Place string `json:"place"`
+    Reaction string `json:"reaction,omitempty"`
     Doing string `json:"doing"`
     Recent string `json:"recent"`
     News string `json:"news"`

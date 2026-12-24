@@ -140,6 +140,7 @@ const OffScreenNotes = ({ people, updating, onClear }: OffScreenNotesProps) => {
                         <li key={person.name} className="flex flex-col gap-0.5 py-3 first:pt-0 last:pb-0">
                             <span className="text-[15px] font-medium">{person.name}</span>
                             {person.place && <span className="text-sm text-ink-soft">{person.place}</span>}
+                            {person.reaction && <span className="text-sm">{person.reaction}</span>}
                             {person.doing && <span className="text-sm text-ink-soft">{person.doing}</span>}
                             {person.recent && <span className="text-sm text-ink-muted">Before: {person.recent}</span>}
                             {person.goal && <span className="text-sm text-ink-muted">Wants: {person.goal}</span>}

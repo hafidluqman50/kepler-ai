@@ -156,7 +156,7 @@ export type TokenUsage = {
 
 export type Swipe = { content: string; reasoning: string; truncated: boolean; tools?: ToolActivity[]; usage?: TokenUsage; scene?: Scene | null };
 
-export type OffScreenPerson = { name: string; place: string; doing: string; recent: string; news: string; goal: string };
+export type OffScreenPerson = { name: string; place: string; reaction?: string; doing: string; recent: string; news: string; goal: string };
 
 export type Scene = {
     place: string;

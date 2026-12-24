@@ -204,7 +204,7 @@ func TestScene_ReadsAMoveWhoseStatusWasSkipped(t *testing.T) {
 func TestOffScreen_LivesInTheNotesUntilTheNextReply(t *testing.T) {
     ctx := context.Background()
     fixture := newSceneFixture(t, 4)
-    notes := `{"place":"Arena","story":"Talia lost to Luqman.","people":[{"name":"Circe"}],"off_screen":[{"name":"Talia","doing":"runs down the stairs","news":"the report is forged","coming":true},{"name":"Damon","news":"he saw who left it","coming":true}]}`
+    notes := `{"place":"Arena","story":"Talia lost to Luqman.","people":[{"name":"Circe"}],"off_screen":[{"name":"Talia","reaction":"the stairs crack, she jumps","doing":"runs down the stairs","news":"the report is forged","coming":true},{"name":"Damon","news":"he saw who left it","coming":true}]}`
     fixture.provider.replies = []string{notes, notes}
     first, err := fixture.refreshScene()
     if err != nil || first.Scene.OffScreen != nil || strings.Contains(fixture.provider.requests[0], "Character card:") {
@@ -241,7 +241,7 @@ func TestOffScreen_LivesInTheNotesUntilTheNextReply(t *testing.T) {
         return text.String()
     }
 
-    if prompt := placed(); !strings.Contains(prompt, "- Talia (on the way)") || !strings.Contains(prompt, "news to tell: he saw who left it") {
+    if prompt := placed(); !strings.Contains(prompt, "- Talia (on the way)") || !strings.Contains(prompt, "reacting: the stairs crack, she jumps") || !strings.Contains(prompt, "news to tell: he saw who left it") {
         t.Fatal("expected both arrivals with their news in the next prompt")
     }
 
@@ -265,7 +265,7 @@ func TestOffScreen_ReadsTheWholeStoryOnceAndCarriesItOn(t *testing.T) {
 
     fixture.database.Exec("UPDATE chats SET memory_summary = 'They met at the gate. Talia watched.', context_size = 64000 WHERE id = ?", fixture.chat.ID)
     fixture.database.Exec(`UPDATE chat_messages SET scene = '{"place":"Hall","off_screen":[{"name":"Talia","doing":"waits for the first duel"}]}' WHERE id IN (?, ?)`, fixture.messages[21].ID, fixture.messages[23].ID)
-    fixture.provider.replies = []string{`{"place":"Arena","reaches":"","story":"Talia lost to Luqman.","off_screen":[{"name":"Talia","doing":"packs her bag","recent":"left the hall"}]}`, `{"place":"Arena","off_screen":[{"name":"Talia"}]}`, `{"place":"Arena","story":"Again.","off_screen":[{"name":"Talia"}]}`}
+    fixture.provider.replies = []string{`{"place":"Arena","reaches":"","story":"Talia lost to Luqman.","off_screen":[{"name":"Talia","reaction":"grabs her bag as the wall falls","doing":"packs her bag","recent":"left the hall"}]}`, `{"place":"Arena","off_screen":[{"name":"Talia"}]}`, `{"place":"Arena","story":"Again.","off_screen":[{"name":"Talia"}]}`}
     first, err := fixture.refreshScene()
     if err != nil || first.Scene.Story != "Talia lost to Luqman." {
         t.Fatalf("expected a reply described before the story existed to be described again, got %+v (%v)", first.Scene, err)
@@ -294,7 +294,7 @@ func TestOffScreen_ReadsTheWholeStoryOnceAndCarriesItOn(t *testing.T) {
         t.Fatal("expected the last twenty messages and the story")
     }
 
-    if request := fixture.provider.requests[1]; !strings.Contains(request, `"doing":"","recent":"packs her bag"`) || strings.Contains(request, "left the hall") {
+    if request := fixture.provider.requests[1]; !strings.Contains(request, `"doing":"","recent":"grabs her bag as the wall falls"`) || strings.Contains(request, `"reaction":"grabs`) || strings.Contains(request, "left the hall") {
         t.Fatal("expected what she was doing moved to the past, so it cannot be copied")
     }
 
@@ -329,5 +329,9 @@ func TestOffScreen_DropsPeopleTheStoryNeverNamed(t *testing.T) {
     message, err := fixture.refreshScene()
     if err != nil || len(message.Scene.OffScreen) != 1 || message.Scene.OffScreen[0].Name != "Nira Grey" {
         t.Fatalf("expected only the person the story named, got %+v (%v)", message.Scene, err)
+    }
+
+    if request := fixture.provider.requests[0]; strings.Index(request, "Now write the JSON.") < strings.Index(request, "The academy shakes.") {
+        t.Fatal("expected the reminder after the messages")
     }
 }

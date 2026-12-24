@@ -4,6 +4,7 @@ package agent
 // Does not own: when it is written and where it is stored (service/chat/chat_scene_service.go).
 
 import (
+    "cmp"
     "context"
     "encoding/json"
     "github.com/hafidluqman50/keplerai-backend/src/model"
@@ -51,8 +52,9 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
 
         status.OffScreen = knownPeople(status.OffScreen, sources)
         for index := range status.OffScreen {
-            if status.OffScreen[index].Doing != "" {
-                status.OffScreen[index].Recent, status.OffScreen[index].Doing = status.OffScreen[index].Doing, ""
+            person := &status.OffScreen[index]
+            if latest := cmp.Or(person.Reaction, person.Doing); latest != "" {
+                person.Recent, person.Reaction, person.Doing = latest, "", ""
             }
         }
 
@@ -64,16 +66,17 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
         previous = string(raw)
     }
 
-    instruction, card := ScenePrompt, ""
+    instruction, card, reminder := ScenePrompt, "", ""
     if request.Definition != "" {
         cardText := []rune(definition)
         instruction += "\n\n" + OffScreenPrompt
         card = "Character card:\n" + string(cardText[:min(len(cardText), maxDefinitionRunes)]) + "\n\nMemory of earlier parts:\n" + orNone(request.Memory) + "\n\n"
+        reminder = "\n\n" + OffScreenReminder
     }
 
     text, usage, err := generateMemory(ctx, replyModel, instruction,
         card+"Previous status:\n"+previous+"\n\nThe user's own character: "+request.UserName+
-            "\n\nMessages, oldest first:\n"+spoken)
+            "\n\nMessages, oldest first:\n"+spoken+reminder)
     if err != nil {
         return nil, model.TokenUsage{}, err
     }
@@ -157,7 +160,7 @@ func readOffScreen(offScreen []model.OffScreenPerson, present []model.ScenePerso
         }
 
         taken = append(taken, person.Name)
-        for _, field := range []*string{&person.Place, &person.Doing, &person.Recent, &person.News, &person.Goal} {
+        for _, field := range []*string{&person.Place, &person.Reaction, &person.Doing, &person.Recent, &person.News, &person.Goal} {
             *field = clipSceneText(*field)
         }
 
@@ -189,7 +192,7 @@ func offScreenText(history []HistoryMessage) string {
                 lines.WriteString(" (on the way)")
             }
 
-            for _, detail := range []struct{ label, text string }{{"at", person.Place}, {"now", person.Doing}, {"just before", person.Recent}, {"news to tell", person.News}, {"wants", person.Goal}} {
+            for _, detail := range []struct{ label, text string }{{"at", person.Place}, {"reacting", person.Reaction}, {"now", person.Doing}, {"just before", person.Recent}, {"news to tell", person.News}, {"wants", person.Goal}} {
                 if detail.text != "" {
                     lines.WriteString("; " + detail.label + ": " + detail.text)
                 }
