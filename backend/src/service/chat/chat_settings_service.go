@@ -37,6 +37,7 @@ type SettingsInput struct {
     WebTools *bool
     AutoMemory *bool
     SceneStatus *bool
+    OffScreen *bool
     NudgeAfterHours *int
 }
 
@@ -126,6 +127,10 @@ func (service *ChatSettingsService) Update(ctx context.Context, userID int64, ch
 
     if settingsInput.SceneStatus != nil {
         chat.SceneStatus = *settingsInput.SceneStatus
+    }
+
+    if settingsInput.OffScreen != nil {
+        chat.OffScreen = *settingsInput.OffScreen
     }
 
     if settingsInput.NudgeAfterHours != nil {

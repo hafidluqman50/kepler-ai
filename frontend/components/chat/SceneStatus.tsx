@@ -7,13 +7,20 @@ import { useState } from 'react';
 import { ChevronRight, Loader2, MapPin } from 'lucide-react';
 import { cva } from 'class-variance-authority';
 import { ChatDrawer } from '@/components/chat/ChatDrawer';
-import type { Scene } from '@/http/types';
+import { Button } from '@/components/ui/button';
+import type { OffScreenPerson, Scene } from '@/http/types';
 
 const lineStyle = cva('flex h-9 w-full shrink-0 items-center gap-2 border-b border-hairline-soft px-4 text-xs text-ink-soft');
 
 const textStyle = cva('min-w-0 truncate transition-opacity', { variants: { updating: { true: 'opacity-50', false: '' } } });
 
-const SceneStatus = ({ scene, updating }: { scene: Scene | null; updating: boolean }) => {
+interface SceneStatusProps {
+    scene: Scene | null;
+    updating: boolean;
+    onClearOffScreen: () => Promise<void>;
+}
+
+const SceneStatus = ({ scene, updating, onClearOffScreen }: SceneStatusProps) => {
     const [open, setOpen] = useState(false);
     if (!scene) {
         return (
@@ -69,11 +76,71 @@ const SceneStatus = ({ scene, updating }: { scene: Scene | null; updating: boole
                                 ))}
                             </ul>
                         )}
-                        <p className="text-xs text-ink-muted">Written by the AI after each reply. It is only for you; the character does not read it.</p>
+                        {!!scene.off_screen?.length && <OffScreenNotes people={scene.off_screen} updating={updating} onClear={onClearOffScreen} />}
+                        <p className="text-xs text-ink-muted">Written by the AI after each reply. The characters read only the off-screen part.</p>
                     </div>
                 </ChatDrawer>
             )}
         </>
+    );
+};
+
+interface OffScreenNotesProps {
+    people: OffScreenPerson[];
+    updating: boolean;
+    onClear: () => Promise<void>;
+}
+
+const OffScreenNotes = ({ people, updating, onClear }: OffScreenNotesProps) => {
+    const [shown, setShown] = useState(false);
+    const [clearing, setClearing] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    async function clear() {
+        setClearing(true);
+        setError(null);
+        try {
+            await onClear();
+        } catch (failure) {
+            setError((failure as Error).message);
+            setClearing(false);
+        }
+    }
+
+    return (
+        <section aria-label="Off screen" className="flex flex-col gap-3 rounded-[20px] bg-surface-control p-4">
+            <div className="flex items-center gap-2">
+                <h3 className="min-w-0 flex-1 text-sm font-medium">Off screen · {people.length}</h3>
+                {shown && (
+                    <Button variant="ghost" size="sm" onClick={clear} disabled={clearing || updating}>
+                        Clear
+                    </Button>
+                )}
+                <Button variant="outline" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>
+                    {shown ? 'Hide' : 'Show'}
+                </Button>
+            </div>
+            {!shown && <p className="text-xs text-ink-muted">What the others are doing meanwhile. Hidden, because it can spoil the story.</p>}
+            {error && (
+                <p role="alert" className="text-xs text-accent-pink">
+                    {error}
+                </p>
+            )}
+            {shown && (
+                <ul className="flex flex-col divide-y divide-hairline-soft">
+                    {people.map((person) => (
+                        <li key={person.name} className="flex flex-col gap-0.5 py-3 first:pt-0 last:pb-0">
+                            <span className="text-[15px] font-medium">{person.name}</span>
+                            {person.place && <span className="text-sm text-ink-soft">{person.place}</span>}
+                            {person.doing && <span className="text-sm text-ink-soft">{person.doing}</span>}
+                            {person.recent && <span className="text-sm text-ink-muted">Before: {person.recent}</span>}
+                            {person.goal && <span className="text-sm text-ink-muted">Wants: {person.goal}</span>}
+                            {person.news && <span className="text-sm text-ink-muted">Has news</span>}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </section>
     );
 };
 

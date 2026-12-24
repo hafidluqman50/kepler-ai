@@ -170,6 +170,7 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
             auto_memory,
             nudge_after_hours,
             scene_status,
+            off_screen,
         } = local;
         await onPatch({
             temperature,
@@ -184,6 +185,7 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
             auto_memory,
             nudge_after_hours,
             scene_status,
+            off_screen,
         });
         await onSaveMemory({
             story,
@@ -386,6 +388,21 @@ const ChatSettingsSheet = ({ onClose, chat, memory, onPatch, onSaveMemory, onSum
                                 id="scene-status"
                                 checked={local.scene_status}
                                 onCheckedChange={(checked) => setLocal({ ...local, scene_status: checked })}
+                            />
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <div className="flex flex-1 flex-col gap-0.5">
+                                <Label htmlFor="off-screen">Off-screen life</Label>
+                                <span className="text-xs text-ink-muted">
+                                    People who are not in the scene go on with their own lives and may turn up later with news. They never write first. Needs
+                                    Scene status, and sends the character card with it.
+                                </span>
+                            </div>
+                            <Switch
+                                id="off-screen"
+                                disabled={!local.scene_status}
+                                checked={local.scene_status && local.off_screen}
+                                onCheckedChange={(checked) => setLocal({ ...local, off_screen: checked })}
                             />
                         </div>
                         <div className="flex flex-col gap-2">

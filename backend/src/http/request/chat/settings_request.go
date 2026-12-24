@@ -22,6 +22,7 @@ type SettingsRequest struct {
     WebTools *bool `json:"web_tools"`
     AutoMemory *bool `json:"auto_memory"`
     SceneStatus *bool `json:"scene_status"`
+    OffScreen *bool `json:"off_screen"`
     NudgeAfterHours *int `json:"nudge_after_hours"`
 }
 

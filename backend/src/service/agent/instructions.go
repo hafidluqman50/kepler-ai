@@ -69,3 +69,19 @@ people: every person present in the scene, at most 6, most important first, by t
 state: what the person is doing or their condition, at most 8 words. feeling: at most 4 words.
 suggestions: 3 different short messages the user could send next, at most 10 words each, written as the user's own character in the language and way of speaking of the user's messages. Put actions in *asterisks* and leave speech plain. They fit this exact moment and lead in different directions.
 Keep what the previous status says unless the newest messages change it. Use an empty string for anything the messages do not tell. Add nothing that is not in the input.`
+
+const OffScreenPrompt = `Also follow the people of this story who are NOT in the scene now. They live their own lives while the user is elsewhere.
+Add to the JSON: "off_screen": [{"name": "...", "place": "...", "doing": "...", "recent": "...", "news": "...", "goal": "...", "coming": false}]
+Include every main person of the character card who is not present, and others who matter to the story, at most 5. Use the same names as before. Never include anyone listed in people, or the user's own character.
+place: where they are, at most 6 words. doing: what they do right now, at most 10 words. recent: what they did just before, at most 12 words. goal: what they want, at most 12 words.
+news: something they found out, saw or decided that people in the scene do not know yet, at most 20 words. Often empty. Keep it until it is told in the scene, then empty it.
+coming: true only when they are on their way to the user's scene for a reason of their own. Several people may come, together or separately, but most of the time nobody does. When someone who was coming has entered, move them to people.
+Continue from the previous status: each person moves on from where they were, in character, toward their own goal. Much of what they do has nothing to do with the user. Improvise: they go where they like, find things, run into each other, help, argue, hide things. People who are together must agree on where they are and what happened between them.
+Move them only as far as story time has passed in the newest messages: a short fight changes little, a new day changes a lot.
+They know only what they saw, heard or were told, never what happens in a scene they did not see.
+Whatever they find must fit the card and the story. It never decides the past, feelings or actions of the user's character.
+The rule to add nothing that is not in the input does not apply to off_screen.`
+
+const OffScreenGuidance = `The people below are not in the scene. This is what they are doing meanwhile. The user cannot see it: never list it, explain it or narrate their side.
+They enter only through the story, in this reply, when it fits the moment. Someone marked "on the way" should arrive in this reply unless it would break the moment; several may arrive together. When someone enters, let it show where they come from and what they were doing, and let them tell their news in their own words.
+If the user goes to a person's place or contacts them, find them there, doing that. Leave everyone else out. Nobody knows what happened in a scene they did not see.`

@@ -1,6 +1,7 @@
 package agent_test
 
 import (
+    "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/service/agent"
     "strings"
     "testing"
@@ -60,6 +61,36 @@ func TestBuild_OrdersSectionsAndFillsPlaceholders(t *testing.T) {
     last := builtPrompt.Messages[len(builtPrompt.Messages)-1]
     if last.Role != "user" || last.Content != "Bisa ramal nasibku?" {
         t.Errorf("expected the newest user message last, got %+v", last)
+    }
+}
+
+func TestBuild_PlacesTheNewestOffScreenNotesWithTheAuthorNote(t *testing.T) {
+    notes := func(names ...string) *model.Scene {
+        scene := &model.Scene{}
+        for _, name := range names {
+            scene.OffScreen = append(scene.OffScreen, model.OffScreenPerson{Name: name, Place: "the roof", News: "the report is forged", Coming: true})
+        }
+
+        return scene
+    }
+
+    input := baseInput()
+    input.AuthorNote, input.AuthorNoteDepth = "Keep it warm.", 1
+    input.History = []agent.HistoryMessage{{Role: "assistant", Content: "one", Scene: notes("Nira")}, {Role: "user", Content: "two"}, {Role: "assistant", Content: "three", Scene: notes("Talia", "Damon")}, {Role: "user", Content: "four"}}
+    built := agent.Build(input)
+    placed := built.Messages[len(built.Messages)-2]
+    if placed.Role != "system" || !strings.Contains(placed.Content, "- Talia (on the way); at: the roof; news to tell: the report is forged") || !strings.Contains(placed.Content, "- Damon (on the way)") || strings.Contains(placed.Content, "Nira") || !strings.Contains(placed.Content, "Keep it warm.") {
+        t.Fatalf("expected the newest notes before the last message, got %+v", placed)
+    }
+
+    input.History = input.History[:2]
+    if earlier := agent.Build(input); !strings.Contains(earlier.Messages[len(earlier.Messages)-2].Content, "Nira") {
+        t.Fatal("expected the notes that belong to that point of the story")
+    }
+
+    input.History = []agent.HistoryMessage{{Role: "assistant", Content: "one", Scene: notes("Nira")}, {Role: "assistant", Content: "two", Scene: &model.Scene{}}, {Role: "user", Content: "three"}}
+    if cleared := agent.Build(input); strings.Contains(cleared.Messages[len(cleared.Messages)-2].Content, "Off screen") {
+        t.Fatal("expected cleared notes not to fall back to older ones")
     }
 }
 

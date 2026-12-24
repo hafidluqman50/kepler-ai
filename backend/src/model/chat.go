@@ -25,6 +25,7 @@ type Chat struct {
     WebTools bool `gorm:"column:web_tools" json:"web_tools"`
     AutoMemory bool `gorm:"column:auto_memory" json:"auto_memory"`
     SceneStatus bool `gorm:"column:scene_status" json:"scene_status"`
+    OffScreen bool `gorm:"column:off_screen" json:"off_screen"`
     NudgeAfterHours int `gorm:"column:nudge_after_hours" json:"nudge_after_hours"`
     NudgedFor int64 `gorm:"column:nudged_for" json:"-"`
     ReadUntil int64 `gorm:"column:read_until" json:"-"`

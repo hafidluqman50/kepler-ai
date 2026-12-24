@@ -163,5 +163,6 @@ func (service *ChatNudgeService) saveNudge(ctx context.Context, chat model.Chat,
 
 func nudgeLimits(chat model.Chat) model.Chat {
     chat.MaxTokens, chat.Reasoning, chat.WebTools, chat.ReplyLength = nudgeTokens, "off", false, ""
+    chat.OffScreen = false
     return chat
 }

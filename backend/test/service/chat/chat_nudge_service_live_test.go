@@ -113,6 +113,15 @@ func TestSendNudges_OnlyWritesInChatsLeftHanging(t *testing.T) {
     }
 }
 
+func TestSendNudges_LeavesOffScreenPeopleOut(t *testing.T) {
+    fixture, provider := newNudgeFixture(t, 4, 24, 30)
+    fixture.database.Exec("UPDATE chats SET scene_status = true, off_screen = true WHERE id = ?", fixture.chat.ID)
+    fixture.database.Exec(`UPDATE chat_messages SET scene = '{"place":"Gate","off_screen":[{"name":"Talia","coming":true}]}' WHERE chat_id = ? AND role = 'assistant'`, fixture.chat.ID)
+    if report := sendNudges(t, fixture); report.Written != 1 || strings.Contains(provider.bodies[0], "[Off screen]") {
+        t.Fatalf("expected a message without the notes, got %+v", report)
+    }
+}
+
 func TestSendNudges_WritesOncePerSilence(t *testing.T) {
     fixture, provider := newNudgeFixture(t, 4, 24, 30)
     if report := sendNudges(t, fixture); report.Written != 1 {

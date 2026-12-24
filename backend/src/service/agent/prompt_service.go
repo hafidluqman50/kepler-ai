@@ -52,6 +52,7 @@ type HistoryMessage struct {
     Role string
     Content string
     Images []string
+    Scene *model.Scene
 }
 
 type PromptInput struct {
@@ -246,6 +247,12 @@ func Build(input PromptInput) BuiltPrompt {
         note += hint
     }
 
+    noteTokens := EstimateTokens(note)
+    offScreen := offScreenText(input.History)
+    if offScreen != "" {
+        note = strings.TrimSpace(offScreen + "\n\n" + note)
+    }
+
     history := make([]PromptMessage, len(input.History))
     imageMessages := 0
     for historyIndex := len(input.History) - 1; historyIndex >= 0; historyIndex-- {
@@ -367,8 +374,12 @@ func Build(input PromptInput) BuiltPrompt {
         sections = append(sections, PromptSection{Name: "lore_in_chat", Tokens: chatLoreTokens})
     }
 
-    if note != "" {
-        sections = append(sections, PromptSection{Name: "author_note", Tokens: EstimateTokens(note)})
+    if noteTokens > 0 {
+        sections = append(sections, PromptSection{Name: "author_note", Tokens: noteTokens})
+    }
+
+    if offScreen != "" {
+        sections = append(sections, PromptSection{Name: "off_screen", Tokens: EstimateTokens(offScreen)})
     }
 
     return BuiltPrompt{

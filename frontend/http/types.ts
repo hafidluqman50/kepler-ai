@@ -125,6 +125,7 @@ export type Chat = {
     web_tools: boolean;
     auto_memory: boolean;
     scene_status: boolean;
+    off_screen: boolean;
     nudge_after_hours: number;
     updated_at: string;
 };
@@ -155,7 +156,16 @@ export type TokenUsage = {
 
 export type Swipe = { content: string; reasoning: string; truncated: boolean; tools?: ToolActivity[]; usage?: TokenUsage; scene?: Scene | null };
 
-export type Scene = { place: string; time: string; mood: string; people: { name: string; state: string; feeling: string }[]; suggestions?: string[] };
+export type OffScreenPerson = { name: string; place: string; doing: string; recent: string; news: string; goal: string };
+
+export type Scene = {
+    place: string;
+    time: string;
+    mood: string;
+    people: { name: string; state: string; feeling: string }[];
+    suggestions?: string[];
+    off_screen?: OffScreenPerson[];
+};
 
 export type WebSearchStatus = { has_key: boolean; key_hint: string };
 

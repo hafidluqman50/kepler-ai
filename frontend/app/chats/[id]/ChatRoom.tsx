@@ -312,6 +312,11 @@ const ChatRoom = () => {
         }
     }
 
+    async function clearOffScreen() {
+        const cleared = await api.clearOffScreen(chatId);
+        setMessages((current) => current.map((message) => (message.id === cleared.id ? cleared : message)));
+    }
+
     async function newChat() {
         if (!character || starting) return;
         setStarting(true);
@@ -371,7 +376,7 @@ const ChatRoom = () => {
                 />
             </header>
             {chat && <ContextUsage usage={lastUsage} estimate={estimate} contextSize={chat.context_size} totals={totals} />}
-            {chat?.scene_status && (scene || updatingScene) && <SceneStatus scene={scene ?? null} updating={updatingScene} />}
+            {chat?.scene_status && (scene || updatingScene) && <SceneStatus scene={scene ?? null} updating={updatingScene} onClearOffScreen={clearOffScreen} />}
 
             <div ref={list} aria-live="polite" className="no-scrollbar flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-6">
                 {messages.map((message, index) => {

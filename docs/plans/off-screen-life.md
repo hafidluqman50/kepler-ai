@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
-| **Status** | Draft |
+| **Version** | 1.3 |
+| **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
 
@@ -11,6 +11,8 @@
 |---|---|---|
 | 1.0 | 2026-12-24 | Initial draft, from the owner's request: people of one card act on their own while they are not in the scene, and never write first |
 | 1.1 | 2026-12-24 | Owner feedback: several people may arrive together. Definition of Done: the one-at-a-time limit is gone; people may find things, meet each other off screen and come with news. New section "Improvisation". Code Shape: `News` added, every `Coming` is kept. Wireframe and Verification Plan updated |
+| 1.2 | 2026-12-24 | Approved. Code Shape: `HistoryMessage` carries the whole `Scene`, so cleared notes are not replaced by older ones; the notes join the author's note message instead of adding another system message. Known limits: after the switch is turned on, the first notes are written after the next reply |
+| 1.3 | 2026-12-24 | Status: Done. Verification Plan: results recorded |
 
 ## Problem Statement
 
@@ -74,7 +76,8 @@ story. Rules given to the model:
 - *Real-time progress while the user is away.* Costs tokens when nobody reads,
   and story time does not follow the clock.
 
-**Known limits.** If the user answers before the notes are finished, that reply
+**Known limits.** After the switch is turned on, the first notes are written
+after the next reply and used by the one after it. If the user answers before the notes are finished, that reply
 uses the older notes and the next notes catch up (up to 6 messages). A wrong
 note can steer the story; Clear and the switch are the way out. Prompt preview
 shows the exact prompt, so it shows the notes too.
@@ -115,7 +118,7 @@ type SceneRequest struct { Previous *model.Scene; Messages []model.ChatMessage; 
 // Before
 type HistoryMessage struct { Role, Content string; Images []string }
 // After: filled only when the switch is on
-type HistoryMessage struct { Role, Content string; Images []string; OffScreen []model.OffScreenPerson }
+type HistoryMessage struct { Role, Content string; Images []string; Scene *model.Scene }
 
 func offScreenText(history []HistoryMessage) string // newest notes in the history given to Build
 func (service *ChatSceneService) ClearOffScreen(ctx, userID int64, chatID string) (model.ChatMessage, error)
@@ -179,3 +182,15 @@ you send ─► reply written with the notes ─► someone coming and it fits? 
 - Quality with a real model is `UNVERIFIED`; judged with the owner in the
   four-person chat, together with the real token cost.
 - Migration 013 on the Neon test branch, then on main after approval.
+
+### Results (1.3)
+
+- The whole Go suite passes, with new tests for placing the notes, earlier
+  notes on Regenerate, cleared notes, two people coming together, one request
+  for both parts, the card sent only with the switch on, and "Text me first"
+  without notes.
+- Playwright 390 / 1440, no page errors: the switch needs Scene status; notes
+  hidden until Show; news not revealed; Clear keeps the status; no message
+  appears without the user writing; notes return after the next reply.
+- Migration 013 ran on the Neon test branch and on main.
+- Still `UNVERIFIED`: how well a real model plays it, and the token cost.

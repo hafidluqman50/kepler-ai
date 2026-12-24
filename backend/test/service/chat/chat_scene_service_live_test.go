@@ -200,3 +200,57 @@ func TestScene_ReadsAMoveWhoseStatusWasSkipped(t *testing.T) {
         t.Fatal("expected every message since the library, and nothing older")
     }
 }
+
+func TestOffScreen_LivesInTheNotesUntilTheNextReply(t *testing.T) {
+    ctx := context.Background()
+    fixture := newSceneFixture(t, 4)
+    notes := `{"place":"Arena","people":[{"name":"Circe"}],"off_screen":[{"name":"Talia","doing":"runs down the stairs","news":"the report is forged","coming":true},{"name":"Damon","news":"he saw who left it","coming":true}]}`
+    fixture.provider.replies = []string{notes, notes}
+    first, err := fixture.refreshScene()
+    if err != nil || first.Scene.OffScreen != nil || strings.Contains(fixture.provider.requests[0], "Character card:") {
+        t.Fatalf("expected no notes and no card while the switch is off, got %+v (%v)", first.Scene, err)
+    }
+
+    enabled := true
+    if _, err := fixture.services.Settings.Update(ctx, fixture.user.ID, fixture.chat.ID, chat.SettingsInput{OffScreen: &enabled}); err != nil {
+        t.Fatalf("expected off-screen life on, got %v", err)
+    }
+
+    for _, message := range []model.ChatMessage{{ChatID: fixture.chat.ID, Role: model.RoleUser, Content: "I attack."}, {ChatID: fixture.chat.ID, Role: model.RoleAssistant, Content: "Circe blocks."}} {
+        if err := fixture.repositories.Chat.AddMessage(ctx, &message); err != nil {
+            t.Fatalf("expected a message, got %v", err)
+        }
+    }
+
+    second, err := fixture.refreshScene()
+    if err != nil || len(second.Scene.OffScreen) != 2 || len(fixture.provider.requests) != 2 || !strings.Contains(fixture.provider.requests[1], "Character card:") {
+        t.Fatalf("expected both people from one request with the card, got %+v (%v)", second.Scene, err)
+    }
+
+    placed := func() string {
+        built, err := fixture.services.Replies.Preview(ctx, fixture.user.ID, fixture.chat.ID)
+        if err != nil {
+            t.Fatalf("expected a prompt, got %v", err)
+        }
+
+        var text strings.Builder
+        for _, message := range built.Messages {
+            text.WriteString(message.Content + "\n")
+        }
+
+        return text.String()
+    }
+
+    if prompt := placed(); !strings.Contains(prompt, "- Talia (on the way)") || !strings.Contains(prompt, "news to tell: he saw who left it") {
+        t.Fatal("expected both arrivals with their news in the next prompt")
+    }
+
+    cleared, err := fixture.services.Scenes.ClearOffScreen(ctx, fixture.user.ID, fixture.chat.ID)
+    if err != nil || cleared.ID != second.ID || cleared.Scene.Place != "Arena" || len(cleared.Scene.OffScreen) != 0 || strings.Contains(placed(), "[Off screen]") {
+        t.Fatalf("expected the notes gone and the status kept, got %+v (%v)", cleared.Scene, err)
+    }
+
+    if _, err := fixture.services.Scenes.ClearOffScreen(ctx, fixture.user.ID+1, fixture.chat.ID); statusOf(err) != http.StatusNotFound {
+        t.Fatalf("expected another user refused, got %v", err)
+    }
+}

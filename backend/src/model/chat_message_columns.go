@@ -23,12 +23,23 @@ type ScenePerson struct {
     Feeling string `json:"feeling"`
 }
 
+type OffScreenPerson struct {
+    Name string `json:"name"`
+    Place string `json:"place"`
+    Doing string `json:"doing"`
+    Recent string `json:"recent"`
+    News string `json:"news"`
+    Goal string `json:"goal"`
+    Coming bool `json:"coming"`
+}
+
 type Scene struct {
     Place string `json:"place"`
     Time string `json:"time"`
     Mood string `json:"mood"`
     People []ScenePerson `json:"people"`
     Suggestions []string `json:"suggestions,omitempty"`
+    OffScreen []OffScreenPerson `json:"off_screen,omitempty"`
 }
 
 func (scene Scene) Value() (driver.Value, error) {

@@ -46,3 +46,10 @@ func TestParseScene_KeepsThreeDifferentSuggestions(t *testing.T) {
         t.Fatalf("expected suggestions alone not to be a status, got %+v", scene)
     }
 }
+
+func TestParseScene_KeepsPeopleOffScreenWhoAreNotPresent(t *testing.T) {
+    scene := agent.ParseScene(`{"place":"Arena","people":[{"name":"Circe"},{"name":"Damon Blackwood"}],"off_screen":[{"name":"Talia","news":"the report is forged","coming":true},{"name":"damon"},{"name":"Luqman"},{"name":"Nira","coming":true},{"name":"nira"},{"name":"A"},{"name":"B"},{"name":"C"},{"name":"D"}]}`, "Luqman")
+    if scene == nil || len(scene.OffScreen) != 5 || scene.OffScreen[0].Name != "Talia" || !scene.OffScreen[0].Coming || scene.OffScreen[1].Name != "Nira" || !scene.OffScreen[1].Coming {
+        t.Fatalf("expected Talia and Nira coming together and no one twice, got %+v", scene)
+    }
+}

@@ -215,6 +215,7 @@ const api = {
     saveMemory: (id: string, input: MemoryInput) => request<MemoryState>('PUT', `/chats/${id}/memory`, input),
     compactMemory: (id: string, force = false) => request<MemoryState>('POST', `/chats/${id}/memory/compact`, { force }),
     refreshScene: (id: string) => request<ChatMessage>('POST', `/chats/${id}/scene`),
+    clearOffScreen: (id: string) => request<ChatMessage>('DELETE', `/chats/${id}/off-screen`),
     promptPreview: (id: string) => request<PromptPreview>('GET', `/chats/${id}/prompt-preview`),
     sendMessage: (id: string, content: string, images: string[], handlers: StreamHandlers, signal?: AbortSignal) =>
         stream(`/chats/${id}/messages`, { content, images }, handlers, signal),

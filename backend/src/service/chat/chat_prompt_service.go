@@ -88,7 +88,12 @@ func (service *ChatPromptService) Load(ctx context.Context, chat model.Chat) (ag
             continue
         }
 
-        input.History = append(input.History, agent.HistoryMessage{Role: message.Role, Content: message.Content, Images: message.Images})
+        entry := agent.HistoryMessage{Role: message.Role, Content: message.Content, Images: message.Images}
+        if chat.SceneStatus && chat.OffScreen {
+            entry.Scene = message.Scene
+        }
+
+        input.History = append(input.History, entry)
     }
 
     scripts, err := service.Scripts.ForCharacter(ctx, character.ID)

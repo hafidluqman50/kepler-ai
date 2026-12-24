@@ -16,6 +16,8 @@ const (
     maxScenePeople = 6
     maxSceneRunes = 120
     maxSuggestions = 3
+    maxOffScreen = 5
+    maxDefinitionRunes = 16000
 )
 
 type SceneRequest struct {
@@ -23,6 +25,7 @@ type SceneRequest struct {
     Messages []model.ChatMessage
     CharName string
     UserName string
+    Definition string
 }
 
 func WriteScene(ctx context.Context, replyModel external.ReplyModel, request SceneRequest) (*model.Scene, model.TokenUsage, error) {
@@ -30,6 +33,10 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
     if request.Previous != nil {
         status := *request.Previous
         status.Suggestions = nil
+        if request.Definition == "" {
+            status.OffScreen = nil
+        }
+
         raw, err := json.Marshal(status)
         if err != nil {
             return nil, model.TokenUsage{}, err
@@ -38,14 +45,26 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
         previous = string(raw)
     }
 
-    text, usage, err := generateMemory(ctx, replyModel, ScenePrompt,
-        "Previous status:\n"+previous+"\n\nThe user's own character: "+request.UserName+
+    instruction, card := ScenePrompt, ""
+    if request.Definition != "" {
+        definition := []rune(fill(request.Definition, request.CharName, request.UserName))
+        instruction += "\n\n" + OffScreenPrompt
+        card = "Character card:\n" + string(definition[:min(len(definition), maxDefinitionRunes)]) + "\n\n"
+    }
+
+    text, usage, err := generateMemory(ctx, replyModel, instruction,
+        card+"Previous status:\n"+previous+"\n\nThe user's own character: "+request.UserName+
             "\n\nNewest messages:\n"+spokenLines(request.Messages, request.CharName, request.UserName))
     if err != nil {
         return nil, model.TokenUsage{}, err
     }
 
-    return ParseScene(text, request.UserName), usage, nil
+    scene := ParseScene(text, request.UserName)
+    if scene != nil && request.Definition == "" {
+        scene.OffScreen = nil
+    }
+
+    return scene, usage, nil
 }
 
 func ParseScene(text, userName string) *model.Scene {
@@ -64,7 +83,7 @@ func ParseScene(text, userName string) *model.Scene {
         people = append(people, model.ScenePerson{Name: person.Name, State: clipSceneText(person.State), Feeling: clipSceneText(person.Feeling)})
     }
 
-    scene = model.Scene{Place: clipSceneText(scene.Place), Time: clipSceneText(scene.Time), Mood: clipSceneText(scene.Mood), People: people, Suggestions: readSuggestions(scene.Suggestions)}
+    scene = model.Scene{Place: clipSceneText(scene.Place), Time: clipSceneText(scene.Time), Mood: clipSceneText(scene.Mood), People: people, Suggestions: readSuggestions(scene.Suggestions), OffScreen: readOffScreen(scene.OffScreen, people, userName)}
     if scene.Place == "" && scene.Time == "" && scene.Mood == "" && len(people) == 0 {
         return nil
     }
@@ -82,6 +101,65 @@ func readSuggestions(suggestions []string) []string {
     }
 
     return kept
+}
+
+func readOffScreen(offScreen []model.OffScreenPerson, present []model.ScenePerson, userName string) []model.OffScreenPerson {
+    taken := []string{userName}
+    for _, person := range present {
+        taken = append(taken, person.Name)
+    }
+
+    var kept []model.OffScreenPerson
+    for _, person := range offScreen {
+        person.Name = clipSceneText(person.Name)
+        if person.Name == "" || len(kept) == maxOffScreen || slices.ContainsFunc(taken, func(name string) bool { return samePerson(name, person.Name) }) {
+            continue
+        }
+
+        taken = append(taken, person.Name)
+        for _, field := range []*string{&person.Place, &person.Doing, &person.Recent, &person.News, &person.Goal} {
+            *field = clipSceneText(*field)
+        }
+
+        kept = append(kept, person)
+    }
+
+    return kept
+}
+
+func samePerson(first, second string) bool {
+    first, second = strings.ToLower(strings.TrimSpace(first)), strings.ToLower(strings.TrimSpace(second))
+    return first == second || (first != "" && second != "" && (strings.HasPrefix(first, second+" ") || strings.HasPrefix(second, first+" ")))
+}
+
+func offScreenText(history []HistoryMessage) string {
+    for index := len(history) - 1; index >= 0; index-- {
+        if history[index].Scene == nil {
+            continue
+        }
+
+        if len(history[index].Scene.OffScreen) == 0 {
+            return ""
+        }
+
+        var lines strings.Builder
+        for _, person := range history[index].Scene.OffScreen {
+            lines.WriteString("\n- " + person.Name)
+            if person.Coming {
+                lines.WriteString(" (on the way)")
+            }
+
+            for _, detail := range []struct{ label, text string }{{"at", person.Place}, {"now", person.Doing}, {"just before", person.Recent}, {"news to tell", person.News}, {"wants", person.Goal}} {
+                if detail.text != "" {
+                    lines.WriteString("; " + detail.label + ": " + detail.text)
+                }
+            }
+        }
+
+        return "[Off screen]\n" + OffScreenGuidance + lines.String()
+    }
+
+    return ""
 }
 
 func clipSceneText(text string) string {

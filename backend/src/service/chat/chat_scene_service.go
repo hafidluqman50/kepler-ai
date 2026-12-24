@@ -1,6 +1,6 @@
 package chat
 
-// Owns: writing the scene status of the newest reply and storing it on that version.
+// Owns: writing the scene status and off-screen notes of the newest reply, storing them on that version, clearing the notes.
 // Does not own: what the model is asked (service/agent/scene_service.go).
 
 import (
@@ -17,6 +17,7 @@ const maxSceneMessages = 6
 
 type ChatSceneService struct {
     Chats *repository.ChatRepository
+    Characters *repository.CharacterRepository
     Storage *ChatStorageService
     Memory *ChatMemoryService
     LLM LLMSource
@@ -54,13 +55,70 @@ func (service *ChatSceneService) Refresh(ctx context.Context, userID int64, chat
 
     previous, newest := sinceLastScene(messages)
     charName, userName := service.Memory.speakerNames(ctx, chat)
-    scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previous, Messages: newest, CharName: charName, UserName: userName})
+    definition, err := service.definition(ctx, chat)
+    if err != nil {
+        return model.ChatMessage{}, err
+    }
+
+    scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previous, Messages: newest, CharName: charName, UserName: userName, Definition: definition})
     if err != nil {
         slog.WarnContext(ctx, "chat: scene status failed", "chat_id", chatID, "message_id", last.ID, "error", err)
         return model.ChatMessage{}, providerError(err)
     }
 
     return service.store(ctx, chatID, last, scene, usage)
+}
+
+func (service *ChatSceneService) definition(ctx context.Context, chat model.Chat) (string, error) {
+    if !chat.OffScreen {
+        return "", nil
+    }
+
+    character, ok, err := service.Characters.FindWithDefinition(ctx, chat.CharacterID)
+    if err != nil {
+        return "", err
+    }
+
+    if !ok {
+        return "", &core.AppError{Message: "chat: not found", StatusCode: http.StatusNotFound}
+    }
+
+    return character.PromptName() + "\n" + character.Personality + "\n\n" + character.Scenario, nil
+}
+
+func (service *ChatSceneService) ClearOffScreen(ctx context.Context, userID int64, chatID string) (model.ChatMessage, error) {
+    if _, err := service.Storage.Owned(ctx, userID, chatID); err != nil {
+        return model.ChatMessage{}, err
+    }
+
+    var cleared model.ChatMessage
+    err := service.Transactions.Run(ctx, func(repositories *repository.Registry) error {
+        if _, err := repositories.Chat.LockChat(ctx, chatID); err != nil {
+            return err
+        }
+
+        messages, err := repositories.Chat.Messages(ctx, chatID)
+        if err != nil {
+            return err
+        }
+
+        for index := len(messages) - 1; index >= 0; index-- {
+            if messages[index].Scene == nil {
+                continue
+            }
+
+            swipe := messages[index].Current()
+            scene := *swipe.Scene
+            scene.OffScreen = nil
+            swipe.Scene = &scene
+            messages[index].SetCurrent(swipe)
+            cleared = messages[index]
+            return repositories.Chat.UpdateMessage(ctx, &cleared)
+        }
+
+        return &core.AppError{Message: "chat: there are no off-screen notes", StatusCode: http.StatusNotFound}
+    })
+    return cleared, err
 }
 
 func (service *ChatSceneService) store(ctx context.Context, chatID string, described model.ChatMessage, scene *model.Scene, usage model.TokenUsage) (model.ChatMessage, error) {
