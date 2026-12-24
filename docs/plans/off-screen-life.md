@@ -2,8 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.12 | 2026-12-24 | Owner requirement: scene and off-screen notes are never later than the reply, and an event is felt in the same reply. New section "Ready With the Reply" |
-| 1.13 |
+| **Version** | 1.14 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -22,7 +21,9 @@
 | 1.9 | 2026-12-24 | Bug fix from the owner's report: the reactions came, but four people did the same rescue in the same corridor for three replies. New section "Life Goes On"; it replaces the story-time limit in Definition of Done |
 | 1.10 | 2026-12-24 | Owner requirement: people off screen act on their own will and change with every reply, even when the user stays in one place for ten replies. New section "A Will of Their Own"; Definition of Done updated |
 | 1.11 | 2026-12-24 | Owner report: the notes come so late that two or three messages pass without them. New section "In Time"; it replaces the second request of 1.9 and 1.10 in most cases |
+| 1.12 | 2026-12-24 | Owner requirement: scene and off-screen notes are never later than the reply, and an event is felt in the same reply. New section "Ready With the Reply" |
 | 1.13 | 2026-12-24 | "Ready With the Reply": results recorded |
+| 1.14 | 2026-12-24 | Header and changelog: the title, version and row 1.12 were lost by a faulty edit in 1.13 and are restored |
 
 ## Problem Statement
 
