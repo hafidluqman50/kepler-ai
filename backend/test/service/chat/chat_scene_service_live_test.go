@@ -507,7 +507,7 @@ func TestScene_DoesNotThinkUnlessTheProviderInsists(t *testing.T) {
         t.Fatalf("expected a scene from the retry, got %v", err)
     }
 
-    if efforts := fixture.provider.efforts; len(efforts) != 2 || efforts[0] != "none" || efforts[1] != "" {
+    if efforts := fixture.provider.efforts; len(efforts) != 2 || efforts[0] != "off" || efforts[1] != "" {
         t.Fatalf("expected thinking off first and left alone after a refusal, got %q", efforts)
     }
 }

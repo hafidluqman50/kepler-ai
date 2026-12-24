@@ -110,3 +110,20 @@ func TestWithSessionID_WithoutAChatUsesOneRandomValue(t *testing.T) {
         t.Fatalf("expected one stable value, got %q", first)
     }
 }
+
+func TestLLMService_KnowsTheWordForNoThinking(t *testing.T) {
+    service := &external.LLMService{}
+    for _, expected := range []struct{ baseURL, modelName, word string }{
+        {"https://api.commandcode.ai/provider/v1", "deepseek/deepseek-v4.1-flash", "off"},
+        {"https://api.commandcode.ai/provider/v1", "deepseek/deepseek-v4-flash-fast", ""},
+        {"https://api.commandcode.ai/provider/v1", "google/gemini-3.8-flash", ""},
+        {"https://api.deepseek.com", "deepseek-flash", "none"},
+        {"https://openrouter.ai/api/v1", "deepseek/deepseek-v4.1-flash", "none"},
+        {"https://commandcode.ai.example.com/v1", "deepseek-flash", "none"},
+    } {
+        replyModel, err := service.ReplyModel(context.Background(), external.LLMConnection{BaseURL: expected.baseURL, APIKey: "k", Model: expected.modelName})
+        if err != nil || replyModel.ThinkingOff != expected.word || (len(replyModel.WithoutThinking()) == 0) != (expected.word == "") {
+            t.Fatalf("expected %q for %s at %s, got %q (%v)", expected.word, expected.modelName, expected.baseURL, replyModel.ThinkingOff, err)
+        }
+    }
+}

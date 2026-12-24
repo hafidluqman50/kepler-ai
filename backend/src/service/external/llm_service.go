@@ -12,6 +12,7 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/config"
     "io"
     "net/http"
+    "net/url"
     "strings"
     "time"
 
@@ -36,7 +37,7 @@ type LLMConnection struct {
 type ReplyModel struct {
     Model einomodel.ToolCallingChatModel
     OpenRouter bool
-    ThinksByDefault bool
+    ThinkingOff string
 }
 
 type ReplyParams struct {
@@ -60,7 +61,30 @@ func (service *LLMService) ReplyModel(ctx context.Context, connection LLMConnect
         return ReplyModel{}, fmt.Errorf("llm: build model: %w", err)
     }
 
-    return ReplyModel{Model: chatModel, OpenRouter: strings.Contains(strings.ToLower(connection.BaseURL), "openrouter.ai"), ThinksByDefault: strings.Contains(strings.ToLower(connection.Model), "deepseek")}, nil
+    return ReplyModel{Model: chatModel, OpenRouter: strings.Contains(strings.ToLower(connection.BaseURL), "openrouter.ai"), ThinkingOff: thinkingOff(connection)}, nil
+}
+
+func thinkingOff(connection LLMConnection) string {
+    modelName := strings.ToLower(connection.Model)
+    if !strings.Contains(modelName, "deepseek") {
+        return ""
+    }
+
+    address, err := url.Parse(connection.BaseURL)
+    if err != nil || !isCommandCode(address.Hostname()) {
+        return "none"
+    }
+
+    if strings.HasSuffix(modelName, "deepseek-v4-flash-fast") {
+        return ""
+    }
+
+    return "off"
+}
+
+func isCommandCode(host string) bool {
+    host = strings.ToLower(host)
+    return host == "commandcode.ai" || strings.HasSuffix(host, ".commandcode.ai")
 }
 
 type sessionTransport struct {
@@ -77,8 +101,7 @@ func WithSessionID(next http.RoundTripper, sessionID string) http.RoundTripper {
 }
 
 func (transport *sessionTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-    host := strings.ToLower(request.URL.Hostname())
-    if host != "commandcode.ai" && !strings.HasSuffix(host, ".commandcode.ai") {
+    if !isCommandCode(request.URL.Hostname()) {
         return transport.next.RoundTrip(request)
     }
 
@@ -170,15 +193,15 @@ func (replyModel ReplyModel) Options(params ReplyParams) []einomodel.Option {
 }
 
 func (replyModel ReplyModel) WithoutThinking() []einomodel.Option {
-    if !replyModel.ThinksByDefault {
+    if replyModel.ThinkingOff == "" {
         return nil
     }
 
     if replyModel.OpenRouter {
-        return []einomodel.Option{openai.WithExtraFields(map[string]any{"reasoning": map[string]string{"effort": "none"}})}
+        return []einomodel.Option{openai.WithExtraFields(map[string]any{"reasoning": map[string]string{"effort": replyModel.ThinkingOff}})}
     }
 
-    return []einomodel.Option{openai.WithExtraFields(map[string]any{"reasoning_effort": "none"})}
+    return []einomodel.Option{openai.WithExtraFields(map[string]any{"reasoning_effort": replyModel.ThinkingOff})}
 }
 
 type UpstreamError struct {

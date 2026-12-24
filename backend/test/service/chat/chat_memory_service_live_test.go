@@ -192,7 +192,7 @@ func (fixture compactionFixture) with(chatModel einomodel.ToolCallingChatModel, 
     fixture.chatModel, fixture.sessions = chatModel, &[]string{}
     fixture.services = chat.NewServices(chat.Dependencies{
         Repos: fixture.repositories, Transactions: &repository.Transactions{DB: fixture.database},
-        LLM: fixedLLM{external.ReplyModel{Model: chatModel, ThinksByDefault: true}, fixture.sessions}, Web: noWeb{}, Media: media,
+        LLM: fixedLLM{external.ReplyModel{Model: chatModel, ThinkingOff: "off"}, fixture.sessions}, Web: noWeb{}, Media: media,
     })
     return fixture
 }

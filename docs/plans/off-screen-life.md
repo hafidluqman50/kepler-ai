@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.14 |
+| **Version** | 1.15 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -24,6 +24,7 @@
 | 1.12 | 2026-12-24 | Owner requirement: scene and off-screen notes are never later than the reply, and an event is felt in the same reply. New section "Ready With the Reply" |
 | 1.13 | 2026-12-24 | "Ready With the Reply": results recorded |
 | 1.14 | 2026-12-24 | Header and changelog: the title, version and row 1.12 were lost by a faulty edit in 1.13 and are restored |
+| 1.15 | 2026-12-24 | Bug fix found in the production log: Command Code refused `reasoning_effort: "none"`, so every notes request was sent twice and still thought. New section "Off, Not None"; the `UNVERIFIED` times of 1.12 are measured |
 
 ## Problem Statement
 
@@ -463,3 +464,24 @@ Results: all of the above passed at 390 and 1440 px with a stand-in model. Three
 messages in a row, each sent the moment the last reply was done, kept all their
 scenes without a call to `POST /scene`; Stop while the scene was being written
 kept the full reply once.
+
+## Off, Not None (1.15)
+
+Production log: `provider answered 400: Invalid option: expected one of
+"off"|"low"|"medium"|"high"|"xhigh"|"max"`, followed by the existing retry
+without the option. The model kept thinking (9,472 of 12,562 output tokens in
+six calls).
+
+- Command Code spells it `off`; DeepSeek itself and OpenRouter spell it `none`.
+  `ReplyModel.ThinkingOff` holds the word for the provider, empty when there is
+  none. It replaces `ThinksByDefault`.
+- `deepseek-v4-flash-fast` at Command Code refuses `off` as well
+  (<https://github.com/magpie-community/plugins/issues/334>) and gets nothing.
+
+Measured in production with 1.12, still thinking and with the refused request:
+the scene was ready 6.5 seconds after the text for a new reply and 15.7 seconds
+for another version. The time without thinking is `UNVERIFIED` until the
+owner's next reply.
+
+Verification: a unit test of the word per provider and model; the live test of
+the fallback stays.
