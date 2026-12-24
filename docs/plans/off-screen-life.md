@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.0 |
+| **Version** | 1.1 |
 | **Status** | Draft |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -10,6 +10,7 @@
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-24 | Initial draft, from the owner's request: people of one card act on their own while they are not in the scene, and never write first |
+| 1.1 | 2026-12-24 | Owner feedback: several people may arrive together. Definition of Done: the one-at-a-time limit is gone; people may find things, meet each other off screen and come with news. New section "Improvisation". Code Shape: `News` added, every `Coming` is kept. Wireframe and Verification Plan updated |
 
 ## Problem Statement
 
@@ -30,7 +31,9 @@ they like, and arrive later with something behind them.
   day" changes a lot.
 - **Nobody writes first because of this.** Someone who wants to come is marked
   as coming, and enters only in the reply to the user's next message, when it
-  fits. At most one at a time. "Text me first" stays a separate switch, and its
+  fits. Several may come at once, together or for different reasons.
+- They improvise: they find things out, run into each other, team up or argue,
+  and bring what they found with them. "Text me first" stays a separate switch, and its
   messages do not use these notes.
 - The notes are hidden in the Scene drawer behind "Show", so an arrival can be
   a surprise. They can be cleared.
@@ -49,6 +52,20 @@ grows by roughly 150 to 300 tokens.
 They are placed with the author's note, close to the end, as background the
 user cannot see: do not explain them, do not list them, let them show only when
 someone enters or the user goes to them.
+
+**Improvisation.** Each note can hold news: something the person found, saw or
+decided that others do not know yet. Example: Talia finds a forged report,
+Damon sees who left it, they meet on the stairs, and both rush to the arena.
+In the reply to the user's next message they burst in, each with a part of the
+story. Rules given to the model:
+
+- News must fit the card, the world and what already happened. It may start a
+  new thread, but never decides the user's past, feelings or actions.
+- News is kept until it is told in the scene, then it is dropped.
+- People who are together off screen agree about where they are and what
+  happened between them.
+- Coming needs a reason. Most of the time most people have none, so a crowd
+  stays an event and not a habit. There is no fixed number or timer.
 
 **Considered and rejected**
 
@@ -83,7 +100,7 @@ shows the exact prompt, so it shows the notes too.
 
 ```go
 // New
-type OffScreenPerson struct { Name, Place, Doing, Recent, Goal string; Coming bool }
+type OffScreenPerson struct { Name, Place, Doing, Recent, News, Goal string; Coming bool }
 
 // Before
 type Scene struct { Place, Time, Mood string; People []ScenePerson; Suggestions []string }
@@ -108,7 +125,7 @@ func (service *ChatSceneService) ClearOffScreen(ctx, userID int64, chatID string
 the reply being replaced, so it sees the notes from before that reply.
 
 Parsing: at most 5 people, each field clipped to 120 characters, the user's
-persona and anyone present are dropped, only the first `coming` is kept.
+persona and anyone present are dropped, every `coming` is kept.
 
 Call flow: message → `Prompt.Load` → `Build` (notes near the end) → reply →
 `POST /chats/:id/scene` → status + new notes stored on that version.
@@ -132,10 +149,11 @@ Deleted: nothing.
 │ Damon · roof                  │
 │ watching the duel             │
 │ just: left class early        │
+│ news: hidden until told       │
 │ wants: to see how you fight   │
 ```
 
-Who is coming is not marked, even after Show. Settings → Generation, under
+Who is coming is not marked, even after Show; news shows only as "has news". Settings → Generation, under
 Scene status: switch **Off-screen life**, disabled while Scene status is off.
 
 ## Flowchart
@@ -151,10 +169,11 @@ you send ─► reply written with the notes ─► someone coming and it fits? 
 
 - Unit (`Build`): newest notes placed near the end; none without the switch;
   Regenerate uses the earlier notes; notes count towards the budget. Unit
-  (`ParseScene`): limits, one `coming`, present people and the persona dropped.
+  (`ParseScene`): limits, two people coming together, present people and the persona dropped.
 - Live (local Postgres, fake provider): one request for both; the card text is
   sent only with the switch on; versions, fork and delete; Clear; a "Text me
   first" message carries no notes and marks nobody as arrived.
+- Live: two people coming are both in the next prompt with their news.
 - Playwright 390 / 1440: hidden by default, Show, Clear, the switch and its
   disabled state.
 - Quality with a real model is `UNVERIFIED`; judged with the owner in the
