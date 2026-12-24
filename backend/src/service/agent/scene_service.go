@@ -41,6 +41,13 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
             status.OffScreen = nil
         }
 
+        status.OffScreen = slices.Clone(status.OffScreen)
+        for index := range status.OffScreen {
+            if status.OffScreen[index].Doing != "" {
+                status.OffScreen[index].Recent, status.OffScreen[index].Doing = status.OffScreen[index].Doing, ""
+            }
+        }
+
         raw, err := json.Marshal(status)
         if err != nil {
             return nil, model.TokenUsage{}, err

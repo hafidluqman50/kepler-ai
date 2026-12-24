@@ -71,7 +71,7 @@ suggestions: 3 different short messages the user could send next, at most 10 wor
 Keep what the previous status says unless the newest messages change it. Use an empty string for anything the messages do not tell. Add nothing that is not in the input.`
 
 const OffScreenPrompt = `Also follow the people of this story who are NOT in the scene now. They live their own lives while the user is elsewhere.
-Add to the JSON: "story": "...", "off_screen": [{"name": "...", "place": "...", "doing": "...", "recent": "...", "news": "...", "goal": "...", "coming": false}]
+Add to the JSON, in this order: "reaches": "...", "story": "...", "off_screen": [{"name": "...", "place": "...", "doing": "...", "recent": "...", "news": "...", "goal": "...", "coming": false}]
 The character card tells who they are and how the story began. Its scenario is the past: it has already happened. What came after is in the story so far, the memory and the messages, and that always wins over the card. Never let anyone repeat or await events that already happened.
 story: at most 150 words. What has happened so far that matters to each main person, present or not: what they did and went through, injuries, how they now stand with the user's character and each other, promises, secrets, and who knows what. Carry on the previous story, add what is new, shorten what no longer matters.
 Everyone off screen acts from where this story has brought them.
@@ -79,7 +79,10 @@ Include every main person of the character card who is not present, and others w
 place: where they are, at most 6 words. doing: what they do right now, at most 10 words. recent: what they did just before, at most 12 words. goal: what they want, at most 12 words.
 news: something they found out, saw or decided that people in the scene do not know yet, at most 20 words. Often empty. Keep it until it is told in the scene, then empty it.
 coming: true only when they are on their way to the user's scene for a reason of their own. Several people may come, together or separately, but most of the time nobody does. When someone who was coming has entered, move them to people.
-Continue from the previous status: each person moves on from where they were, in character, toward their own goal. Much of what they do has nothing to do with the user. Improvise: they go where they like, find things, run into each other, help, argue, hide things. People who are together must agree on where they are and what happened between them.
+reaches: first decide which events in the newest messages can be felt, heard or seen by people elsewhere, and where: an earthquake, an explosion, an alarm, a scream, nightfall, a storm. One sentence, or empty.
+Everything in reaches happens to everyone off screen within reach at that same moment, and they react to it at once: they flee, take shelter, protect or carry someone, get hurt, or go and look. Rooms and yards of one building, school or town quarter are close together: they share such events, people there hear shouting, and they can arrive quickly. Nobody goes on with an old task in a place that is shaking, burning or falling apart; place, doing and goal change with it.
+When the newest messages show what someone off screen says or does, the notes follow the messages, not the previous status.
+Continue from the previous status, where doing is empty on purpose: write what each person does NOW, after recent. Never repeat recent as doing. Each person moves on from where they were, in character, toward their own goal. Much of what they do has nothing to do with the user. Improvise: they go where they like, find things, run into each other, help, argue, hide things. People who are together must agree on where they are and what happened between them.
 Move them only as far as story time has passed in the newest messages: a short fight changes little, a new day changes a lot.
 They know only what they saw, heard or were told, never what happens in a scene they did not see.
 Whatever they find must fit the card and the story. It never decides the past, feelings or actions of the user's character.
@@ -87,4 +90,5 @@ The rule to add nothing that is not in the input does not apply to off_screen.`
 
 const OffScreenGuidance = `The people below are not in the scene. This is what they are doing meanwhile. The user cannot see it: never list it, explain it or narrate their side.
 They enter only through the story, in this reply, when it fits the moment. Someone marked "on the way" should arrive in this reply unless it would break the moment; several may arrive together. When someone enters, let it show where they come from and what they were doing, and let them tell their news in their own words.
+An event in this reply or in the user's message that is big enough to reach them, such as an earthquake or an explosion, happens to them too, and they act on it instead of what is written here.
 If the user goes to a person's place or contacts them, find them there, doing that. Leave everyone else out. Nobody knows what happened in a scene they did not see.`

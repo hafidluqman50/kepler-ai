@@ -265,7 +265,7 @@ func TestOffScreen_ReadsTheWholeStoryOnceAndCarriesItOn(t *testing.T) {
 
     fixture.database.Exec("UPDATE chats SET memory_summary = 'They met at the gate.', context_size = 64000 WHERE id = ?", fixture.chat.ID)
     fixture.database.Exec(`UPDATE chat_messages SET scene = '{"place":"Hall","off_screen":[{"name":"Talia","doing":"waits for the first duel"}]}' WHERE id IN (?, ?)`, fixture.messages[21].ID, fixture.messages[23].ID)
-    fixture.provider.replies = []string{`{"place":"Arena","story":"Talia lost to Luqman.","off_screen":[{"name":"Talia"}]}`, `{"place":"Arena","off_screen":[{"name":"Talia"}]}`, `{"place":"Arena","story":"Again.","off_screen":[{"name":"Talia"}]}`}
+    fixture.provider.replies = []string{`{"place":"Arena","reaches":"","story":"Talia lost to Luqman.","off_screen":[{"name":"Talia","doing":"packs her bag","recent":"left the hall"}]}`, `{"place":"Arena","off_screen":[{"name":"Talia"}]}`, `{"place":"Arena","story":"Again.","off_screen":[{"name":"Talia"}]}`}
     first, err := fixture.refreshScene()
     if err != nil || first.Scene.Story != "Talia lost to Luqman." {
         t.Fatalf("expected a reply described before the story existed to be described again, got %+v (%v)", first.Scene, err)
@@ -292,6 +292,14 @@ func TestOffScreen_ReadsTheWholeStoryOnceAndCarriesItOn(t *testing.T) {
 
     if request := fixture.provider.requests[1]; strings.Contains(request, "message 6\n") || !strings.Contains(request, "message 7\n") || !strings.Contains(request, "Talia lost to Luqman.") {
         t.Fatal("expected the last twenty messages and the story")
+    }
+
+    if request := fixture.provider.requests[1]; !strings.Contains(request, `"doing":"","recent":"packs her bag"`) || strings.Contains(request, "left the hall") {
+        t.Fatal("expected what she was doing moved to the past, so it cannot be copied")
+    }
+
+    if kept, _, _ := fixture.repositories.Chat.FindMessage(ctx, fixture.chat.ID, first.ID); kept.Scene.OffScreen[0].Doing != "packs her bag" {
+        t.Fatal("expected the stored note unchanged")
     }
 
     if cleared, err := fixture.services.Scenes.ClearOffScreen(ctx, fixture.user.ID, fixture.chat.ID); err != nil || cleared.Scene.Story != "" {

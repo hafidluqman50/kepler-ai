@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.5 |
+| **Version** | 1.6 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -15,6 +15,7 @@
 | 1.3 | 2026-12-24 | Status: Done. Verification Plan: results recorded |
 | 1.4 | 2026-12-24 | Bug fix from the owner's report: people off screen replayed the card's opening, because the notes were written from the card and the newest messages only. New section "Knowing the Story"; the first notes are now written as soon as the switch is on; Clear becomes "Start over" |
 | 1.5 | 2026-12-24 | "Knowing the Story": results recorded |
+| 1.6 | 2026-12-24 | Bug fix from the owner's report: an earthquake shook the whole academy, but the people in its infirmary went on as before, two of them word for word. New section "Moving On" |
 
 ## Problem Statement
 
@@ -234,3 +235,24 @@ Results (1.5): all of the above pass, with the whole Go suite and Playwright at
 opened. If a model leaves the story out, the full read is tried again with the
 next status or the next time the chat is opened. Quality with a real model is
 `UNVERIFIED`.
+
+## Moving On (1.6)
+
+Seen in production: the story was right, but the model copied `doing` from the
+previous status, so nobody off screen felt an earthquake in their own building.
+
+- The previous status is sent with each person's old `doing` moved to `recent`
+  and `doing` left empty, so there is nothing to copy.
+- The answer starts with `reaches`: what in the newest messages can be felt,
+  heard or seen elsewhere, and where. It is read by nobody; it makes the model
+  decide this before it writes the people. It is not stored.
+- Everyone within reach reacts at once: they flee, shelter, help, are hurt, go
+  to look. Nobody keeps to an old task in a place that is no longer safe.
+- Rooms and yards of one building or campus are close: people there share its
+  events, hear shouting and can arrive quickly.
+- What the messages show of an off-screen person wins over the old note.
+- The storyteller is told the same: an event that reaches people off screen
+  happens to them too.
+
+Verification: a live test for the moved `doing`; the effect on a real model is
+`UNVERIFIED` until the owner tries the same scene.
