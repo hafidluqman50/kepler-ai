@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.6 |
+| **Version** | 1.7 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -16,6 +16,7 @@
 | 1.4 | 2026-12-24 | Bug fix from the owner's report: people off screen replayed the card's opening, because the notes were written from the card and the newest messages only. New section "Knowing the Story"; the first notes are now written as soon as the switch is on; Clear becomes "Start over" |
 | 1.5 | 2026-12-24 | "Knowing the Story": results recorded |
 | 1.6 | 2026-12-24 | Bug fix from the owner's report: an earthquake shook the whole academy, but the people in its infirmary went on as before, two of them word for word. New section "Moving On" |
+| 1.7 | 2026-12-24 | Bug fix from the owner's report: with everyone present, the notes were filled with two invented people, one of them the unknown culprit. New section "Nobody Invented" |
 
 ## Problem Statement
 
@@ -256,3 +257,28 @@ previous status, so nobody off screen felt an earthquake in their own building.
 
 Verification: a live test for the moved `doing`; the effect on a real model is
 `UNVERIFIED` until the owner tries the same scene.
+
+## Nobody Invented (1.7)
+
+Seen in production: all five people of the story were in the scene, so the
+model made up two others: a headmaster nobody had mentioned, and the person
+behind the attack, with a hideout, a plan and knowledge of the scene. The rule
+"include others who matter" allowed it, and the notes would have decided the
+story's open question for the owner.
+
+- Only people the card, the memory, the messages or the story so far name, or
+  who took part in a scene, get a note. An empty list is a normal answer.
+- An unknown culprit or a presence someone only suspects stays unknown.
+- The code checks it too (`knownPeople` in `scene_service.go`): the whole name,
+  or its first word with the same capitals, must occur in the card, the memory,
+  the messages or the previous story. Others are dropped, from the answer and
+  from the previous notes. A role written differently from the text is dropped
+  as well, which is the safer mistake.
+- When nobody is off screen the drawer says so, instead of hiding the section.
+
+New: `knownPeople(people, sources)` returns the people named in the sources.
+Checked for reuse: `samePerson` compares two names, not a name with a text.
+
+Verification: `TestOffScreen_DropsPeopleTheStoryNeverNamed` passed, and so did
+the drawer at 390 px. Obedience of a real model is only partly testable; the
+code check does not depend on it.

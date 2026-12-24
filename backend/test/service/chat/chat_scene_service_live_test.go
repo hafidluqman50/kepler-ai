@@ -216,7 +216,7 @@ func TestOffScreen_LivesInTheNotesUntilTheNextReply(t *testing.T) {
         t.Fatalf("expected off-screen life on, got %v", err)
     }
 
-    for _, message := range []model.ChatMessage{{ChatID: fixture.chat.ID, Role: model.RoleUser, Content: "I attack."}, {ChatID: fixture.chat.ID, Role: model.RoleAssistant, Content: "Circe blocks."}} {
+    for _, message := range []model.ChatMessage{{ChatID: fixture.chat.ID, Role: model.RoleUser, Content: "I attack. Talia and Damon have left."}, {ChatID: fixture.chat.ID, Role: model.RoleAssistant, Content: "Circe blocks."}} {
         if err := fixture.repositories.Chat.AddMessage(ctx, &message); err != nil {
             t.Fatalf("expected a message, got %v", err)
         }
@@ -263,7 +263,7 @@ func TestOffScreen_ReadsTheWholeStoryOnceAndCarriesItOn(t *testing.T) {
         t.Fatalf("expected off-screen life on, got %v", err)
     }
 
-    fixture.database.Exec("UPDATE chats SET memory_summary = 'They met at the gate.', context_size = 64000 WHERE id = ?", fixture.chat.ID)
+    fixture.database.Exec("UPDATE chats SET memory_summary = 'They met at the gate. Talia watched.', context_size = 64000 WHERE id = ?", fixture.chat.ID)
     fixture.database.Exec(`UPDATE chat_messages SET scene = '{"place":"Hall","off_screen":[{"name":"Talia","doing":"waits for the first duel"}]}' WHERE id IN (?, ?)`, fixture.messages[21].ID, fixture.messages[23].ID)
     fixture.provider.replies = []string{`{"place":"Arena","reaches":"","story":"Talia lost to Luqman.","off_screen":[{"name":"Talia","doing":"packs her bag","recent":"left the hall"}]}`, `{"place":"Arena","off_screen":[{"name":"Talia"}]}`, `{"place":"Arena","story":"Again.","off_screen":[{"name":"Talia"}]}`}
     first, err := fixture.refreshScene()
@@ -313,5 +313,21 @@ func TestOffScreen_ReadsTheWholeStoryOnceAndCarriesItOn(t *testing.T) {
 
     if request := fixture.provider.requests[2]; strings.Contains(request, "message 10\n") || !strings.Contains(request, "message 24\n") {
         t.Fatal("expected at most half of a small context")
+    }
+}
+
+func TestOffScreen_DropsPeopleTheStoryNeverNamed(t *testing.T) {
+    ctx := context.Background()
+    fixture := newSceneFixture(t, 4)
+    enabled := true
+    if _, err := fixture.services.Settings.Update(ctx, fixture.user.ID, fixture.chat.ID, chat.SettingsInput{OffScreen: &enabled}); err != nil {
+        t.Fatalf("expected off-screen life on, got %v", err)
+    }
+
+    fixture.database.Exec("UPDATE chat_messages SET content = 'Someone controls the magma, says Nira. The academy shakes.' WHERE id = ?", fixture.messages[3].ID)
+    fixture.provider.replies = []string{`{"place":"Yard","story":"The ground broke.","people":[{"name":"Circe"}],"off_screen":[{"name":"Magma controller"},{"name":"Head of the academy"},{"name":"Nira Grey"}]}`}
+    message, err := fixture.refreshScene()
+    if err != nil || len(message.Scene.OffScreen) != 1 || message.Scene.OffScreen[0].Name != "Nira Grey" {
+        t.Fatalf("expected only the person the story named, got %+v (%v)", message.Scene, err)
     }
 }

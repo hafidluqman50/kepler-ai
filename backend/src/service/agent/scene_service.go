@@ -10,6 +10,7 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "slices"
     "strings"
+    "unicode"
 )
 
 const (
@@ -31,6 +32,13 @@ type SceneRequest struct {
 }
 
 func WriteScene(ctx context.Context, replyModel external.ReplyModel, request SceneRequest) (*model.Scene, model.TokenUsage, error) {
+    definition := fill(request.Definition, request.CharName, request.UserName)
+    spoken := spokenLines(request.Messages, request.CharName, request.UserName)
+    sources := definition + "\n" + request.Memory + "\n" + spoken
+    if request.Previous != nil {
+        sources += "\n" + request.Previous.Story
+    }
+
     previous := "(none)"
     if request.Previous != nil {
         status := *request.Previous
@@ -41,7 +49,7 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
             status.OffScreen = nil
         }
 
-        status.OffScreen = slices.Clone(status.OffScreen)
+        status.OffScreen = knownPeople(status.OffScreen, sources)
         for index := range status.OffScreen {
             if status.OffScreen[index].Doing != "" {
                 status.OffScreen[index].Recent, status.OffScreen[index].Doing = status.OffScreen[index].Doing, ""
@@ -58,14 +66,14 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
 
     instruction, card := ScenePrompt, ""
     if request.Definition != "" {
-        definition := []rune(fill(request.Definition, request.CharName, request.UserName))
+        cardText := []rune(definition)
         instruction += "\n\n" + OffScreenPrompt
-        card = "Character card:\n" + string(definition[:min(len(definition), maxDefinitionRunes)]) + "\n\nMemory of earlier parts:\n" + orNone(request.Memory) + "\n\n"
+        card = "Character card:\n" + string(cardText[:min(len(cardText), maxDefinitionRunes)]) + "\n\nMemory of earlier parts:\n" + orNone(request.Memory) + "\n\n"
     }
 
     text, usage, err := generateMemory(ctx, replyModel, instruction,
         card+"Previous status:\n"+previous+"\n\nThe user's own character: "+request.UserName+
-            "\n\nMessages, oldest first:\n"+spokenLines(request.Messages, request.CharName, request.UserName))
+            "\n\nMessages, oldest first:\n"+spoken)
     if err != nil {
         return nil, model.TokenUsage{}, err
     }
@@ -81,7 +89,22 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
         scene.Story = request.Previous.Story
     }
 
+    scene.OffScreen = knownPeople(scene.OffScreen, sources)
     return scene, usage, nil
+}
+
+func knownPeople(people []model.OffScreenPerson, sources string) []model.OffScreenPerson {
+    lowered := strings.ToLower(sources)
+    words := strings.FieldsFunc(sources, func(letter rune) bool { return !unicode.IsLetter(letter) && !unicode.IsDigit(letter) })
+    var known []model.OffScreenPerson
+    for _, person := range people {
+        firstWord, _, _ := strings.Cut(strings.TrimSpace(person.Name), " ")
+        if strings.Contains(lowered, strings.ToLower(person.Name)) || slices.Contains(words, firstWord) {
+            known = append(known, person)
+        }
+    }
+
+    return known
 }
 
 func ParseScene(text, userName string) *model.Scene {

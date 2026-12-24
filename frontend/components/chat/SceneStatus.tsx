@@ -76,7 +76,9 @@ const SceneStatus = ({ scene, updating, onClearOffScreen }: SceneStatusProps) =>
                                 ))}
                             </ul>
                         )}
-                        {!!scene.off_screen?.length && <OffScreenNotes people={scene.off_screen} updating={updating} onClear={onClearOffScreen} />}
+                        {(!!scene.story || !!scene.off_screen?.length) && (
+                            <OffScreenNotes people={scene.off_screen ?? []} updating={updating} onClear={onClearOffScreen} />
+                        )}
                         <p className="text-xs text-ink-muted">Written by the AI after each reply. The characters read only the off-screen part.</p>
                     </div>
                 </ChatDrawer>
@@ -112,16 +114,21 @@ const OffScreenNotes = ({ people, updating, onClear }: OffScreenNotesProps) => {
         <section aria-label="Off screen" className="flex flex-col gap-3 rounded-[20px] bg-surface-control p-4">
             <div className="flex items-center gap-2">
                 <h3 className="min-w-0 flex-1 text-sm font-medium">Off screen · {people.length}</h3>
-                {shown && (
+                {shown && people.length > 0 && (
                     <Button variant="ghost" size="sm" onClick={clear} disabled={clearing || updating}>
                         Start over
                     </Button>
                 )}
-                <Button variant="outline" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>
-                    {shown ? 'Hide' : 'Show'}
-                </Button>
+                {people.length > 0 && (
+                    <Button variant="outline" size="sm" aria-expanded={shown} onClick={() => setShown(!shown)}>
+                        {shown ? 'Hide' : 'Show'}
+                    </Button>
+                )}
             </div>
-            {!shown && <p className="text-xs text-ink-muted">What the others are doing meanwhile. Hidden, because it can spoil the story.</p>}
+            {people.length === 0 && <p className="text-xs text-ink-muted">Nobody. Everyone the story follows is here.</p>}
+            {people.length > 0 && !shown && (
+                <p className="text-xs text-ink-muted">What the others are doing meanwhile. Hidden, because it can spoil the story.</p>
+            )}
             {error && (
                 <p role="alert" className="text-xs text-accent-pink">
                     {error}
