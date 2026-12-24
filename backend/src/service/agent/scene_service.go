@@ -22,7 +22,6 @@ const (
     maxOffScreen = 5
     maxDefinitionRunes = 16000
     maxStoryRunes = 1500
-    askAgainEvery = 3
 )
 
 type SceneRequest struct {
@@ -68,7 +67,7 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
                 person.Recent, person.Reaction, person.Doing = latest, "", ""
             }
 
-            person.Stayed = 0
+            person.Stayed, person.Missed = 0, false
         }
 
         raw, err := json.Marshal(status)
@@ -98,7 +97,7 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
 
     question := card + "Previous status:\n" + previous + "\n\nThe user's own character: " + request.UserName +
         "\n\nNew messages, oldest first:\n" + spoken + reminder
-    text, usage, err := generateMemory(ctx, replyModel, instruction, question)
+    text, usage, err := generateMemory(ctx, replyModel, instruction, question, replyModel.WithoutThinking()...)
     if err != nil {
         return nil, model.TokenUsage{}, err
     }
@@ -110,13 +109,14 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
 
     stuck := stuckPeople(scene, request.Previous)
     if len(stuck) == 0 {
+        moveOn(scene, request.Previous)
         return scene, usage, nil
     }
 
     slog.InfoContext(ctx, "agent: people off screen asked to move on", "names", stuck)
 
     text, againUsage, err := generateMemory(ctx, replyModel, instruction,
-        question+"\n\nYour last answer was:\n"+text+"\n\n"+strings.ReplaceAll(StillThereReminder, "{{names}}", strings.Join(stuck, ", ")))
+        question+"\n\nYour last answer was:\n"+text+"\n\n"+strings.ReplaceAll(StillThereReminder, "{{names}}", strings.Join(stuck, ", ")), replyModel.WithoutThinking()...)
     if err != nil {
         slog.WarnContext(ctx, "agent: people off screen could not be moved on", "names", stuck, "error", err)
         moveOn(scene, request.Previous)
@@ -167,12 +167,9 @@ func stuckPeople(scene, previous *model.Scene) []string {
 
     var names []string
     for _, before := range previous.OffScreen {
-        if slices.ContainsFunc(scene.People, func(person model.ScenePerson) bool { return samePerson(before.Name, person.Name) }) {
-            continue
-        }
-
-        index := slices.IndexFunc(scene.OffScreen, func(person model.OffScreenPerson) bool { return samePerson(before.Name, person.Name) })
-        if index < 0 || repeats(before, scene.OffScreen[index]) || scene.OffScreen[index].Stayed%askAgainEvery == askAgainEvery-1 {
+        index := offScreenIndex(scene, before.Name)
+        gone := index < 0 && (before.Missed || isPresent(scene, before.Name))
+        if before.Next == "" && !gone && (index < 0 || repeats(before, scene.OffScreen[index])) {
             names = append(names, before.Name)
         }
     }
@@ -180,22 +177,48 @@ func stuckPeople(scene, previous *model.Scene) []string {
     return names
 }
 
+func offScreenIndex(scene *model.Scene, name string) int {
+    return slices.IndexFunc(scene.OffScreen, func(person model.OffScreenPerson) bool { return samePerson(name, person.Name) })
+}
+
+func isPresent(scene *model.Scene, name string) bool {
+    return slices.ContainsFunc(scene.People, func(person model.ScenePerson) bool { return samePerson(name, person.Name) })
+}
+
 func repeats(before, now model.OffScreenPerson) bool {
     return now.Doing == "" || mostlySame(before.Doing, now.Doing) || mostlySame(before.Recent, now.Doing)
 }
 
 func moveOn(scene, previous *model.Scene) {
-    for index := range scene.OffScreen {
-        person := &scene.OffScreen[index]
-        for _, before := range previous.OffScreen {
-            if !samePerson(before.Name, person.Name) || !repeats(before, *person) || before.Next == "" {
+    if previous == nil {
+        return
+    }
+
+    for _, before := range previous.OffScreen {
+        if before.Next == "" {
+            continue
+        }
+
+        index := offScreenIndex(scene, before.Name)
+        if index < 0 {
+            if before.Missed || isPresent(scene, before.Name) || len(scene.OffScreen) == maxOffScreen {
                 continue
             }
 
-            person.Recent, person.Doing, person.Place, person.Stayed = before.Doing, before.Next, "", 0
-            if mostlySame(person.Next, person.Doing) {
-                person.Next = ""
-            }
+            carried := before
+            carried.Missed, carried.Reaction, carried.Doing = true, "", ""
+            scene.OffScreen = append(scene.OffScreen, carried)
+            index = len(scene.OffScreen) - 1
+        }
+
+        person := &scene.OffScreen[index]
+        if !repeats(before, *person) {
+            continue
+        }
+
+        person.Recent, person.Doing, person.Place, person.Stayed = before.Doing, before.Next, "", 0
+        if mostlySame(person.Next, person.Doing) {
+            person.Next = ""
         }
     }
 }
@@ -295,7 +318,7 @@ func readOffScreen(offScreen []model.OffScreenPerson, present []model.ScenePerso
         }
 
         taken = append(taken, person.Name)
-        person.Stayed = 0
+        person.Stayed, person.Missed = 0, false
         for _, field := range []*string{&person.Place, &person.Reaction, &person.Doing, &person.Next, &person.Recent, &person.News, &person.Goal} {
             *field = clipSceneText(*field)
         }

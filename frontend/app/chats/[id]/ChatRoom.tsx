@@ -116,11 +116,13 @@ const ChatRoom = () => {
         if (!needsScene) return;
         api.refreshScene(chatId)
             .then((described) =>
-                setMessages((current) => {
-                    const last = current.at(-1);
-                    const unchanged = last?.id === described.id && last.content === described.content && last.swipe_index === described.swipe_index;
-                    return unchanged ? [...current.slice(0, -1), described] : current;
-                }),
+                setMessages((current) =>
+                    current.map((message) =>
+                        message.id === described.id && message.content === described.content && message.swipe_index === described.swipe_index
+                            ? described
+                            : message,
+                    ),
+                ),
             )
             .catch((failure) => console.warn('scene status failed', failure))
             .finally(() => setSettledScene(sceneKey));

@@ -36,6 +36,7 @@ type LLMConnection struct {
 type ReplyModel struct {
     Model einomodel.ToolCallingChatModel
     OpenRouter bool
+    ThinksByDefault bool
 }
 
 type ReplyParams struct {
@@ -59,7 +60,7 @@ func (service *LLMService) ReplyModel(ctx context.Context, connection LLMConnect
         return ReplyModel{}, fmt.Errorf("llm: build model: %w", err)
     }
 
-    return ReplyModel{Model: chatModel, OpenRouter: strings.Contains(strings.ToLower(connection.BaseURL), "openrouter.ai")}, nil
+    return ReplyModel{Model: chatModel, OpenRouter: strings.Contains(strings.ToLower(connection.BaseURL), "openrouter.ai"), ThinksByDefault: strings.Contains(strings.ToLower(connection.Model), "deepseek")}, nil
 }
 
 type sessionTransport struct {
@@ -166,6 +167,18 @@ func (replyModel ReplyModel) Options(params ReplyParams) []einomodel.Option {
     }
 
     return options
+}
+
+func (replyModel ReplyModel) WithoutThinking() []einomodel.Option {
+    if !replyModel.ThinksByDefault {
+        return nil
+    }
+
+    if replyModel.OpenRouter {
+        return []einomodel.Option{openai.WithExtraFields(map[string]any{"reasoning": map[string]string{"effort": "none"}})}
+    }
+
+    return []einomodel.Option{openai.WithExtraFields(map[string]any{"reasoning_effort": "none"})}
 }
 
 type UpstreamError struct {

@@ -31,6 +31,8 @@ type summaryProvider struct {
     maxTokens []int
     finish []string
     refuseLimit bool
+    efforts []string
+    refuseEffort bool
     fail bool
     delay time.Duration
 }
@@ -41,6 +43,7 @@ func (provider *summaryProvider) ServeHTTP(responseWriter http.ResponseWriter, r
             Content string `json:"content"`
         } `json:"messages"`
         MaxTokens int `json:"max_tokens"`
+        Effort string `json:"reasoning_effort"`
     }
 
     _ = json.NewDecoder(request.Body).Decode(&body)
@@ -61,12 +64,13 @@ func (provider *summaryProvider) ServeHTTP(responseWriter http.ResponseWriter, r
     }
 
     provider.maxTokens = append(provider.maxTokens, body.MaxTokens)
+    provider.efforts = append(provider.efforts, body.Effort)
     finish := "stop"
     if index := len(provider.requests) - 1; index < len(provider.finish) {
         finish = provider.finish[index]
     }
 
-    refused := provider.refuseLimit && body.MaxTokens > 0
+    refused := (provider.refuseLimit && body.MaxTokens > 0) || (provider.refuseEffort && body.Effort != "")
     fail, delay := provider.fail, provider.delay
     provider.mutex.Unlock()
     time.Sleep(delay)
@@ -174,7 +178,7 @@ func (fixture compactionFixture) with(chatModel einomodel.ToolCallingChatModel, 
     fixture.chatModel, fixture.sessions = chatModel, &[]string{}
     fixture.services = chat.NewServices(chat.Dependencies{
         Repos: fixture.repositories, Transactions: &repository.Transactions{DB: fixture.database},
-        LLM: fixedLLM{external.ReplyModel{Model: chatModel}, fixture.sessions}, Web: noWeb{}, Media: media,
+        LLM: fixedLLM{external.ReplyModel{Model: chatModel, ThinksByDefault: true}, fixture.sessions}, Web: noWeb{}, Media: media,
     })
     return fixture
 }

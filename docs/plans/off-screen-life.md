@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.10 |
+| **Version** | 1.11 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -20,6 +20,7 @@
 | 1.8 | 2026-12-24 | Bug fix from the owner's report: 1.6 was not enough, two people in a collapsing infirmary still did not react to the earthquake. New section "A Reaction of Their Own" |
 | 1.9 | 2026-12-24 | Bug fix from the owner's report: the reactions came, but four people did the same rescue in the same corridor for three replies. New section "Life Goes On"; it replaces the story-time limit in Definition of Done |
 | 1.10 | 2026-12-24 | Owner requirement: people off screen act on their own will and change with every reply, even when the user stays in one place for ten replies. New section "A Will of Their Own"; Definition of Done updated |
+| 1.11 | 2026-12-24 | Owner report: the notes come so late that two or three messages pass without them. New section "In Time"; it replaces the second request of 1.9 and 1.10 in most cases |
 
 ## Problem Statement
 
@@ -377,3 +378,32 @@ two texts. The code can force change, not imagination.
 
 Verification: a live test of ten replies in one place with a model that always
 gives the same answer, and one that forgets a person.
+
+## In Time (1.11)
+
+Measured in production: about 56 seconds from a saved reply to its notes. Over
+31 background calls, 28,145 of 51,028 output tokens were thinking.
+
+- **No thinking for the scene status.** DeepSeek thinks unless told not to;
+  `reasoning_effort: "none"` turns it off
+  (<https://api-docs.deepseek.com/api/create-chat-completion.md>). It is sent
+  only when the model name contains "deepseek" (on OpenRouter as
+  `reasoning.effort`). A provider that refuses it with 400 or 422 is asked
+  again without it, by the existing retry in `generateMemory`. The answer still
+  works things out in its first fields. Whether Command Code passes the option
+  on is `UNVERIFIED`; `chats.memory_usage.reasoning` shows it.
+- **Rarely a second request.** When someone repeats themselves and has a
+  `next`, the code moves them on at once. The model is asked again only when
+  there is no `next` to use. The third note in one place no longer costs a
+  request; the reminder that names them stays.
+- **Left out once** no longer costs a request either: the person goes on with
+  their `next` (`missed` marks it). Left out twice in a row, they are gone.
+- **A late answer is kept.** It was thrown away when the user had already sent
+  another message. Now it is stored on the reply it describes, as long as that
+  reply still has the same text and version, and the next prompt uses it.
+- Closing the page or locking the phone no longer cancels the request (limit:
+  two minutes).
+
+Verification: live tests for the option and its fallback, the late answer, and
+a repeated or missing person without a second request. The time in production is
+`UNVERIFIED` until the owner's next replies.

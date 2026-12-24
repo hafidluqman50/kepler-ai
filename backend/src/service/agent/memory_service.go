@@ -12,6 +12,7 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
     "log/slog"
     "net/http"
+    "slices"
     "strings"
 
     einomodel "github.com/cloudwego/eino/components/model"
@@ -107,9 +108,9 @@ func orNone(text string) string {
     return text
 }
 
-func generateMemory(ctx context.Context, replyModel external.ReplyModel, instruction, request string) (string, model.TokenUsage, error) {
+func generateMemory(ctx context.Context, replyModel external.ReplyModel, instruction, request string, options ...einomodel.Option) (string, model.TokenUsage, error) {
     sent := []*schema.Message{schema.SystemMessage(instruction), schema.UserMessage(request)}
-    text, usage, finished, err := askMemory(ctx, replyModel, sent, einomodel.WithMaxTokens(memoryTokens))
+    text, usage, finished, err := askMemory(ctx, replyModel, sent, append(slices.Clone(options), einomodel.WithMaxTokens(memoryTokens))...)
     if err != nil && !limitRefused(err) {
         return "", model.TokenUsage{}, err
     }
@@ -118,8 +119,12 @@ func generateMemory(ctx context.Context, replyModel external.ReplyModel, instruc
         return text, usage, nil
     }
 
+    if err != nil {
+        options = nil
+    }
+
     slog.WarnContext(ctx, "agent: summary retried without an output limit", "output_tokens", usage.Output, "error", err)
-    text, retryUsage, finished, err := askMemory(ctx, replyModel, sent)
+    text, retryUsage, finished, err := askMemory(ctx, replyModel, sent, options...)
     if err != nil {
         return "", model.TokenUsage{}, err
     }

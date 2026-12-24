@@ -12,11 +12,13 @@ import (
     "log/slog"
     "net/http"
     "strings"
+    "time"
 )
 
 const (
     maxSceneMessages = 6
     minStoryMessages = 20
+    sceneTimeout = 2 * time.Minute
 )
 
 type ChatSceneService struct {
@@ -79,6 +81,8 @@ func (service *ChatSceneService) Refresh(ctx context.Context, userID int64, chat
         }
     }
 
+    ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sceneTimeout)
+    defer cancel()
     scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previous, Earlier: earlier, Messages: newest, CharName: charName, UserName: userName, Definition: definition, Memory: memory})
     if err != nil {
         slog.WarnContext(ctx, "chat: scene status failed", "chat_id", chatID, "message_id", last.ID, "error", err)
@@ -175,21 +179,21 @@ func (service *ChatSceneService) store(ctx context.Context, chatID string, descr
             return nil
         }
 
-        last, ok, err := repositories.Chat.LastMessage(ctx, chatID)
+        current, ok, err := repositories.Chat.FindMessage(ctx, chatID, described.ID)
         if err != nil {
             return err
         }
 
-        if !ok || last.ID != described.ID || last.SwipeIndex != described.SwipeIndex || last.Content != described.Content {
+        if !ok || current.SwipeIndex != described.SwipeIndex || current.Content != described.Content {
             refused = errTurnChanged
             return nil
         }
 
-        swipe := last.Current()
+        swipe := current.Current()
         swipe.Scene = scene
-        last.SetCurrent(swipe)
-        described = last
-        return repositories.Chat.UpdateMessage(ctx, &last)
+        current.SetCurrent(swipe)
+        described = current
+        return repositories.Chat.UpdateMessage(ctx, &current)
     })
     if err != nil {
         return model.ChatMessage{}, err

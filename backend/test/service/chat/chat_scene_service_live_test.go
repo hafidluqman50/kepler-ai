@@ -348,8 +348,8 @@ func TestOffScreen_MovesPeopleOnWhoStayTooLong(t *testing.T) {
     stuck := `{"place":"Cellar","story":"The ground broke.","off_screen":[{"name":"Talia","place":"Infirmary corridor","doing":"holds the ceiling"}]}`
     reworded := strings.Replace(strings.Replace(stuck, "Infirmary corridor", "Corridor of the infirmary", 1), "holds the ceiling", "wakes the guard", 1)
     repeated := `{"place":"Cellar","story":"The ground broke.","off_screen":[{"name":"Talia","place":"The south dormitory","doing":"holds up the ceiling"}]}`
-    moved := strings.Replace(stuck, "Infirmary corridor", "South dormitory", 1)
-    fixture.provider.replies = []string{stuck, reworded, stuck, moved, repeated, reworded}
+    moved := strings.Replace(reworded, "Corridor of the infirmary", "North gate", 1)
+    fixture.provider.replies = []string{stuck, reworded, stuck, repeated, moved}
     refresh := func() model.OffScreenPerson {
         message, err := fixture.refreshScene()
         if err != nil || len(message.Scene.OffScreen) != 1 {
@@ -379,17 +379,13 @@ func TestOffScreen_MovesPeopleOnWhoStayTooLong(t *testing.T) {
     }
 
     next("I open the door.")
-    if person := refresh(); person.Place != "South dormitory" || person.Stayed != 0 || len(fixture.provider.requests) != 4 {
-        t.Fatalf("expected a second request that moved her, got %+v and %d requests", person, len(fixture.provider.requests))
-    }
-
-    if !strings.Contains(fixture.provider.requests[2], "Talia: the same place") || !strings.Contains(fixture.provider.requests[3], "not good enough for Talia") {
-        t.Fatal("expected her named in the reminder and in the second request")
+    if person := refresh(); person.Stayed != 2 || len(fixture.provider.requests) != 3 || !strings.Contains(fixture.provider.requests[2], "Talia: the same place") {
+        t.Fatalf("expected her named in the reminder and no second request, got %+v and %d requests", person, len(fixture.provider.requests))
     }
 
     next("I go in.")
-    if person := refresh(); person.Doing != "wakes the guard" || person.Stayed != 0 || len(fixture.provider.requests) != 6 {
-        t.Fatalf("expected the same task in the same place refused at once, got %+v and %d requests", person, len(fixture.provider.requests))
+    if person := refresh(); person.Place != "North gate" || person.Stayed != 0 || len(fixture.provider.requests) != 5 || !strings.Contains(fixture.provider.requests[4], "not good enough for Talia") {
+        t.Fatalf("expected a repeated task without a plan asked about again, got %+v and %d requests", person, len(fixture.provider.requests))
     }
 }
 
@@ -435,5 +431,83 @@ func TestOffScreen_NobodyStaysStuckWhileTheUserSitsStill(t *testing.T) {
     message, err := fixture.refreshScene()
     if err != nil || len(message.Scene.OffScreen) != 1 || len(fixture.provider.requests) != asked+2 || !strings.Contains(fixture.provider.requests[asked+1], "not good enough for Damon") {
         t.Fatalf("expected Damon asked about once and then let go, got %+v (%v)", message.Scene, err)
+    }
+}
+
+func TestOffScreen_PlansReplaceASecondRequest(t *testing.T) {
+    ctx := context.Background()
+    fixture := newSceneFixture(t, 4)
+    enabled := true
+    if _, err := fixture.services.Settings.Update(ctx, fixture.user.ID, fixture.chat.ID, chat.SettingsInput{OffScreen: &enabled}); err != nil {
+        t.Fatalf("expected off-screen life on, got %v", err)
+    }
+
+    fixture.database.Exec("UPDATE chat_messages SET content = 'Talia and Damon leave.' WHERE id = ?", fixture.messages[3].ID)
+    fixture.provider.replies = []string{
+        `{"place":"Canteen","story":"They ate.","off_screen":[{"name":"Talia","doing":"reads the old map","next":"follows the map to the cellar"},{"name":"Damon","doing":"trains alone","next":"asks the smith about a blade"}]}`,
+        `{"place":"Canteen","story":"They ate.","off_screen":[{"name":"Talia","doing":"reads the old map","next":"hides the key"}]}`,
+        `{"place":"Canteen","story":"They ate.","off_screen":[{"name":"Talia","doing":"writes a letter","next":"sends it"}]}`,
+    }
+    var notes [][]model.OffScreenPerson
+    for range fixture.provider.replies {
+        message, err := fixture.refreshScene()
+        if err != nil {
+            t.Fatalf("expected notes, got %v", err)
+        }
+
+        notes = append(notes, message.Scene.OffScreen)
+        for _, next := range []model.ChatMessage{{ChatID: fixture.chat.ID, Role: model.RoleUser, Content: "I eat."}, {ChatID: fixture.chat.ID, Role: model.RoleAssistant, Content: "Nira eats."}} {
+            if err := fixture.repositories.Chat.AddMessage(ctx, &next); err != nil {
+                t.Fatalf("expected a message, got %v", err)
+            }
+        }
+    }
+
+    if second := notes[1]; len(second) != 2 || second[0].Doing != "follows the map to the cellar" || second[0].Next != "hides the key" || second[1].Doing != "asks the smith about a blade" || second[1].Recent != "trains alone" {
+        t.Fatalf("expected both to follow their plans, got %+v", second)
+    }
+
+    if len(notes[2]) != 1 || len(fixture.provider.requests) != 3 {
+        t.Fatalf("expected Damon gone after two absences and three requests, got %+v and %d", notes[2], len(fixture.provider.requests))
+    }
+}
+
+func TestScene_KeepsALateAnswer(t *testing.T) {
+    ctx := context.Background()
+    fixture := newSceneFixture(t, 4)
+    fixture.provider.replies, fixture.provider.delay = []string{arcadeScene}, 400*time.Millisecond
+    failed := make(chan error, 1)
+    go func() {
+        _, err := fixture.refreshScene()
+        failed <- err
+    }()
+
+    time.Sleep(150 * time.Millisecond)
+    for _, message := range []model.ChatMessage{{ChatID: fixture.chat.ID, Role: model.RoleUser, Content: "Quick."}, {ChatID: fixture.chat.ID, Role: model.RoleAssistant, Content: "Too quick."}} {
+        if err := fixture.repositories.Chat.AddMessage(ctx, &message); err != nil {
+            t.Fatalf("expected a message, got %v", err)
+        }
+    }
+
+    if err := <-failed; err != nil {
+        t.Fatalf("expected the late answer kept, got %v", err)
+    }
+
+    described, _, _ := fixture.repositories.Chat.FindMessage(ctx, fixture.chat.ID, fixture.messages[3].ID)
+    last, _, _ := fixture.repositories.Chat.LastMessage(ctx, fixture.chat.ID)
+    if described.Scene == nil || last.Scene != nil {
+        t.Fatalf("expected the scene on the reply it describes, got %+v and %+v", described.Scene, last.Scene)
+    }
+}
+
+func TestScene_DoesNotThinkUnlessTheProviderInsists(t *testing.T) {
+    fixture := newSceneFixture(t, 4)
+    fixture.provider.replies, fixture.provider.refuseEffort = []string{"", arcadeScene}, true
+    if message, err := fixture.refreshScene(); err != nil || message.Scene == nil {
+        t.Fatalf("expected a scene from the retry, got %v", err)
+    }
+
+    if efforts := fixture.provider.efforts; len(efforts) != 2 || efforts[0] != "none" || efforts[1] != "" {
+        t.Fatalf("expected thinking off first and left alone after a refusal, got %q", efforts)
     }
 }

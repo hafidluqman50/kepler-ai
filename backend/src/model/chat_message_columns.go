@@ -34,6 +34,7 @@ type OffScreenPerson struct {
     Goal string `json:"goal"`
     Coming bool `json:"coming"`
     Stayed int `json:"stayed,omitempty"`
+    Missed bool `json:"missed,omitempty"`
 }
 
 type Scene struct {
