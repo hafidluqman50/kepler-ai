@@ -335,3 +335,60 @@ func TestOffScreen_DropsPeopleTheStoryNeverNamed(t *testing.T) {
         t.Fatal("expected the reminder after the messages")
     }
 }
+
+func TestOffScreen_MovesPeopleOnWhoStayTooLong(t *testing.T) {
+    ctx := context.Background()
+    fixture := newSceneFixture(t, 4)
+    enabled := true
+    if _, err := fixture.services.Settings.Update(ctx, fixture.user.ID, fixture.chat.ID, chat.SettingsInput{OffScreen: &enabled}); err != nil {
+        t.Fatalf("expected off-screen life on, got %v", err)
+    }
+
+    fixture.database.Exec("UPDATE chat_messages SET content = 'Talia runs to the infirmary.' WHERE id = ?", fixture.messages[3].ID)
+    stuck := `{"place":"Cellar","story":"The ground broke.","off_screen":[{"name":"Talia","place":"Infirmary corridor","doing":"holds the ceiling"}]}`
+    reworded := strings.Replace(strings.Replace(stuck, "Infirmary corridor", "Corridor of the infirmary", 1), "holds the ceiling", "wakes the guard", 1)
+    repeated := `{"place":"Cellar","story":"The ground broke.","off_screen":[{"name":"Talia","place":"The south dormitory","doing":"holds up the ceiling"}]}`
+    moved := strings.Replace(stuck, "Infirmary corridor", "South dormitory", 1)
+    fixture.provider.replies = []string{stuck, reworded, stuck, moved, repeated, reworded}
+    refresh := func() model.OffScreenPerson {
+        message, err := fixture.refreshScene()
+        if err != nil || len(message.Scene.OffScreen) != 1 {
+            t.Fatalf("expected Talia off screen, got %+v (%v)", message.Scene, err)
+        }
+
+        return message.Scene.OffScreen[0]
+    }
+
+    next := func(content string) {
+        for _, message := range []model.ChatMessage{{ChatID: fixture.chat.ID, Role: model.RoleUser, Content: content}, {ChatID: fixture.chat.ID, Role: model.RoleAssistant, Content: "Nira nods."}} {
+            if err := fixture.repositories.Chat.AddMessage(ctx, &message); err != nil {
+                t.Fatalf("expected a message, got %v", err)
+            }
+        }
+    }
+
+    refresh()
+    next("I look around.")
+    if person := refresh(); person.Stayed != 1 || len(fixture.provider.requests) != 2 {
+        t.Fatalf("expected one repeated place counted without another request, got %+v and %d requests", person, len(fixture.provider.requests))
+    }
+
+    request := fixture.provider.requests[1]
+    if earlier, latest := strings.Index(request, "Talia runs to the infirmary."), strings.Index(request, "I look around."); earlier < strings.Index(request, "Earlier messages, over") || latest < strings.Index(request, "New messages, oldest first") || earlier > latest || strings.Contains(request, "Talia: the same place") {
+        t.Fatal("expected the old scene kept apart from the new messages, and nobody named yet")
+    }
+
+    next("I open the door.")
+    if person := refresh(); person.Place != "South dormitory" || person.Stayed != 0 || len(fixture.provider.requests) != 4 {
+        t.Fatalf("expected a second request that moved her, got %+v and %d requests", person, len(fixture.provider.requests))
+    }
+
+    if !strings.Contains(fixture.provider.requests[2], "Talia: the same place") || !strings.Contains(fixture.provider.requests[3], "left Talia where they were") {
+        t.Fatal("expected her named in the reminder and in the second request")
+    }
+
+    next("I go in.")
+    if person := refresh(); person.Doing != "wakes the guard" || person.Stayed != 0 || len(fixture.provider.requests) != 6 {
+        t.Fatalf("expected the same task in the same place refused at once, got %+v and %d requests", person, len(fixture.provider.requests))
+    }
+}

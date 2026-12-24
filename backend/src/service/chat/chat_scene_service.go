@@ -65,14 +65,21 @@ func (service *ChatSceneService) Refresh(ctx context.Context, userID int64, chat
     }
 
     memory := ""
+    var earlier []model.ChatMessage
     if chat.OffScreen {
-        newest = storyMessages(chat, messages, previous, len(newest))
+        story := storyMessages(chat, messages, previous, len(newest))
+        if previous != nil && previous.Story != "" {
+            earlier = story[:len(story)-len(newest)]
+        } else {
+            newest = story
+        }
+
         if memory, err = service.memoryText(ctx, chat); err != nil {
             return model.ChatMessage{}, err
         }
     }
 
-    scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previous, Messages: newest, CharName: charName, UserName: userName, Definition: definition, Memory: memory})
+    scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previous, Earlier: earlier, Messages: newest, CharName: charName, UserName: userName, Definition: definition, Memory: memory})
     if err != nil {
         slog.WarnContext(ctx, "chat: scene status failed", "chat_id", chatID, "message_id", last.ID, "error", err)
         return model.ChatMessage{}, providerError(err)

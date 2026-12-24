@@ -9,6 +9,7 @@ import (
     "encoding/json"
     "github.com/hafidluqman50/keplerai-backend/src/model"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
+    "log/slog"
     "slices"
     "strings"
     "unicode"
@@ -21,10 +22,12 @@ const (
     maxOffScreen = 5
     maxDefinitionRunes = 16000
     maxStoryRunes = 1500
+    askAgainEvery = 3
 )
 
 type SceneRequest struct {
     Previous *model.Scene
+    Earlier []model.ChatMessage
     Messages []model.ChatMessage
     CharName string
     UserName string
@@ -35,7 +38,8 @@ type SceneRequest struct {
 func WriteScene(ctx context.Context, replyModel external.ReplyModel, request SceneRequest) (*model.Scene, model.TokenUsage, error) {
     definition := fill(request.Definition, request.CharName, request.UserName)
     spoken := spokenLines(request.Messages, request.CharName, request.UserName)
-    sources := definition + "\n" + request.Memory + "\n" + spoken
+    earlier := spokenLines(request.Earlier, request.CharName, request.UserName)
+    sources := definition + "\n" + request.Memory + "\n" + earlier + "\n" + spoken
     if request.Previous != nil {
         sources += "\n" + request.Previous.Story
     }
@@ -56,6 +60,8 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
             if latest := cmp.Or(person.Reaction, person.Doing); latest != "" {
                 person.Recent, person.Reaction, person.Doing = latest, "", ""
             }
+
+            person.Stayed = 0
         }
 
         raw, err := json.Marshal(status)
@@ -72,28 +78,119 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
         instruction += "\n\n" + OffScreenPrompt
         card = "Character card:\n" + string(cardText[:min(len(cardText), maxDefinitionRunes)]) + "\n\nMemory of earlier parts:\n" + orNone(request.Memory) + "\n\n"
         reminder = "\n\n" + OffScreenReminder
+        if request.Previous != nil {
+            if names := lingering(request.Previous.OffScreen, 1); len(names) > 0 {
+                reminder += "\n" + strings.ReplaceAll(MoveOnReminder, "{{names}}", strings.Join(names, ", "))
+            }
+        }
+
+        if earlier != "" {
+            card += "Earlier messages, over and already part of the previous status:\n" + earlier
+        }
     }
 
-    text, usage, err := generateMemory(ctx, replyModel, instruction,
-        card+"Previous status:\n"+previous+"\n\nThe user's own character: "+request.UserName+
-            "\n\nMessages, oldest first:\n"+spoken+reminder)
+    question := card + "Previous status:\n" + previous + "\n\nThe user's own character: " + request.UserName +
+        "\n\nNew messages, oldest first:\n" + spoken + reminder
+    text, usage, err := generateMemory(ctx, replyModel, instruction, question)
     if err != nil {
         return nil, model.TokenUsage{}, err
     }
 
-    scene := ParseScene(text, request.UserName)
+    scene := readScene(text, request, sources)
     if scene == nil {
         return nil, usage, nil
     }
 
+    stuck := stuckPeople(scene, request.Previous)
+    if len(stuck) == 0 {
+        return scene, usage, nil
+    }
+
+    text, againUsage, err := generateMemory(ctx, replyModel, instruction,
+        question+"\n\nYour last answer was:\n"+text+"\n\n"+strings.ReplaceAll(StillThereReminder, "{{names}}", strings.Join(stuck, ", ")))
+    if err != nil {
+        slog.WarnContext(ctx, "agent: people off screen could not be moved on", "names", stuck, "error", err)
+        return scene, usage, nil
+    }
+
+    if again := readScene(text, request, sources); again != nil && len(again.OffScreen) > 0 {
+        scene = again
+    }
+
+    return scene, usage.Add(againUsage), nil
+}
+
+func readScene(text string, request SceneRequest, sources string) *model.Scene {
+    scene := ParseScene(text, request.UserName)
+    if scene == nil {
+        return nil
+    }
+
     if request.Definition == "" {
         scene.OffScreen, scene.Story = nil, ""
-    } else if scene.Story == "" && request.Previous != nil {
-        scene.Story = request.Previous.Story
+        return scene
     }
 
     scene.OffScreen = knownPeople(scene.OffScreen, sources)
-    return scene, usage, nil
+    if request.Previous == nil {
+        return scene
+    }
+
+    scene.Story = cmp.Or(scene.Story, request.Previous.Story)
+    for index := range scene.OffScreen {
+        for _, before := range request.Previous.OffScreen {
+            if samePerson(before.Name, scene.OffScreen[index].Name) && mostlySame(before.Place, scene.OffScreen[index].Place) {
+                scene.OffScreen[index].Stayed = before.Stayed + 1
+            }
+        }
+    }
+
+    return scene
+}
+
+func stuckPeople(scene, previous *model.Scene) []string {
+    var names []string
+    for _, person := range scene.OffScreen {
+        repeated := person.Stayed > 0 && slices.ContainsFunc(previous.OffScreen, func(before model.OffScreenPerson) bool {
+            return samePerson(before.Name, person.Name) && mostlySame(before.Doing, person.Doing)
+        })
+        if repeated || person.Stayed%askAgainEvery == askAgainEvery-1 {
+            names = append(names, person.Name)
+        }
+    }
+
+    return names
+}
+
+func lingering(people []model.OffScreenPerson, least int) []string {
+    var names []string
+    for _, person := range people {
+        if person.Stayed >= least {
+            names = append(names, person.Name)
+        }
+    }
+
+    return names
+}
+
+func mostlySame(first, second string) bool {
+    shorter, longer := lowerWords(first), lowerWords(second)
+    if len(shorter) > len(longer) {
+        shorter, longer = longer, shorter
+    }
+
+    shared := 0
+    for _, word := range shorter {
+        if slices.Contains(longer, word) {
+            shared++
+        }
+    }
+
+    return shared*2 > len(shorter)
+}
+
+func lowerWords(text string) []string {
+    return strings.FieldsFunc(strings.ToLower(text), func(letter rune) bool { return !unicode.IsLetter(letter) && !unicode.IsDigit(letter) })
 }
 
 func knownPeople(people []model.OffScreenPerson, sources string) []model.OffScreenPerson {
@@ -160,6 +257,7 @@ func readOffScreen(offScreen []model.OffScreenPerson, present []model.ScenePerso
         }
 
         taken = append(taken, person.Name)
+        person.Stayed = 0
         for _, field := range []*string{&person.Place, &person.Reaction, &person.Doing, &person.Recent, &person.News, &person.Goal} {
             *field = clipSceneText(*field)
         }

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.8 |
+| **Version** | 1.9 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -18,6 +18,7 @@
 | 1.6 | 2026-12-24 | Bug fix from the owner's report: an earthquake shook the whole academy, but the people in its infirmary went on as before, two of them word for word. New section "Moving On" |
 | 1.7 | 2026-12-24 | Bug fix from the owner's report: with everyone present, the notes were filled with two invented people, one of them the unknown culprit. New section "Nobody Invented" |
 | 1.8 | 2026-12-24 | Bug fix from the owner's report: 1.6 was not enough, two people in a collapsing infirmary still did not react to the earthquake. New section "A Reaction of Their Own" |
+| 1.9 | 2026-12-24 | Bug fix from the owner's report: the reactions came, but four people did the same rescue in the same corridor for three replies. New section "Life Goes On"; it replaces the story-time limit in Definition of Done |
 
 ## Problem Statement
 
@@ -34,8 +35,8 @@ they like, and arrive later with something behind them.
 - They follow their own personality and aims, not the user. Often their
   business has nothing to do with the user.
 - They know only what they saw, heard or were told.
-- They move with story time: a five-minute fight changes little, "the next
-  day" changes a lot.
+- They move on after every reply: what they were doing has ended, and they are
+  at the next thing. "The next day" changes a lot more.
 - **Nobody writes first because of this.** Someone who wants to come is marked
   as coming, and enters only in the reply to the user's next message, when it
   fits. Several may come at once, together or for different reasons.
@@ -309,3 +310,40 @@ and nothing in the answer showed whether it was followed.
 Verification: a live test that the field is stored, reaches the next prompt and
 moves to `recent`, and that the reminder closes the request. How well the owner's
 model fills it is `UNVERIFIED` until the next reply in that chat.
+
+## Life Goes On (1.9)
+
+Seen in production over three replies: Talia, Circe, Damon and Aurelia held up
+the same ceiling in the same corridor, with nearly the same words. Two of our
+own rules caused it. "Move them only as far as story time has passed" told the
+model to change little after a short exchange. "The notes follow the messages"
+made it describe an old corridor scene again, because that scene was still
+among the last twenty messages.
+
+- The story-time limit is gone. With every reply, what each person was doing
+  has **ended**: `recent` says how (it worked, failed, was cut short) and
+  `place` and `doing` are what came next. A goal that is reached or lost is
+  replaced. People who were together may part.
+- The request separates **earlier messages** (over, never described again)
+  from **new messages** (since the previous status). The first notes start
+  where the messages last showed each person and move on from there.
+- The code counts it: `stayed` is how many notes in a row someone has been in
+  the same place (more than half of the words of the shorter place agree).
+  - From the second note in one place, the closing reminder names them: it is
+    over there, they go somewhere else; only someone who cannot leave stays,
+    and then something new happens to them.
+  - The answer is asked for once more when someone in the same place does the
+    same thing as in the previous note (compared by words, like places), or is
+    there for the third note in a row. A prisoner who does something new costs
+    a second request only every third reply. The second answer is used if
+    readable, and there is never a third.
+- Coming to the user is no longer "most of the time nobody": people come when
+  their goal or news leads there.
+
+New: `mostlySame(first, second)`, `lingering(people)` and `stuckPeople(scene, previous)` in `scene_service.go`.
+Checked for reuse: `samePerson` compares names by prefix, which misses
+"UKS corridor" and "corridor of the UKS". No table or migration: `stayed` is in
+the `jsonb` scene and is not sent to the storyteller or shown.
+
+Verification: live tests for the split, the named reminder, the second request
+and its limit. The quality of what the owner's model invents is `UNVERIFIED`.
