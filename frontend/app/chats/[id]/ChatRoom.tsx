@@ -111,6 +111,7 @@ const ChatRoom = () => {
     const sceneComplete = !!newestMessage?.scene && (!chat?.off_screen || !!newestMessage.scene.story);
     const needsScene = !!chat?.scene_status && streaming === null && newestMessage?.role === 'assistant' && newestMessage.id > 0 && !sceneComplete;
     const sceneKey = `${newestMessage?.id}:${newestMessage?.swipe_index ?? 0}`;
+    const [written, setWritten] = useState(false);
     const [settledScene, setSettledScene] = useState<string | null>(null);
     useEffect(() => {
         if (!needsScene) return;
@@ -160,6 +161,7 @@ const ChatRoom = () => {
         setStreaming('');
         setThinking('');
         setLiveTools([]);
+        setWritten(false);
         setMode(kind);
         const ctrl = new AbortController();
         abort.current = ctrl;
@@ -170,15 +172,15 @@ const ChatRoom = () => {
 
         const replaceLast = kind !== 'send';
         const base = replaceLast ? messages.at(-1) : undefined;
-        const written = { text: '', reasoning: '' };
+        const draft = { text: '', reasoning: '' };
         const handlers = {
             onDelta: (text: string) => {
-                written.text += text;
-                setStreaming(written.text);
+                draft.text += text;
+                setStreaming(draft.text);
             },
             onReasoning: (text: string) => {
-                written.reasoning += text;
-                setThinking(written.reasoning);
+                draft.reasoning += text;
+                setThinking(draft.reasoning);
             },
             onTool: (activity: ToolActivityData) =>
                 setLiveTools((current) =>
@@ -186,6 +188,7 @@ const ChatRoom = () => {
                         ? current.map((item) => (item.id === activity.id ? activity : item))
                         : [...current, activity],
                 ),
+            onWritten: () => setWritten(true),
             onDone: (message: ChatMessage, memoryDue: boolean, nextTotals: ChatTotals | null) => {
                 setMessages((current) => {
                     const last = current[current.length - 1];
@@ -207,7 +210,7 @@ const ChatRoom = () => {
             else await api.continueReply(chatId, handlers, ctrl.signal);
         } catch (failure) {
             if ((failure as Error).name !== 'AbortError') setError((failure as Error).message);
-            else if (written.text.trim()) await keepStopped({ kind, message_id: base?.id ?? 0, base: base?.content ?? '', ...written });
+            else if (draft.text.trim()) await keepStopped({ kind, message_id: base?.id ?? 0, base: base?.content ?? '', ...draft });
         } finally {
             setStreaming(null);
             setThinking('');
@@ -359,7 +362,9 @@ const ChatRoom = () => {
                 <Avatar name={name || '?'} src={character?.avatar_url} size={32} />
                 <div className="flex min-w-0 flex-1 flex-col">
                     <h1 className="truncate text-[15px] font-medium leading-5">{name}</h1>
-                    <span className="text-xs text-ink-muted">{busy ? (thinking && !streaming ? 'thinking…' : 'typing…') : `As ${persona?.name ?? 'you'}`}</span>
+                    <span className="text-xs text-ink-muted">
+                        {busy ? (written ? 'updating the scene…' : thinking && !streaming ? 'thinking…' : 'typing…') : `As ${persona?.name ?? 'you'}`}
+                    </span>
                 </div>
                 <button
                     onClick={() => setSettingsOpen('mem')}

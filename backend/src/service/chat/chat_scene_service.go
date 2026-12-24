@@ -1,7 +1,7 @@
 package chat
 
 // Owns: writing the scene status and off-screen notes of the newest reply, storing them on that version, clearing the notes.
-// Does not own: what the model is asked (service/agent/scene_service.go).
+// Does not own: the scene of a reply being written (chat_scene_turn_service.go), what the model is asked (service/agent/scene_service.go).
 
 import (
     "context"
@@ -59,31 +59,14 @@ func (service *ChatSceneService) Refresh(ctx context.Context, userID int64, chat
         return model.ChatMessage{}, err
     }
 
-    previous, newest := sinceLastScene(messages)
-    charName, userName := service.Memory.speakerNames(ctx, chat)
-    definition, err := service.definition(ctx, chat)
+    request, err := service.request(ctx, chat, messages)
     if err != nil {
         return model.ChatMessage{}, err
     }
 
-    memory := ""
-    var earlier []model.ChatMessage
-    if chat.OffScreen {
-        story := storyMessages(chat, messages, previous, len(newest))
-        if previous != nil && previous.Story != "" {
-            earlier = story[:len(story)-len(newest)]
-        } else {
-            newest = story
-        }
-
-        if memory, err = service.memoryText(ctx, chat); err != nil {
-            return model.ChatMessage{}, err
-        }
-    }
-
     ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sceneTimeout)
     defer cancel()
-    scene, usage, err := agent.WriteScene(ctx, replyModel, agent.SceneRequest{Previous: previous, Earlier: earlier, Messages: newest, CharName: charName, UserName: userName, Definition: definition, Memory: memory})
+    scene, usage, err := agent.WriteScene(ctx, replyModel, request)
     if err != nil {
         slog.WarnContext(ctx, "chat: scene status failed", "chat_id", chatID, "message_id", last.ID, "error", err)
         return model.ChatMessage{}, providerError(err)
@@ -92,11 +75,34 @@ func (service *ChatSceneService) Refresh(ctx context.Context, userID int64, chat
     return service.store(ctx, chatID, last, scene, usage)
 }
 
-func (service *ChatSceneService) definition(ctx context.Context, chat model.Chat) (string, error) {
+func (service *ChatSceneService) request(ctx context.Context, chat model.Chat, messages []model.ChatMessage) (agent.SceneRequest, error) {
+    previous, newest := sinceLastScene(messages)
+    request := agent.SceneRequest{Previous: previous, Messages: newest}
+    request.CharName, request.UserName = service.Memory.speakerNames(ctx, chat)
     if !chat.OffScreen {
-        return "", nil
+        return request, nil
     }
 
+    request.Messages = storyMessages(chat, messages, previous, len(newest))
+    if previous != nil && previous.Story != "" {
+        earlier := request.Messages[:len(request.Messages)-len(newest)]
+        if last := len(earlier) - 1; last >= 0 && earlier[last].Scene != nil {
+            earlier, request.Told = earlier[:last], earlier[last:]
+        }
+
+        request.Earlier, request.Messages = earlier, newest
+    }
+
+    var err error
+    if request.Definition, err = service.definition(ctx, chat); err != nil {
+        return agent.SceneRequest{}, err
+    }
+
+    request.Memory, err = service.memoryText(ctx, chat)
+    return request, err
+}
+
+func (service *ChatSceneService) definition(ctx context.Context, chat model.Chat) (string, error) {
     character, ok, err := service.Characters.FindWithDefinition(ctx, chat.CharacterID)
     if err != nil {
         return "", err

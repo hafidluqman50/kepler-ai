@@ -32,6 +32,7 @@ type Delta struct {
 type ReplyEvents struct {
     OnDelta func(Delta) error
     OnTool func(model.ToolActivity) error
+    OnWritten func() error
 }
 
 type ToolOutcome struct {

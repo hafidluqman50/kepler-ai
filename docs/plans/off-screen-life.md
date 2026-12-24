@@ -2,7 +2,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.11 |
+| **Version** | 1.12 | 2026-12-24 | Owner requirement: scene and off-screen notes are never later than the reply, and an event is felt in the same reply. New section "Ready With the Reply" |
+| 1.13 |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
 | **Last Updated** | 2026-12-24 |
@@ -21,6 +22,7 @@
 | 1.9 | 2026-12-24 | Bug fix from the owner's report: the reactions came, but four people did the same rescue in the same corridor for three replies. New section "Life Goes On"; it replaces the story-time limit in Definition of Done |
 | 1.10 | 2026-12-24 | Owner requirement: people off screen act on their own will and change with every reply, even when the user stays in one place for ten replies. New section "A Will of Their Own"; Definition of Done updated |
 | 1.11 | 2026-12-24 | Owner report: the notes come so late that two or three messages pass without them. New section "In Time"; it replaces the second request of 1.9 and 1.10 in most cases |
+| 1.13 | 2026-12-24 | "Ready With the Reply": results recorded |
 
 ## Problem Statement
 
@@ -407,3 +409,56 @@ Measured in production: about 56 seconds from a saved reply to its notes. Over
 Verification: live tests for the option and its fallback, the late answer, and
 a repeated or missing person without a second request. The time in production is
 `UNVERIFIED` until the owner's next replies.
+
+## Ready With the Reply (1.12)
+
+The notes were a request of their own after the reply. The owner requires that
+a finished reply already has its scene and notes, and that nobody feels an
+event one message late.
+
+```
+POST messages ── save the user's message
+  ├─ reply: streamed as before ─────────────── text ends ─ saved ─┐
+  └─ notes: WriteScene on the chat up to the user's message ──────┤
+                                       SettleScene (short) ◄──────┘
+                                       stored ─► `done` with the scene
+```
+
+- **Begin.** With the reply, the off-screen notes are written from everything up
+  to the user's message. "An earthquake hits the academy" reaches them here.
+- **Settle.** When the text has ended and is saved, one short request reads the
+  reply: place, time, mood, people, suggestions, and `changes`, only for
+  people whom something in this reply reaches, whom it shows, or who left the
+  scene in it. What the reply says wins over the note.
+- `done` is sent after that, with the scene in the message. While it is being
+  written the text is already on screen and the header says "updating the
+  scene…" (new SSE event `written`).
+- The reply is saved before, so nothing can cost its text. If the scene is not
+  there after 45 seconds, or a request fails, `done` is sent without it, and
+  the existing `POST /chats/:id/scene` writes it as before. The same route
+  still serves "Text me first" and a chat whose switch was just turned on.
+- Stop while the scene is being written keeps the whole reply (existing guard
+  in `ChatTurnService.Stop`); the scene then comes from the route above.
+- The story digest lags by one reply: it is given the last described reply as
+  "not in the story yet" (`SceneRequest.Told`).
+- Cost: the short request is extra; the long one now runs while the reply is
+  written. Expected wait after the text: 3 to 5 seconds, `UNVERIFIED`.
+
+New: `agent/scene_settle_service.go` (`SettleScene`), `chat/chat_scene_turn_service.go`
+(`Begin`, `Finish`), `ReplyEvents.OnWritten`. Checked for reuse: `WriteScene`
+writes the notes unchanged; it cannot settle them, because it would write
+everybody again. No migration.
+
+**Considered and rejected:** a hidden block at the end of the reply. It can leak
+into the text and is lost on Stop. Notes before the reply: the first word would
+come ten seconds later.
+
+Verification: live tests with a streaming provider: the notes request starts
+before the text ends, one `done` carries scene, notes and changes, a failed
+notes request still delivers the reply, another version starts from the same
+notes. Browser: no "updating…" after a reply, quick sending keeps every scene.
+
+Results: all of the above passed at 390 and 1440 px with a stand-in model. Three
+messages in a row, each sent the moment the last reply was done, kept all their
+scenes without a call to `POST /scene`; Stop while the scene was being written
+kept the full reply once.

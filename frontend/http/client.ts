@@ -107,6 +107,7 @@ export type StreamHandlers = {
     onDelta: (text: string) => void;
     onReasoning?: (text: string) => void;
     onTool?: (activity: ToolActivity) => void;
+    onWritten?: () => void;
     onDone?: (message: ChatMessage, memoryDue: boolean, totals: ChatTotals | null) => void;
     onError?: (message: string, code: string) => void;
 };
@@ -148,6 +149,7 @@ const stream = async (path: string, body: unknown, handlers: StreamHandlers, sig
             if (event === 'delta') handlers.onDelta(parsed.text);
             else if (event === 'reasoning') handlers.onReasoning?.(parsed.text);
             else if (event === 'tool') handlers.onTool?.(parsed);
+            else if (event === 'written') handlers.onWritten?.();
             else if (event === 'done') handlers.onDone?.(parsed.message, Boolean(parsed.memory_due), parsed.totals ?? null);
             else if (event === 'error') handlers.onError?.(parsed.message, parsed.code ?? '');
         }

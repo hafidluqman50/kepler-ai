@@ -27,7 +27,9 @@ const (
 type SceneRequest struct {
     Previous *model.Scene
     Earlier []model.ChatMessage
+    Told []model.ChatMessage
     Messages []model.ChatMessage
+    Ahead bool
     CharName string
     UserName string
     Definition string
@@ -38,18 +40,7 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
     definition := fill(request.Definition, request.CharName, request.UserName)
     spoken := spokenLines(request.Messages, request.CharName, request.UserName)
     earlier := spokenLines(request.Earlier, request.CharName, request.UserName)
-    sources := definition + "\n" + request.Memory + "\n" + earlier + "\n" + spoken
-    if request.Previous != nil {
-        sources += "\n" + request.Previous.Story
-        for _, person := range request.Previous.People {
-            sources += "\n" + person.Name
-        }
-
-        for _, person := range request.Previous.OffScreen {
-            sources += "\n" + person.Name
-        }
-    }
-
+    sources := sceneSources(request)
     previous := "(none)"
     if request.Previous != nil {
         status := *request.Previous
@@ -90,8 +81,16 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
             }
         }
 
+        if request.Ahead {
+            reminder = "\n\n" + AheadReminder + reminder
+        }
+
         if earlier != "" {
             card += "Earlier messages, over and already part of the previous status:\n" + earlier
+        }
+
+        if len(request.Told) > 0 {
+            card += "The reply that the previous status describes. Only its story does not know it yet:\n" + spokenLines(request.Told, request.CharName, request.UserName)
         }
     }
 
@@ -130,6 +129,26 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
     moveOn(scene, request.Previous)
 
     return scene, usage.Add(againUsage), nil
+}
+
+func sceneSources(request SceneRequest) string {
+    parts := []string{fill(request.Definition, request.CharName, request.UserName), request.Memory}
+    for _, messages := range [][]model.ChatMessage{request.Earlier, request.Told, request.Messages} {
+        parts = append(parts, spokenLines(messages, request.CharName, request.UserName))
+    }
+
+    if request.Previous != nil {
+        parts = append(parts, request.Previous.Story)
+        for _, person := range request.Previous.People {
+            parts = append(parts, person.Name)
+        }
+
+        for _, person := range request.Previous.OffScreen {
+            parts = append(parts, person.Name)
+        }
+    }
+
+    return strings.Join(parts, "\n")
 }
 
 func readScene(text string, request SceneRequest, sources string) *model.Scene {

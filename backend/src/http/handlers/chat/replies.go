@@ -128,6 +128,9 @@ func stream(ginContext *gin.Context, run func(agent.ReplyEvents) (model.ChatMess
         OnTool: func(activity model.ToolActivity) error {
             return send("tool", activity)
         },
+        OnWritten: func() error {
+            return send("written", gin.H{})
+        },
     })
 
     if err != nil {

@@ -374,7 +374,7 @@ func TestOffScreen_MovesPeopleOnWhoStayTooLong(t *testing.T) {
     }
 
     request := fixture.provider.requests[1]
-    if earlier, latest := strings.Index(request, "Talia runs to the infirmary."), strings.Index(request, "I look around."); earlier < strings.Index(request, "Earlier messages, over") || latest < strings.Index(request, "New messages, oldest first") || earlier > latest || strings.Contains(request, "Talia: the same place") {
+    if earlier, latest := strings.Index(request, "Talia runs to the infirmary."), strings.Index(request, "I look around."); earlier < strings.Index(request, "The reply that the previous status describes.") || latest < strings.Index(request, "New messages, oldest first") || earlier > latest || strings.Contains(request, "Talia: the same place") {
         t.Fatal("expected the old scene kept apart from the new messages, and nobody named yet")
     }
 

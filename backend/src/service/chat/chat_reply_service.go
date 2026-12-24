@@ -11,6 +11,7 @@ import (
     "github.com/hafidluqman50/keplerai-backend/src/repository"
     "github.com/hafidluqman50/keplerai-backend/src/service/agent"
     "github.com/hafidluqman50/keplerai-backend/src/service/external"
+    "log/slog"
     "net/http"
     "strings"
 )
@@ -31,6 +32,7 @@ type ChatReplyService struct {
     LLM LLMSource
     Web WebSource
     Media MediaSource
+    Scenes *ChatSceneService
 }
 
 type SendInput struct {
@@ -106,6 +108,8 @@ func (service *ChatReplyService) generate(ctx context.Context, chat model.Chat, 
     }
 
     turn := Turn{Mode: mode, MessageID: last.ID, Base: last.Content}
+    scene := service.Scenes.Begin(ctx, chat, replyModel, turn)
+    defer scene.cancel()
     hasLast := last.Role == model.RoleAssistant
     rewritesNudge := mode == TurnRegenerate && hasLast && last.SilenceHours > 0
     if rewritesNudge {
@@ -146,7 +150,16 @@ func (service *ChatReplyService) generate(ctx context.Context, chat model.Chat, 
         return model.ChatMessage{}, providerError(err)
     }
 
-    return service.Turns.Save(context.WithoutCancel(ctx), chat.ID, turn, result)
+    saved, err := service.Turns.Save(context.WithoutCancel(ctx), chat.ID, turn, result)
+    if err != nil || result.Interrupted || !scene.chat.SceneStatus {
+        return saved, err
+    }
+
+    if err := events.OnWritten(); err != nil {
+        slog.InfoContext(ctx, "chat: reader left before the scene was written", "chat_id", chat.ID, "error", err)
+    }
+
+    return service.Scenes.Finish(ctx, scene, saved), nil
 }
 
 func (service *ChatReplyService) toolsFor(ctx context.Context, chat model.Chat, mode TurnMode) (agent.Toolbox, error) {

@@ -94,6 +94,17 @@ The rule to add nothing that is not in the input does not apply to off_screen.`
 
 const OffScreenReminder = `Now write the JSON. First decide reaches from the newest messages. Then, for every person off screen within reach, fill reaction. Then end what each of them was doing and give them the next thing. Nobody is still busy with the same thing as before.`
 
+const AheadReminder = `The last message is the user's, and the storyteller is writing the answer to it at this moment. What the message says happens in the world has happened, everywhere it can be felt.`
+
+const SettlePrompt = `The people off screen already have their notes. They were written from the user's message, before the newest reply existed. Bring them up to date with that reply.
+Add to the JSON: "changes": [{"name": "...", "reaction": "...", "place": "...", "doing": "...", "next": "...", "goal": "...", "coming": false}]
+changes: only people off screen for whom this reply changes something:
+- an event in the reply that their note does not know yet can be felt, heard or seen where they are, such as an explosion or a scream. Rooms and yards of one building or school are close together.
+- the reply itself shows what they say or do. The reply wins over the note.
+- they left the scene in this reply: say where they went and what they do there.
+Leave everyone else out. The list is often empty. Never put the user's own character or anyone listed in people into changes, and never invent a person.
+reaction: what the event does to the place they are in and what they do about it, at most 16 words. place: at most 6 words. doing: what they do now, at most 10 words. next: what they mean to do after that, at most 12 words. goal: only when it changed.`
+
 const MoveOnReminder = `{{names}}: the same place for several replies already. What kept them there is over now. They go to another place and do something new. Only someone who truly cannot leave stays, and then something new happens to them there.`
 
 const StillThereReminder = `That answer is not good enough for {{names}}: still at the same business as before, or left out. Write the whole JSON again. What kept them there is finished: say in recent how it ended, and give each of them a new place, a new doing a new next and their own reason to be there. Leave someone out only when they are dead or gone from the story for good.`

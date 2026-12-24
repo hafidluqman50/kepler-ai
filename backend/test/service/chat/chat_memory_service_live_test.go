@@ -32,6 +32,8 @@ type summaryProvider struct {
     finish []string
     refuseLimit bool
     efforts []string
+    streamed string
+    notesDuringStream int
     refuseEffort bool
     fail bool
     delay time.Duration
@@ -44,9 +46,21 @@ func (provider *summaryProvider) ServeHTTP(responseWriter http.ResponseWriter, r
         } `json:"messages"`
         MaxTokens int `json:"max_tokens"`
         Effort string `json:"reasoning_effort"`
+        Stream bool `json:"stream"`
     }
 
     _ = json.NewDecoder(request.Body).Decode(&body)
+    if body.Stream && provider.streamed != "" {
+        time.Sleep(300 * time.Millisecond)
+        provider.mutex.Lock()
+        provider.notesDuringStream = len(provider.requests)
+        provider.mutex.Unlock()
+        text, _ := json.Marshal(provider.streamed)
+        responseWriter.Header().Set("Content-Type", "text/event-stream")
+        fmt.Fprintf(responseWriter, "data: {\"id\":\"x\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":%s},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", text)
+        return
+    }
+
     provider.mutex.Lock()
     sent := ""
     if len(body.Messages) > 1 {

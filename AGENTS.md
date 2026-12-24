@@ -94,7 +94,7 @@ Advanced scripts are user-written JavaScript that runs on the server for every r
   - `service/agent/`: the character agent (prompt, lore, reply graph, web tools, memory writer). No database, no HTTP; it may import `external` only.
   - `service/chat/`: one service per workflow (`chat_reply_service.go`, `chat_message_service.go`, …), wired in `chat/index.go`. Only `service/index.go` imports it.
   - Direction: handler → domain service → `agent` → `external`, never back. Handlers never import `external`. `backend/test/service/dependencies_test.go` enforces this and the file names.
-- All JSON responses are `{ status_code, message, data }`. Chat replies stream as SSE (`reasoning`, `delta`, `tool`, `done` with `message`, `memory_due` and `totals`, `error` with `code`). One reply is an Eino `compose.Graph` (`service/agent/reply_service.go`): one LLM is the agent; tools run in Go, never in the script sandbox.
+- All JSON responses are `{ status_code, message, data }`. Chat replies stream as SSE (`reasoning`, `delta`, `tool`, `written` when the text is saved and the scene is still being written, `done` with `message`, `memory_due` and `totals`, `error` with `code`). One reply is an Eino `compose.Graph` (`service/agent/reply_service.go`): one LLM is the agent; tools run in Go, never in the script sandbox.
 
 ### 7.2 Frontend (`frontend/`)
 - Next.js 16 (App Router, cacheComponents) + Tailwind 4 + shadcn/ui.
