@@ -2,10 +2,11 @@
 
 | | |
 |---|---|
-| **Version** | 1.15 |
+| **Version** | 1.16 |
+| 1.16 | 2026-12-25 | Bug fix from the owner's report: the notes of a new chat were in English although the story is told in Indonesian. New section "The Language of the Story"; the result of 1.15 is recorded there |
 | **Status** | Done |
 | **Date Created** | 2026-12-24 |
-| **Last Updated** | 2026-12-24 |
+| **Last Updated** | 2026-12-25 |
 
 | Version | Date | Change |
 |---|---|---|
@@ -485,3 +486,33 @@ owner's next reply.
 
 Verification: a unit test of the word per provider and model; the live test of
 the fallback stays.
+
+## The Language of the Story (1.16)
+
+Seen in production: card and opening in English, the user's message and the
+reply in Indonesian. The rule "write in the same language as the messages" left
+the model a choice, and for the first notes it had one short Indonesian line
+against a long English card and opening. The story digest came out in English
+too and would have kept the next notes in English.
+
+- The request ends with a sample of the language to write in: the newest reply
+  that answers the user, because it follows the owner's own prompt; before the
+  first one, the user's last message. The opening is never the sample.
+- Everything is written in that language, and what is carried over from the
+  previous status is translated, so a chat with English notes repairs itself
+  with the next reply.
+- The same holds for the short request after the reply, where the newest reply
+  is the sample.
+- `Finish` logs how long the scene took after the text (`scene_ms`), so the
+  wait can be read from the log instead of being estimated.
+
+New: `languageSample(messages)` in `scene_service.go`, `LanguageReminder` in
+`instructions.go`. Limit: when the user writes the first message in another
+language than their prompt asks for, the first notes follow the message; the
+second ones follow the reply.
+
+Result of 1.15: seven requests in production with no thinking tokens, none
+refused.
+
+Verification: live tests that the sample is the user's message before the first
+reply and the reply afterwards, never the opening.

@@ -32,7 +32,7 @@ func SettleScene(ctx context.Context, replyModel external.ReplyModel, request Sc
     text, usage, err := generateMemory(ctx, replyModel, ScenePrompt+"\n\n"+SettlePrompt,
         "Previous status:\n"+previous+"\n\nPeople off screen:\n"+orNone(offScreen.String())+
             "\n\nThe user's own character: "+request.UserName+
-            "\n\nNewest messages, oldest first:\n"+spokenLines(request.Messages, request.CharName, request.UserName), replyModel.WithoutThinking()...)
+            "\n\nNewest messages, oldest first:\n"+spokenLines(request.Messages, request.CharName, request.UserName)+languageReminder(request), replyModel.WithoutThinking()...)
     if err != nil {
         return nil, usage, err
     }

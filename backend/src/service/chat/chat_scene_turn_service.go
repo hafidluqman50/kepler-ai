@@ -72,6 +72,7 @@ func (service *ChatSceneService) writeNotes(ctx context.Context, turn *sceneTurn
 func (service *ChatSceneService) Finish(ctx context.Context, turn *sceneTurn, reply model.ChatMessage) model.ChatMessage {
     ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
     defer cancel()
+    started := time.Now()
     var notes sceneNotes
     select {
     case notes = <-turn.notes:
@@ -96,6 +97,7 @@ func (service *ChatSceneService) Finish(ctx context.Context, turn *sceneTurn, re
         return reply
     }
 
+    slog.InfoContext(ctx, "chat: scene ready with the reply", "chat_id", turn.chat.ID, "message_id", reply.ID, "scene_ms", time.Since(started).Milliseconds())
     return described
 }
 

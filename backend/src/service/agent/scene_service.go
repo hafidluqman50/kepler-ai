@@ -22,6 +22,7 @@ const (
     maxOffScreen = 5
     maxDefinitionRunes = 16000
     maxStoryRunes = 1500
+    maxSampleRunes = 240
 )
 
 type SceneRequest struct {
@@ -95,7 +96,7 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
     }
 
     question := card + "Previous status:\n" + previous + "\n\nThe user's own character: " + request.UserName +
-        "\n\nNew messages, oldest first:\n" + spoken + reminder
+        "\n\nNew messages, oldest first:\n" + spoken + reminder + languageReminder(request)
     text, usage, err := generateMemory(ctx, replyModel, instruction, question, replyModel.WithoutThinking()...)
     if err != nil {
         return nil, model.TokenUsage{}, err
@@ -129,6 +130,34 @@ func WriteScene(ctx context.Context, replyModel external.ReplyModel, request Sce
     moveOn(scene, request.Previous)
 
     return scene, usage.Add(againUsage), nil
+}
+
+func languageReminder(request SceneRequest) string {
+    sample := languageSample(slices.Concat(request.Earlier, request.Told, request.Messages))
+    if sample == "" {
+        return ""
+    }
+
+    return "\n\n" + strings.ReplaceAll(LanguageReminder, "{{sample}}", clipText(sample, maxSampleRunes))
+}
+
+func languageSample(messages []model.ChatMessage) string {
+    sample, answered := "", false
+    for _, message := range messages {
+        if strings.TrimSpace(message.Content) == "" {
+            continue
+        }
+
+        if message.Role == model.RoleUser && !answered {
+            sample = message.Content
+        }
+
+        if message.Role == model.RoleAssistant && sample != "" {
+            sample, answered = message.Content, true
+        }
+    }
+
+    return sample
 }
 
 func sceneSources(request SceneRequest) string {

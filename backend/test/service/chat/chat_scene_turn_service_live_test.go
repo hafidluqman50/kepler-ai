@@ -89,3 +89,26 @@ func TestReply_WritesAPlainSceneInOneRequest(t *testing.T) {
         t.Fatalf("expected one request that read the reply, got %+v (%v)", reply.Scene, err)
     }
 }
+
+func TestReply_WritesNotesInTheLanguageOfTheStory(t *testing.T) {
+    ctx := context.Background()
+    fixture, _, events := newOffScreenFixture(t)
+    fixture.database.Exec("DELETE FROM chat_messages WHERE chat_id = ? AND id <> ?", fixture.chat.ID, fixture.messages[3].ID)
+    fixture.database.Exec("UPDATE chat_messages SET role = 'assistant' WHERE id = ?", fixture.messages[3].ID)
+    fixture.provider.streamed = "Langkahnya bergema di atas tanah hitam."
+    settled := `{"place":"Lapangan","people":[{"name":"Nira"}],"changes":[]}`
+    fixture.provider.replies = []string{quakeNotes, settled, quakeNotes, settled}
+    for _, content := range []string{"Aku melihat sekeliling.", "Aku berjalan."} {
+        if _, err := fixture.services.Replies.Reply(ctx, fixture.user.ID, fixture.chat.ID, chat.SendInput{Content: content}, events); err != nil {
+            t.Fatalf("expected a reply, got %v", err)
+        }
+    }
+
+    reply := "Langkahnya bergema di atas tanah hitam."
+    for index, expected := range []string{"Aku melihat sekeliling.", reply, reply, reply} {
+        _, sample, found := strings.Cut(fixture.provider.requests[index], "Use the text only to see the language:")
+        if !found || !strings.Contains(sample, expected) || strings.Contains(sample, "Talia, Damon and Circe are with Nira.") {
+            t.Fatalf("expected request %d to end with %q, got %q", index, expected, sample)
+        }
+    }
+}

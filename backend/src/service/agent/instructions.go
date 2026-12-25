@@ -94,6 +94,9 @@ The rule to add nothing that is not in the input does not apply to off_screen.`
 
 const OffScreenReminder = `Now write the JSON. First decide reaches from the newest messages. Then, for every person off screen within reach, fill reaction. Then end what each of them was doing and give them the next thing. Nobody is still busy with the same thing as before.`
 
+const LanguageReminder = `Write every value in the language of the text below, no matter which language the card, the opening or the previous status is in. Translate what you carry over from them. Names stay as they are. Use the text only to see the language:
+{{sample}}`
+
 const AheadReminder = `The last message is the user's, and the storyteller is writing the answer to it at this moment. What the message says happens in the world has happened, everywhere it can be felt.`
 
 const SettlePrompt = `The people off screen already have their notes. They were written from the user's message, before the newest reply existed. Bring them up to date with that reply.
